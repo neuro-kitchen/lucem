@@ -91,10 +91,10 @@ numpy = "0.30.0"
 gpui-kit = { version = "0.11.0", features = ["syntect"] }
 # The neuro-kitchen apps' shared UI (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command
-# registry, menus, search). Every kitchen crate from one source (one `Theme` global): kitchen's
-# main until 0.0.10 is on crates.io, then `"0.0.10"`.
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "main" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "main" }
+# registry, menus, search). Every kitchen crate from one source and one version (one `Theme`
+# global): crates.io.
+kitchen-ui = "0.0.10"
+kitchen-shell = "0.0.10"
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
 # tuning; decision 0018). From its tag until 0.0.2 is on crates.io (lucem's libraries publish).
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }

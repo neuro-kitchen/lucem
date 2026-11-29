@@ -813,7 +813,7 @@ fn extent(g: &GraphDoc) -> Option<(f32, f32, f32, f32)> {
     Some(it.fold(init, |(a, b, c, d), n| (a.min(n.x), b.min(n.y), c.max(n.x + NODE_W), d.max(n.y + NODE_H))))
 }
 
-fn edge_path(a: (f32, f32), b: (f32, f32), width: f32) -> Option<gpui_kit::Path<Pixels>> {
+fn edge_path(a: (f32, f32), b: (f32, f32), width: f32) -> Option<gpui_kit::Path> {
     let mut p = PathBuilder::stroke(px(width));
     let dx = ((b.0 - a.0).abs() * 0.5).max(40.0);
     p.move_to(point(px(a.0), px(a.1)));
