@@ -12,7 +12,7 @@ use std::time::Instant;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{runtime_test, ComputeTarget, Shape};
-use lucem_pipeline::{align_region, crop_and_download, evaluate, evaluate_cached, halo, EvalCache, Op, Plan, PlanNode, Value};
+use lucem_operations::{align_region, crop_and_download, evaluate, evaluate_cached, halo, EvalCache, Op, Plan, PlanNode, Value};
 
 fn synthetic_image(w: usize, h: usize) -> Vec<f32> {
     let mut out = Vec::with_capacity(w * h);

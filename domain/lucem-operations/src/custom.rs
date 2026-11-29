@@ -28,8 +28,8 @@ use thiserror::Error;
 use crate::eval::{at_downsample, evaluate, halo};
 use crate::ops::Value;
 use crate::spec::PipelineSpec;
-use crate::stitch::LabelStitcher;
-use crate::table::Table;
+use lucem_model::stitch::LabelStitcher;
+use lucem_model::table::Table;
 
 /// Default side of a block when the image's chunks are not used.
 pub const DEFAULT_BLOCK_SIDE: usize = 1024;

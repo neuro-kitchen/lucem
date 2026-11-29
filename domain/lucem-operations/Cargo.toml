@@ -1,16 +1,19 @@
 [package]
-name = "lucem-pipeline"
-description = "Pipeline engine of lucem: chains operations on the device over tiles of large images"
+name = "lucem-operations"
+description = "lucem's operations: the image ops as typed nodes, described to the neuro-kitchen contract and run by its engine over tiles of large images, and the interactive preview"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = true
+# The app's own layer (kitchen's architecture): built from kitchen's tag, not published
+publish = false
 
 [dependencies]
 arrow.workspace = true
+kitchen-engine.workspace = true
+lucem-model.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
 lucem-io.workspace = true
 lucem-ops = { workspace = true, default-features = false }
@@ -22,6 +25,7 @@ thiserror.workspace = true
 web-time.workspace = true
 
 [dev-dependencies]
+lucem-formats.workspace = true
 lucem-core = { workspace = true, features = ["compute", "wgpu", "cuda", "cpu"] }
 
 # Polars on computers; a browser build has none (see lucem-table)
