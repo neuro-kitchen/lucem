@@ -4,9 +4,17 @@
 /// so it neither stops the others' devices nor counts their threads.
 pub static DEVICE_TESTS: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
+/// The backends device tests run on: [`ComputeTarget::for_tests`](crate::ComputeTarget::for_tests)
+/// after [`crate::init`], so a test binary (which never runs a front end's `init`) reads
+/// `LUCEM_TEST_BACKENDS` (the older `LUCEM_TEST_RUNTIMES` too), not kitchen-compute's default prefix.
+pub fn test_targets() -> Vec<crate::ComputeTarget> {
+    crate::init();
+    crate::ComputeTarget::for_tests()
+}
+
 /// Defines a `#[test]` that runs `$body(&client)` on every CubeCL runtime of
-/// [`ComputeTarget::for_tests`](crate::ComputeTarget::for_tests) (compiled in, limited by
-/// `LUCEM_TEST_RUNTIMES`), so tests never name a runtime. Several bugs appear on one runtime only
+/// [`test_targets`] (compiled in and usable, limited by `LUCEM_TEST_BACKENDS`), so tests never name
+/// a runtime. Several bugs appear on one runtime only
 /// (WGSL has no infinity literal, SPIR-V rejects some loop conditions, the CPU runtime rejects short
 /// writes), so every device test runs everywhere.
 ///
@@ -27,8 +35,8 @@ macro_rules! runtime_test {
                 }
             }
             let _shared = $crate::test_support::DEVICE_TESTS.read().unwrap_or_else(|e| e.into_inner());
-            let targets = $crate::ComputeTarget::for_tests();
-            assert!(!targets.is_empty(), "no CubeCL runtime to test (compiled in and allowed by LUCEM_TEST_RUNTIMES)");
+            let targets = $crate::test_support::test_targets();
+            assert!(!targets.is_empty(), "no CubeCL backend to test (compiled in, usable and allowed by LUCEM_TEST_BACKENDS)");
             for target in targets {
                 target.run(Task).expect("compiled-in runtime");
             }

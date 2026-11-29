@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn a_fused_pointwise_run_equals_its_ops_one_by_one() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().expect("compiled-in runtime");
             let (h, w) = (67, 113);
             let n = h * w;
@@ -235,7 +235,7 @@ mod tests {
 
     #[test]
     fn fused_pointwise_crop_matches_separate_ops_and_crop() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().expect("compiled-in runtime");
             let (h, w) = (73, 97);
             let data: Vec<f32> = (0..h * w).map(|i| ((i * 1009) % 503) as f32 / 503.0).collect();

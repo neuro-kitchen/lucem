@@ -477,7 +477,7 @@ mod tests {
     /// The blocked result equals the function on the whole image.
     #[test]
     fn a_function_with_a_halo_matches_the_whole_image() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().unwrap();
             let py = image(1, 300, 310);
             let blur = |c: &Client, a: &DeviceArray<f32>, _: &BlockContext| gaussian_blur(c, a, &[2.0, 2.0], &GaussianBlur::default()).map_err(|e| e.to_string());
@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn measure_gives_a_row_per_block_and_cancel_stops_a_walk() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().unwrap();
             let py = image(3, 64, 64);
             let options = RunOptions { block: Some(32), ..RunOptions::default() };
@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_spec_runs_headless_and_is_written_next_to_its_output() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().unwrap();
             let py = image(1, 200, 220);
             let spec: PipelineSpec = serde_json::from_str(SPEC).unwrap();

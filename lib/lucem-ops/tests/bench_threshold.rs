@@ -48,7 +48,7 @@ fn bench_threshold() {
             bench_threshold_suite(&client);
         }
     }
-    for target in ComputeTarget::for_tests() {
+    for target in lucem_core::test_support::test_targets() {
         target.run(Task).expect("runtime");
     }
 }

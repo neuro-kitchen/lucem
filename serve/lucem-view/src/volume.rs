@@ -655,7 +655,7 @@ mod tests {
 
     #[test]
     fn two_channels_render_in_one_launch_in_their_colours() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().unwrap();
             let n = 32;
             let mut both = ball(n);
@@ -680,7 +680,7 @@ mod tests {
     #[test]
     #[ignore = "a timing, for a machine with a GPU"]
     fn rgba_frame_times() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().unwrap();
             for (n, image, quality) in [(96usize, 320usize, VolumeQuality::Fast), (256, 512, VolumeQuality::Fine)] {
                 let mut both = ball(n);
@@ -723,7 +723,7 @@ mod tests {
     #[test]
     #[ignore = "a timing, for a machine with a GPU"]
     fn frame_times() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().unwrap();
             for (n, image) in [(96usize, 320usize), (256, 1024)] {
                 let v = DeviceArray::from_host(&client, Shape::new([n, n, n]), ball(n)).unwrap();
@@ -743,7 +743,7 @@ mod tests {
 
     #[test]
     fn a_ball_is_bright_at_the_centre_and_dark_at_the_corners() {
-        for target in ComputeTarget::for_tests() {
+        for target in lucem_core::test_support::test_targets() {
             let client = target.client().unwrap();
             let n = 48;
             let v = DeviceArray::from_host(&client, Shape::new([n, n, n]), ball(n)).unwrap();
