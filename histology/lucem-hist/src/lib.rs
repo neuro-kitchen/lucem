@@ -17,7 +17,7 @@
 //! | [`superpixel`] | SLIC superpixels as tile objects with their measurements |
 //! | [`export`] | measurement tables (TSV / CSV), region summaries, GeoJSON |
 //! | [`service`] | the steps and their results by method, as JSON: what a server answers its pages with (its `hist` plugin) |
-//! | [`models`] | histology models as plugins (`plugins/ml/lucem-ml-<family>`): the families, their tasks and licences |
+//! | [`models`] | histology models as plugins (`plugins/tools/lucem-ml-<family>`): the families, their tasks and licences |
 //!
 //! Coordinates of objects are level-0 pixels of the slide; lengths and areas in measurements are
 //! micrometres (from the image's pixel size), as the measurement names say.

@@ -16,5 +16,5 @@ requires-python = ">=3.12"
 Repository = "https://github.com/neuro-kitchen/lucem"
 
 [tool.maturin]
-manifest-path = "../../../../plugins/ml/lucem-ml-stardist/Cargo.toml"
+manifest-path = "../../../../plugins/tools/lucem-ml-stardist/Cargo.toml"
 bindings = "bin"

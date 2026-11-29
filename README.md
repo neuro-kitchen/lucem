@@ -66,12 +66,12 @@ cargo install --path app/lucem-cli   # the `lucem` command
 
 | Path | Crate | What it is |
 |---|---|---|
-| `crates/lucem` | `lucem` | Umbrella crate: re-exports core, io, ops and ml |
-| `crates/lucem-core` | `lucem-core` | Run-time choice of the CubeCL runtime (wgpu, CUDA, HIP, CPU), launch geometry, device arrays and memory reuse |
-| `crates/lucem-io` | `lucem-io` | Readers and writers: OME-Zarr pyramids, common image files (TIFF, PNG, JPEG, …) |
-| `crates/lucem-ops` | `lucem-ops` | GPU image operations: filters, morphology, thresholds, statistics |
-| `crates/lucem-ml` | `lucem-ml` | The contract of the model plugins: manifests, protocol, discovery, client |
-| `crates/lucem-table` | `lucem-table` | Tables (Polars data frames): the one place that depends on Polars |
+| `lib/lucem` | `lucem` | Umbrella crate: re-exports core, io, ops and ml |
+| `lib/lucem-core` | `lucem-core` | Run-time choice of the CubeCL runtime (wgpu, CUDA, HIP, CPU), launch geometry, device arrays and memory reuse |
+| `lib/lucem-io` | `lucem-io` | Readers and writers: OME-Zarr pyramids, common image files (TIFF, PNG, JPEG, …) |
+| `lib/lucem-ops` | `lucem-ops` | GPU image operations: filters, morphology, thresholds, statistics |
+| `lib/lucem-ml` | `lucem-ml` | The contract of the model plugins: manifests, protocol, discovery, client |
+| `lib/lucem-table` | `lucem-table` | Tables (Polars data frames): the one place that depends on Polars |
 | `histology/lucem-hist` | `lucem-hist` | Histology, the domain: stains, tissue, cells, classifiers, density, phenotypes, exports |
 | `engine/lucem-pipeline` | `lucem-pipeline` | Chains operations on the device over tiles of large images |
 | `engine/lucem-session` | `lucem-session` | The project document: images, the processing graph, annotations, the commands that change them |
@@ -81,7 +81,7 @@ cargo install --path app/lucem-cli   # the `lucem` command
 | `app/lucem-app`, `app/lucem-app-core` | | The desktop app (GPUI) |
 | `app/lucem-cli` | | The `lucem` command |
 | `app/lucem-mcp` | | lucem's tools for agents (Model Context Protocol) |
-| `plugins/ml/lucem-ml-sam`, `lucem-ml-stardist` | | Model plugins: Segment Anything 2, StarDist (separate programs, their own licences) |
+| `plugins/tools/lucem-ml-sam`, `lucem-ml-stardist` | | Model plugins: Segment Anything 2, StarDist (separate programs, their own licences) |
 | `models/sam`, `models/stardist` | | The models the plugins run |
 | `bindings/python/` | | Python package `lucem` (maturin, native module `lucem._native`) |
 | `docs/` | | The documentation site |

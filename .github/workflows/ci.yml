@@ -78,7 +78,7 @@ jobs:
           code=$(echo "$files" | grep -vE '\.md$' || true)
           rust=false
           python=false
-          if echo "$code" | grep -qE '^(crates|engine|serve|histology|hub|app|models|plugins)/|^bindings/python/lucem-py|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
+          if echo "$code" | grep -qE '^(lib|engine|serve|histology|hub|app|models|plugins)/|^bindings/python/lucem-py|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
             rust=true
             python=true
           fi
@@ -125,7 +125,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
-      # Not --all-targets: the benchmarks in crates/lucem-ops/tests do not compile against the current API
+      # Not --all-targets: the benchmarks in lib/lucem-ops/tests do not compile against the current API
       - name: Check the workspace
         run: cargo check --workspace
       - name: Unit tests

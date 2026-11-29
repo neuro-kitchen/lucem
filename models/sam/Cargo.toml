@@ -10,6 +10,6 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
-lucem-ml = { path = "../../crates/lucem-ml" }
+lucem-ml = { path = "../../lib/lucem-ml" }
 lucem-hub.workspace = true
 ort.workspace = true

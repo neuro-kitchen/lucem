@@ -2,7 +2,7 @@
 //!
 //! lucem never links a model: each upstream family is a crate `models/<family>` (its code under
 //! its licence, weights fetched and verified through `lucem-hub`) and a program
-//! `plugins/ml/lucem-ml-<family>` the app finds and runs (`lucem-ml`'s protocol). A histology
+//! `plugins/tools/lucem-ml-<family>` the app finds and runs (`lucem-ml`'s protocol). A histology
 //! model says so in its manifest (`domains: ["histology"]`) and answers:
 //!
 //! - [`lucem_ml::Request::Instances`] (nucleus and cell segmentation): a label raster, and the
@@ -24,7 +24,7 @@ use crate::objects::HistObject;
 /// A model family to bring in as a plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Family {
-    /// `plugins/ml/lucem-ml-<id>`, `models/<id>`.
+    /// `plugins/tools/lucem-ml-<id>`, `models/<id>`.
     pub id: &'static str,
     pub name: &'static str,
     pub task: lucem_ml::Task,
@@ -54,7 +54,7 @@ pub const FAMILIES: &[Family] = &[
         domains: &["histology", "fluorescence"],
         licence: "Apache-2.0",
         licence_checked: true,
-        what: "Nuclei as pixel embeddings, fast on the CPU: the brightfield and single-channel nucleus models (plugins/ml/lucem-ml-instanseg); the channel-invariant nuclei-and-cells model for multiplexed fluorescence is not ported yet.",
+        what: "Nuclei as pixel embeddings, fast on the CPU: the brightfield and single-channel nucleus models (plugins/tools/lucem-ml-instanseg); the channel-invariant nuclei-and-cells model for multiplexed fluorescence is not ported yet.",
     },
     Family {
         id: "cellpose",
@@ -220,7 +220,7 @@ mod tests {
         assert!(labels_from_result(&r).is_err(), "an empty answer is refused");
         let _ = std::fs::remove_dir_all(&dir);
         // A family's licence is confirmed when its plugin is added: only families with a plugin
-        // (plugins/ml/lucem-ml-<id>) may say so
+        // (plugins/tools/lucem-ml-<id>) may say so
         let with_plugin = ["stardist", "instanseg"];
         assert!(FAMILIES.iter().filter(|f| f.licence_checked).all(|f| with_plugin.contains(&f.id)), "a family's licence is confirmed when its plugin is added");
     }

@@ -13,6 +13,6 @@ name = "lucem-ml-sam"
 path = "src/main.rs"
 
 [dependencies]
-lucem-ml = { path = "../../../crates/lucem-ml" }
+lucem-ml = { path = "../../../lib/lucem-ml" }
 lucem-model-sam.workspace = true
 serde_json.workspace = true

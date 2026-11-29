@@ -19,6 +19,6 @@ cpu = ["lucem-model-instanseg/cpu"]
 cuda = ["lucem-model-instanseg/cuda"]
 
 [dependencies]
-lucem-ml = { path = "../../../crates/lucem-ml" }
+lucem-ml = { path = "../../../lib/lucem-ml" }
 lucem-model-instanseg.workspace = true
 serde_json.workspace = true

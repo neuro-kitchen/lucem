@@ -12,7 +12,7 @@ Histology models as plugins.
 
 lucem never links a model: each upstream family is a crate `models/<family>` (its code under
 its licence, weights fetched and verified through `lucem-hub`) and a program
-`plugins/ml/lucem-ml-<family>` the app finds and runs (`lucem-ml`'s protocol). A histology
+`plugins/tools/lucem-ml-<family>` the app finds and runs (`lucem-ml`'s protocol). A histology
 model says so in its manifest (`domains: ["histology"]`) and answers:
 
 - `lucem_ml::Request::Instances` (nucleus and cell segmentation): a label raster, and the
@@ -40,7 +40,7 @@ A model family to bring in as a plugin.
 
 **Fields**
 
-- `id: &'static str`: `plugins/ml/lucem-ml-<id>`, `models/<id>`.
+- `id: &'static str`: `plugins/tools/lucem-ml-<id>`, `models/<id>`.
 - `name: &'static str`
 - `task: Task`
 - `domains: &'static [&'static str]`: Images it is trained for.

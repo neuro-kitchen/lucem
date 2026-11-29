@@ -642,10 +642,10 @@ impl Op {
 
     /// Direct documentation URL for this op (shown in the Inspector / Explain popover).
     pub fn docs_url(&self) -> String {
-        format!("https://github.com/neuro-kitchen/lucem/blob/main/crates/lucem-ops/src/{}", self.source_rel_path())
+        format!("https://github.com/neuro-kitchen/lucem/blob/main/lib/lucem-ops/src/{}", self.source_rel_path())
     }
 
-    /// Relative path to this op's CubeCL implementation inside `crates/lucem-ops/src/`.
+    /// Relative path to this op's CubeCL implementation inside `lib/lucem-ops/src/`.
     pub fn source_rel_path(&self) -> &'static str {
         match self {
             Op::GaussianBlur { .. } | Op::UnsharpMask { .. } | Op::DifferenceOfGaussians { .. } => "filter/gaussian.rs",

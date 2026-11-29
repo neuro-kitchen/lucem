@@ -2,20 +2,20 @@
 resolver = "2"
 members = [
     # Image-processing library
-    "crates/lucem",
-    "crates/lucem-core",
-    "crates/lucem-io",
-    "crates/lucem-ops",
-    "crates/lucem-ml",
+    "lib/lucem",
+    "lib/lucem-core",
+    "lib/lucem-io",
+    "lib/lucem-ops",
+    "lib/lucem-ml",
     # Tables (Polars data frames) for every crate: the one place that depends on Polars
-    "crates/lucem-table",
+    "lib/lucem-table",
     # Histology, the domain (stains, tissue, cells, classifiers, densities, export), with its
     # services: what the app computes, called alike in the app and by a server for its pages
     "histology/lucem-hist",
     # Verified downloads of published artifacts (model weights); all network access of the models
     "hub/lucem-hub",
     # Models, one crate per upstream family, each under its upstream's licence (as dsp-kitchen's
-    # sorters); the app never links them: plugins/ml programs run them
+    # sorters); the app never links them: plugins/tools programs run them
     "models/sam",
     "models/stardist",
     "models/instanseg",
@@ -39,9 +39,9 @@ members = [
     "engine/lucem-engine-web",
     # Plugins: ml/ programs the app and the command line run (one per model family, never
     # linked, so ONNX Runtime and model licences stay out of lucem itself)
-    "plugins/ml/lucem-ml-sam",
-    "plugins/ml/lucem-ml-stardist",
-    "plugins/ml/lucem-ml-instanseg",
+    "plugins/tools/lucem-ml-sam",
+    "plugins/tools/lucem-ml-stardist",
+    "plugins/tools/lucem-ml-instanseg",
     # Bindings: lucem-py is the one extension; the binding crates register into it
     "bindings/python/lucem-py",
     "bindings/python/lucem-py-core",
@@ -58,13 +58,13 @@ repository = "https://github.com/neuro-kitchen/lucem"
 
 [workspace.dependencies]
 # Workspace crates
-lucem-core = { path = "crates/lucem-core", version = "0.0.6", default-features = false }
-lucem-io = { path = "crates/lucem-io", version = "0.0.6" }
-lucem-ops = { path = "crates/lucem-ops", version = "0.0.6", default-features = false }
-lucem-ml = { path = "crates/lucem-ml", version = "0.0.6" }
+lucem-core = { path = "lib/lucem-core", version = "0.0.6", default-features = false }
+lucem-io = { path = "lib/lucem-io", version = "0.0.6" }
+lucem-ops = { path = "lib/lucem-ops", version = "0.0.6", default-features = false }
+lucem-ml = { path = "lib/lucem-ml", version = "0.0.6" }
 lucem-hist = { path = "histology/lucem-hist", version = "0.0.6", default-features = false }
 lucem-session = { path = "engine/lucem-session", version = "0.0.6" }
-lucem-table = { path = "crates/lucem-table", version = "0.0.6", default-features = false }
+lucem-table = { path = "lib/lucem-table", version = "0.0.6", default-features = false }
 lucem-pipeline = { path = "engine/lucem-pipeline", version = "0.0.6" }
 lucem-view = { path = "serve/lucem-view", version = "0.0.6" }
 # No default features here: a browser build asks for `web`, a computer for `native` (an older

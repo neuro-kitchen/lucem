@@ -17,10 +17,10 @@
 //!
 //! Workspace layout (see `.tasks/2026-11-10_round5-tasks.md`):
 //! ```text
-//! crates/lucem-ml            this contract (the app depends on it; serde only)
+//! lib/lucem-ml               this contract (the app depends on it; serde only)
 //! hub/lucem-hub              verified downloads and the model cache (all network access)
 //! models/<family>            one crate per upstream family (models/sam: SAM 2, Apache-2.0)
-//! plugins/ml/lucem-ml-<fam>  the program the app runs, over the protocol
+//! plugins/tools/lucem-ml-<fam> the program the app runs, over the protocol
 //! ```
 
 /// The id `install` takes (and `Request::Install` carries) for a plugin's runtime itself rather

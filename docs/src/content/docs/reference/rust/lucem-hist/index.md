@@ -26,7 +26,7 @@ scripts share. Each module is one step of a whole-slide analysis:
 | `slide` | whole regions tile by tile (overlap; each cell once, by the tile whose core holds it), inside a drawn region; brightfield or fluorescence input |
 | `superpixel` | SLIC superpixels as tile objects with their measurements |
 | `export` | measurement tables (TSV / CSV), region summaries, GeoJSON |
-| `models` | histology models as plugins (`plugins/ml/lucem-ml-<family>`): the families, their tasks and licences |
+| `models` | histology models as plugins (`plugins/tools/lucem-ml-<family>`): the families, their tasks and licences |
 
 Coordinates of objects are level-0 pixels of the slide; lengths and areas in measurements are
 micrometres (from the image's pixel size), as the measurement names say.

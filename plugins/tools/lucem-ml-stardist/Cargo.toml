@@ -19,6 +19,6 @@ cpu = ["lucem-model-stardist/cpu"]
 cuda = ["lucem-model-stardist/cuda"]
 
 [dependencies]
-lucem-ml = { path = "../../../crates/lucem-ml" }
+lucem-ml = { path = "../../../lib/lucem-ml" }
 lucem-model-stardist.workspace = true
 serde_json.workspace = true
