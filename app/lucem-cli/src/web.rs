@@ -7,7 +7,7 @@ use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
 use lucem_io::Pyramid;
-use lucem_pipeline::{align_region, at_downsample, crop_and_download, evaluate_cached, halo, EvalCache, EvalTimings, PipelineSpec, Value};
+use lucem_operations::{align_region, at_downsample, crop_and_download, evaluate_cached, halo, EvalCache, EvalTimings, PipelineSpec, Value};
 use lucem_stream::engine::TileProcessor;
 
 /// Pipelines on tiles, on one compute device of the server's.
@@ -478,7 +478,7 @@ impl lucem_stream::plugin::ServerPlugin for PipelinePlugin {
                     t.store(b, Ordering::Relaxed);
                 });
                 std::thread::Builder::new()
-                    .name("lucem-pipeline-job".into())
+                    .name("lucem-operations-job".into())
                     .spawn(move || {
                         let out = lucem_mcp::work::run_pipeline(&target, &spec, &image, &output, None, Some(progress)).map(|done| serde_json::to_value(done).unwrap_or_default());
                         *r.lock().unwrap_or_else(|e| e.into_inner()) = Some(out);

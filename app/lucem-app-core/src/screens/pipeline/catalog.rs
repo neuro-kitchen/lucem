@@ -3,7 +3,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::Hsla;
-use lucem_pipeline::{catalog as op_catalog, Op, PortType};
+use lucem_operations::{catalog as op_catalog, Op, PortType};
 
 use crate::domain::graph::NodeKind;
 use crate::domain::project::ProjectDoc;

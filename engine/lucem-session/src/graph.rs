@@ -2,7 +2,7 @@
 //! with typed, multi-input ports).
 //!
 //! Nodes are sources (a channel of an image; the annotations of a class as a mask), ops (a
-//! `lucem_pipeline::Op`, whose inputs and output are typed) and views (a result shown over the
+//! `lucem_operations::Op`, whose inputs and output are typed) and views (a result shown over the
 //! image in Explore, or as a table in Analyze). An edge carries `from`'s output into input port
 //! `port` of `to`; a connection is checked (types, loops) and replaces what that port had.
 //! Outputs fan out, so one channel can feed several branches. The graph is the truth: Explore's
@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lucem_pipeline::{Op, Plan, PlanNode, PortType};
+use lucem_operations::{Op, Plan, PlanNode, PortType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -364,7 +364,7 @@ impl GraphDoc {
         self.connect(id, b, port)
     }
 
-    /// The plan `lucem_pipeline::evaluate` runs: every node with what feeds its ports.
+    /// The plan `lucem_operations::evaluate` runs: every node with what feeds its ports.
     pub fn plan(&self) -> Plan {
         let mut plan = BTreeMap::new();
         for n in &self.nodes {
@@ -512,6 +512,6 @@ mod tests {
         assert_eq!(g.input("label", 0), Some("open"));
         let plan = g.plan();
         assert_eq!(plan["measure"].inputs, vec![Some("label".to_string()), Some("dapi".to_string())]);
-        assert_eq!(lucem_pipeline::halo(&plan, "table"), 8 + 4);
+        assert_eq!(lucem_operations::halo(&plan, "table"), 8 + 4);
     }
 }

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use gpui_kit::{AppContext as _, Context, EventEmitter};
 use lucem_io::{generate_phantom, PhantomKind, Pyramid};
-use lucem_pipeline::{Op, PortType};
+use lucem_operations::{Op, PortType};
 
 use crate::domain::command::{Changed, Command};
 use crate::domain::graph::{NodeKind, ViewStyle};
@@ -219,7 +219,7 @@ pub struct Store {
     pub results: Results,
     /// Device-resident cache of uploaded source regions and intermediate node outputs for
     /// incremental recompute when editing pipeline parameters.
-    eval_cache: Arc<lucem_pipeline::EvalCache>,
+    eval_cache: Arc<lucem_operations::EvalCache>,
     /// The whole-image pass of the shown image (previews, Otsu thresholds, tables).
     pub analysis: Option<Arc<Analysis>>,
     /// Per image, per channel: the histogram of the coarsest level.
@@ -305,7 +305,7 @@ impl Store {
             opening_ids: HashSet::new(),
             tool,
             results: Results::new(),
-            eval_cache: Arc::new(lucem_pipeline::EvalCache::default()),
+            eval_cache: Arc::new(lucem_operations::EvalCache::default()),
             analysis: None,
             histograms: HashMap::new(),
             live_base: None,
@@ -904,7 +904,7 @@ impl Store {
             let mean_in = host.iter().sum::<f32>() / host.len() as f32;
             let t0 = web_time::Instant::now();
             let a = DeviceArray::from_host(&device.client, lucem_core::Shape::new([n, n]), host).map_err(|e| e.to_string())?;
-            let out = Op::GaussianBlur { sigma: 2.0 }.run(&device.client, &[lucem_pipeline::Value::Image(a)])?;
+            let out = Op::GaussianBlur { sigma: 2.0 }.run(&device.client, &[lucem_operations::Value::Image(a)])?;
             let back = out.to_host(&device.client).ok_or("no raster came back")?;
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
             let mean_out = back.iter().sum::<f32>() / back.len().max(1) as f32;
@@ -1736,9 +1736,9 @@ impl Store {
         let top = self.pyramids.get(&img.id).and_then(|p| p.channels.get(t.threshold_channel).map(|c| c.range.1)).unwrap_or(1.0).max(1.0);
         let value = (t.threshold_value / top) as f64;
         let ops = [
-            lucem_pipeline::Op::GaussianBlur { sigma: t.threshold_sigma.max(0.5) },
-            lucem_pipeline::Op::Threshold { value },
-            lucem_pipeline::Op::RemoveSmall { min_size: t.threshold_min_area.round() as usize },
+            lucem_operations::Op::GaussianBlur { sigma: t.threshold_sigma.max(0.5) },
+            lucem_operations::Op::Threshold { value },
+            lucem_operations::Op::RemoveSmall { min_size: t.threshold_min_area.round() as usize },
         ];
         let mut view: Option<String> = None;
         for op in ops {
@@ -1764,7 +1764,7 @@ impl Store {
         let runtime = self.prefs.runtime.clone().filter(|r| !r.is_empty());
         self.set_status(format!("Tuning {} in the background (a few minutes)…", device.label), cx);
         let task = cx.background_spawn(async move {
-            let ops = lucem_pipeline::autotune::autotune(&device.client, &lucem_pipeline::autotune::DEFAULT_SIDES, |_, _, _| {});
+            let ops = lucem_operations::autotune::autotune(&device.client, &lucem_operations::autotune::DEFAULT_SIDES, |_, _, _| {});
             let plugins = lucem_ml::tune_plugins(runtime.as_deref(), |_| {});
             (device.label.clone(), ops, plugins)
         });

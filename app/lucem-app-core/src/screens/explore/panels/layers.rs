@@ -20,7 +20,7 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{canvas, div, img, point, px, AnyElement, App, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, SharedString, StatefulInteractiveElement as _, Styled as _, Window};
-use lucem_pipeline::{Op, PortType};
+use lucem_operations::{Op, PortType};
 
 use crate::data::store::{MaskOperation, Store};
 use crate::domain::annotation::{Annotation, ClassDoc, Shape};

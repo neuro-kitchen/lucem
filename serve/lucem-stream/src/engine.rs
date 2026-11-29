@@ -153,7 +153,7 @@ pub fn work(images: &Images, request: Request, plugins: &[Arc<dyn crate::plugin:
 /// the program that serves (`lucem serve`), which has the compute devices; this crate has none.
 pub trait TileProcessor: Send + Sync {
     /// Tile `(tx, ty)` of plane `z` at `level` of `image`, processed by the pipeline in
-    /// `spec_json` (`lucem_pipeline::PipelineSpec`), its halo read around it: `(width, height,
+    /// `spec_json` (`lucem_operations::PipelineSpec`), its halo read around it: `(width, height,
     /// values)`, the tile's size.
     fn tile(&self, image: &Pyramid, spec_json: &str, level: usize, z: usize, tx: usize, ty: usize) -> Result<(usize, usize, Vec<f32>), String>;
 }

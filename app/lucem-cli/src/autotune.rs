@@ -17,7 +17,7 @@ pub fn autotune(mut args: Args) -> Result<(), String> {
     let runtime = args.take_value("--runtime")?;
     let sides: Vec<usize> = match args.take_value("--sides")? {
         Some(v) => v.split(',').map(|x| x.trim().parse::<usize>().map_err(|e| format!("--sides {x:?}: {e}"))).collect::<Result<_, _>>()?,
-        None => lucem_pipeline::autotune::DEFAULT_SIDES.to_vec(),
+        None => lucem_operations::autotune::DEFAULT_SIDES.to_vec(),
     };
     let operators = !args.take_flag("--models-only");
     let models = !args.take_flag("--operators-only");
@@ -38,7 +38,7 @@ pub fn autotune(mut args: Args) -> Result<(), String> {
                 println!("skip {name}: no device here");
                 continue;
             };
-            let s = lucem_pipeline::autotune::autotune(&client, &sides, |done, total, tag| eprint!("\r{name}: operators {done}/{total} ({tag})                    "));
+            let s = lucem_operations::autotune::autotune(&client, &sides, |done, total, tag| eprint!("\r{name}: operators {done}/{total} ({tag})                    "));
             eprintln!();
             println!("ok {name}: {} operator runs in {:.0} s", s.runs - s.failed.len(), s.seconds);
             for (tag, side, why) in &s.failed {

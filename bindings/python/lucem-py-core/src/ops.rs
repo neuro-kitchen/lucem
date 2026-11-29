@@ -1,10 +1,10 @@
-//! The operator catalog (`lucem-pipeline`) on NumPy arrays: one operator, or a chain that stays
+//! The operator catalog (`lucem-operations`) on NumPy arrays: one operator, or a chain that stays
 //! on the device between its operators (one upload, every operator, one download).
 
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
-use lucem_pipeline::{catalog, Op, PortType, Table, Value};
+use lucem_operations::{catalog, Op, PortType, Table, Value};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 

@@ -19,8 +19,13 @@ members = [
     "models/sam",
     "models/stardist",
     "models/instanseg",
-    # Pipeline engine
-    "engine/lucem-pipeline",
+    # The domain (kitchen's architecture): lucem's own part, on kitchen's contract and engine.
+    # model: what flows on an edge (images, masks, labels, tables), the labels' stitching;
+    # formats: slides read and written as the engine walks them; operations: the ops, described
+    # to the contract, and the interactive preview
+    "domain/lucem-model",
+    "domain/lucem-formats",
+    "domain/lucem-operations",
     # The project document (images, graph, annotations, commands): what the app, the command
     # line and an agent read and change
     "engine/lucem-session",
@@ -65,7 +70,9 @@ lucem-ml = { path = "lib/lucem-ml", version = "0.0.6" }
 lucem-hist = { path = "histology/lucem-hist", version = "0.0.6", default-features = false }
 lucem-session = { path = "engine/lucem-session", version = "0.0.6" }
 lucem-table = { path = "lib/lucem-table", version = "0.0.6", default-features = false }
-lucem-pipeline = { path = "engine/lucem-pipeline", version = "0.0.6" }
+lucem-model = { path = "domain/lucem-model", version = "0.0.6" }
+lucem-formats = { path = "domain/lucem-formats", version = "0.0.6" }
+lucem-operations = { path = "domain/lucem-operations", version = "0.0.6" }
 lucem-view = { path = "serve/lucem-view", version = "0.0.6" }
 # No default features here: a browser build asks for `web`, a computer for `native` (an older
 # cargo, as cargo-deny's, refuses a member turning off defaults the workspace turned on)
@@ -92,9 +99,14 @@ gpui-kit = { version = "0.11.0", features = ["syntect"] }
 # The neuro-kitchen apps' shared UI (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command
 # registry, menus, search). Every kitchen crate from one source and one version (one `Theme`
-# global): crates.io.
-kitchen-ui = "0.0.10"
-kitchen-shell = "0.0.10"
+# global, one contract): kitchen's signed tag.
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+# The runtime (kitchen's architecture): the engine that walks a pipeline over the domain's data,
+# with the contract's types, ops and pipelines (re-exported). kitchen-engine is not on crates.io:
+# the domain/ crates take kitchen from its tag, and so does every other crate (one source, one
+# contract)
+kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
 # tuning; decision 0018). From its tag until 0.0.2 is on crates.io (lucem's libraries publish).
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }

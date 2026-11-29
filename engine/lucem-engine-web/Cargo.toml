@@ -17,7 +17,7 @@ crate-type = ["cdylib", "rlib"]
 lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu"] }
 lucem-io.workspace = true
 lucem-ops = { workspace = true, default-features = false, features = ["wgpu"] }
-lucem-pipeline.workspace = true
+lucem-operations.workspace = true
 lucem-stream = { workspace = true, default-features = false, features = ["web"] }
 prost.workspace = true
 wasm-bindgen.workspace = true

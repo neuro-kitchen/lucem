@@ -123,7 +123,7 @@ fn save_project(store: &Entity<Store>, cx: &mut App) {
 
 /// Applies `op` to what Explore shows: before its first result, or as a new chain from the first
 /// visible channel.
-fn apply_op(store: &Entity<Store>, op: lucem_pipeline::Op, cx: &mut App) {
+fn apply_op(store: &Entity<Store>, op: lucem_operations::Op, cx: &mut App) {
     store.update(cx, |s, cx| {
         let Some(img) = s.doc.active().cloned() else {
             s.set_status("Open an image first", cx);
@@ -407,8 +407,8 @@ pub fn register(registry: &Registry, c: &Ctx) {
         ("intersect", "Intersect", 2, IconName::SquaresIntersect, MaskOperation::Intersect),
         ("subtract", "Subtract", 2, IconName::SquaresSubtract, MaskOperation::Subtract),
         ("invert", "Invert", 1, IconName::Contrast, MaskOperation::Invert),
-        ("grow", "Grow 2 px", 1, IconName::Expand, MaskOperation::Op(lucem_pipeline::Op::Dilate { radius: 2 })),
-        ("shrink", "Shrink 2 px", 1, IconName::Shrink, MaskOperation::Op(lucem_pipeline::Op::Erode { radius: 2 })),
+        ("grow", "Grow 2 px", 1, IconName::Expand, MaskOperation::Op(lucem_operations::Op::Dilate { radius: 2 })),
+        ("shrink", "Shrink 2 px", 1, IconName::Shrink, MaskOperation::Op(lucem_operations::Op::Erode { radius: 2 })),
     ];
     for (id, title, need, icon, op) in masks {
         let (store, sel) = (s.clone(), s.clone());

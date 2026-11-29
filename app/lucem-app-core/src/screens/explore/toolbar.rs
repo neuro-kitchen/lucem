@@ -114,8 +114,8 @@ pub fn options_bar(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, scrub: &
             .child(op("ctx-intersect", IconName::SquaresIntersect, "Intersect: on where all are on".into(), 2, MaskOperation::Intersect))
             .child(op("ctx-subtract", IconName::SquaresSubtract, "Subtract the others from the first".into(), 2, MaskOperation::Subtract))
             .child(op("ctx-invert", IconName::Contrast, "Invert the first".into(), 1, MaskOperation::Invert))
-            .child(op("ctx-grow", IconName::Expand, format!("Grow the first by {r} px"), 1, MaskOperation::Op(lucem_pipeline::Op::Dilate { radius: r })))
-            .child(op("ctx-shrink", IconName::Shrink, format!("Shrink the first by {r} px"), 1, MaskOperation::Op(lucem_pipeline::Op::Erode { radius: r })))
+            .child(op("ctx-grow", IconName::Expand, format!("Grow the first by {r} px"), 1, MaskOperation::Op(lucem_operations::Op::Dilate { radius: r })))
+            .child(op("ctx-shrink", IconName::Shrink, format!("Shrink the first by {r} px"), 1, MaskOperation::Op(lucem_operations::Op::Erode { radius: r })))
             .child(divider_v());
     }
     // Shapes (Affinity's Add, Subtract, Intersect, Xor) + QuPath-style Tile Grid inside shape

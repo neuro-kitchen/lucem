@@ -24,7 +24,7 @@ use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
 use lucem_io::{Pyramid, ZarrStore};
-use lucem_pipeline::{align_region, at_downsample, crop_and_download_async, evaluate_cached, halo, EvalCache, PipelineSpec, Value};
+use lucem_operations::{align_region, at_downsample, crop_and_download_async, evaluate_cached, halo, EvalCache, PipelineSpec, Value};
 use lucem_stream::wire;
 use prost::Message as _;
 use wasm_bindgen::prelude::*;

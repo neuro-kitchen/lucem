@@ -442,7 +442,7 @@ impl PipelineView {
             .items_center()
             .children(buttons)
             .child(div().flex_1())
-            .children([("image", lucem_pipeline::PortType::Image), ("mask", lucem_pipeline::PortType::Mask), ("labels", lucem_pipeline::PortType::Labels), ("table", lucem_pipeline::PortType::Table)].into_iter().map(|(n, t)| {
+            .children([("image", lucem_operations::PortType::Image), ("mask", lucem_operations::PortType::Mask), ("labels", lucem_operations::PortType::Labels), ("table", lucem_operations::PortType::Table)].into_iter().map(|(n, t)| {
                 h_flex().gap(px(theme::XS)).px(px(theme::XS)).child(div().size(px(8.)).rounded_full().bg(port_color(Some(t)))).child(div().text_xs().text_color(color::text_muted()).child(n))
             }))
             .into_any_element()
@@ -623,7 +623,7 @@ fn save_pipeline_recipe(store: &Entity<Store>, cx: &mut App) {
         let s = store.read(cx);
         let img_name = s.doc.active().map_or_else(|| "pipeline".to_string(), |i| i.name.clone());
         let stem = img_name.split('.').next().unwrap_or("pipeline");
-        let ops: Vec<lucem_pipeline::Op> = s
+        let ops: Vec<lucem_operations::Op> = s
             .doc
             .graph
             .nodes
@@ -881,7 +881,7 @@ impl Inspector {
                 .on_click(move |_, _, cx| save_pipeline_recipe(&store_recipe, cx));
             let quick_ops: Vec<AnyElement> = ["rolling_ball", "gaussian_blur", "clahe", "otsu_threshold", "li_threshold", "canny"]
                 .iter()
-                .filter_map(|tag| lucem_pipeline::Op::by_tag(tag))
+                .filter_map(|tag| lucem_operations::Op::by_tag(tag))
                 .map(|op| {
                     let canvas = self.canvas.downgrade();
                     let st_hov = self.store.clone();
@@ -995,7 +995,7 @@ impl Inspector {
                 let next_chips: Vec<AnyElement> = op
                     .next_steps()
                     .iter()
-                    .filter_map(|tag| lucem_pipeline::Op::by_tag(tag))
+                    .filter_map(|tag| lucem_operations::Op::by_tag(tag))
                     .take(3)
                     .map(|next_op| {
                         let canvas = canvas_next.clone();

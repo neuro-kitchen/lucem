@@ -3,7 +3,7 @@
 
 use lucem_core::tiling::schedule;
 use lucem_core::Block;
-use lucem_pipeline::LabelStitcher;
+use lucem_operations::LabelStitcher;
 use numpy::PyArrayDyn;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;

@@ -14,7 +14,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, img, px, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
 };
-use lucem_pipeline::Op;
+use lucem_operations::Op;
 use lucem_view::bgra_image;
 
 use crate::data::store::{AppEvent, Store};

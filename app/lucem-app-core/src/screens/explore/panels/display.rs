@@ -23,7 +23,7 @@ use gpui_kit::{
     canvas, div, fill, point, px, size, AnyElement, AppContext as _, Bounds, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
 };
-use lucem_pipeline::PortType;
+use lucem_operations::PortType;
 
 use crate::data::results::COLORMAPS;
 use crate::data::store::{AppEvent, ChannelHistogram, Store};
@@ -618,7 +618,7 @@ impl DisplayPanel {
         };
         let next_chips: Vec<AnyElement> = suggested_tags
             .iter()
-            .filter_map(|tag| lucem_pipeline::Op::by_tag(tag))
+            .filter_map(|tag| lucem_operations::Op::by_tag(tag))
             .take(3)
             .map(|op| {
                 let (st, st_hov, img_id, vw) = (store.clone(), store.clone(), img.id.clone(), view.clone());
@@ -919,7 +919,7 @@ impl DisplayPanel {
         let is_volume = s.active_pyramid().is_some_and(|p| p.is_volume());
         let store = self.store.clone();
         let img_id = img.id.clone();
-        let apply = |id: &'static str, icon: IconName, title: &'static str, sub: &'static str, op: lucem_pipeline::Op| {
+        let apply = |id: &'static str, icon: IconName, title: &'static str, sub: &'static str, op: lucem_operations::Op| {
             let (st, img_id) = (store.clone(), img_id.clone());
             Button::new(id)
                 .ghost()
@@ -959,12 +959,12 @@ impl DisplayPanel {
                     })
                     .into_any_element(),
             );
-            actions.push(apply("starter-frangi", IconName::SlidersHorizontal, "Enhance vessels / neurites", "Frangi multi-scale ridge filter on channel 0", lucem_pipeline::Op::Frangi { sigma_min: 1.0, sigma_max: 5.0, black_ridges: false }));
+            actions.push(apply("starter-frangi", IconName::SlidersHorizontal, "Enhance vessels / neurites", "Frangi multi-scale ridge filter on channel 0", lucem_operations::Op::Frangi { sigma_min: 1.0, sigma_max: 5.0, black_ridges: false }));
         } else {
-            actions.push(apply("starter-bg", IconName::Sparkles, "Subtract background", "Rolling ball illumination correction on channel 0", lucem_pipeline::Op::RollingBall { radius: 25.0 }));
-            actions.push(apply("starter-li", IconName::Contrast, "Auto-threshold nuclei", "Li minimum cross-entropy segmentation on channel 0", lucem_pipeline::Op::LiThreshold { bins: 256 }));
+            actions.push(apply("starter-bg", IconName::Sparkles, "Subtract background", "Rolling ball illumination correction on channel 0", lucem_operations::Op::RollingBall { radius: 25.0 }));
+            actions.push(apply("starter-li", IconName::Contrast, "Auto-threshold nuclei", "Li minimum cross-entropy segmentation on channel 0", lucem_operations::Op::LiThreshold { bins: 256 }));
         }
-        actions.push(apply("starter-blur", IconName::SlidersHorizontal, "Denoise & smooth", "Gaussian blur (sigma 2) on channel 0", lucem_pipeline::Op::GaussianBlur { sigma: 2.0 }));
+        actions.push(apply("starter-blur", IconName::SlidersHorizontal, "Denoise & smooth", "Gaussian blur (sigma 2) on channel 0", lucem_operations::Op::GaussianBlur { sigma: 2.0 }));
         v_flex()
             .gap(px(theme::XS))
             .child(

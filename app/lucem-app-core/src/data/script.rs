@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
-use lucem_pipeline::PortType;
+use lucem_operations::PortType;
 
 use crate::domain::graph::{ScriptParam, ScriptPort};
 

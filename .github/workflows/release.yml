@@ -402,7 +402,7 @@ jobs:
           ## Install
 
           The library crates from crates.io: `cargo add lucem` (core, io, ops, ml) and the others
-          (`lucem-hist`, `lucem-pipeline`, `lucem-view`, `lucem-hub`). The app and the `lucem`
+          (`lucem-hist`, `lucem-operations`, `lucem-view`, `lucem-hub`). The app and the `lucem`
           command build from this tag: `cargo install --git https://github.com/neuro-kitchen/lucem --tag <this tag> lucem-cli`.
           ML model plugins (`lucem-ml-stardist`, `lucem-ml-instanseg`, `lucem-ml-sam`) are attached
           below and installed with `lucem plugins install all`.

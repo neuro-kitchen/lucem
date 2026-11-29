@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{App, Context, Window};
-use lucem_pipeline::Op;
+use lucem_operations::Op;
 use serde::{Deserialize, Serialize};
 
 pub use kitchen_ui::param_editor::{label_of, trim_number};

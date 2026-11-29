@@ -12,7 +12,7 @@ publish = true
 [dependencies]
 geo.workspace = true
 lucem-hist = { workspace = true }
-lucem-pipeline.workspace = true
+lucem-operations.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

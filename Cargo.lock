@@ -6956,8 +6956,7 @@ dependencies = [
 [[package]]
 name = "kitchen-contract"
 version = "0.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c8dc1140b94a355739669c4d8b758cb148c20c070d763474a379a452dc30ebb7"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
 dependencies = [
  "schemars",
  "serde",
@@ -6969,8 +6968,7 @@ dependencies = [
 [[package]]
 name = "kitchen-downloads"
 version = "0.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f57a39fe45318117d19f5321ed562736e7a42de3bd85206884f8528754259d4f"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
 dependencies = [
  "flate2",
  "serde",
@@ -6981,10 +6979,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-engine"
+version = "0.0.10"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
+dependencies = [
+ "kitchen-contract",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "kitchen-services"
 version = "0.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af4088fd5ec7d438d9f3e56808ff1814af96e1018176e94eaab29db4a3b324f5"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
 dependencies = [
  "serde",
  "serde_json",
@@ -6994,8 +7002,7 @@ dependencies = [
 [[package]]
 name = "kitchen-shell"
 version = "0.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c5d2e65108eeb92b4cefd2f8a23b5b26e18921e52e6105c2a471e6009d32ef0"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7014,8 +7021,7 @@ dependencies = [
 [[package]]
 name = "kitchen-tools"
 version = "0.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51f964d943b66bce9ab5cc3ebeba899bab0ff62fa9b3b1a1bb7c7d7b2ef6d8c9"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7026,8 +7032,7 @@ dependencies = [
 [[package]]
 name = "kitchen-ui"
 version = "0.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48aa1b151acce27072cb4c6a4df3c7c27ddca55ef91f72f810d9c0f078c635d4"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7039,8 +7044,7 @@ dependencies = [
 [[package]]
 name = "kitchen-views"
 version = "0.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be3dacee02083207279861fab5824e681a3874984dce14c5a16726a51a106b4c"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
 dependencies = [
  "gpui-kit",
  "image",
@@ -7456,8 +7460,8 @@ dependencies = [
  "lucem-hist",
  "lucem-io",
  "lucem-ml",
+ "lucem-operations",
  "lucem-ops",
- "lucem-pipeline",
  "lucem-session",
  "lucem-stream",
  "lucem-table",
@@ -7505,8 +7509,8 @@ dependencies = [
  "lucem-io",
  "lucem-mcp",
  "lucem-ml",
+ "lucem-operations",
  "lucem-ops",
- "lucem-pipeline",
  "lucem-stream",
  "lz4_flex",
  "pco",
@@ -7537,14 +7541,25 @@ dependencies = [
  "js-sys",
  "lucem-core",
  "lucem-io",
+ "lucem-operations",
  "lucem-ops",
- "lucem-pipeline",
  "lucem-stream",
  "prost",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "lucem-formats"
+version = "0.0.6"
+dependencies = [
+ "kitchen-engine",
+ "lucem-core",
+ "lucem-io",
+ "lucem-model",
+ "lucem-ops",
 ]
 
 [[package]]
@@ -7595,10 +7610,12 @@ dependencies = [
 name = "lucem-mcp"
 version = "0.0.6"
 dependencies = [
+ "kitchen-engine",
  "lucem-core",
+ "lucem-formats",
  "lucem-hist",
  "lucem-io",
- "lucem-pipeline",
+ "lucem-operations",
  "rmcp",
  "serde",
  "serde_json",
@@ -7641,6 +7658,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucem-model"
+version = "0.0.6"
+dependencies = [
+ "kitchen-engine",
+ "lucem-core",
+ "lucem-ops",
+ "lucem-table",
+ "schemars",
+ "serde",
+]
+
+[[package]]
 name = "lucem-model-instanseg"
 version = "0.0.6"
 dependencies = [
@@ -7675,6 +7704,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucem-operations"
+version = "0.0.6"
+dependencies = [
+ "arrow",
+ "kitchen-engine",
+ "lucem-core",
+ "lucem-formats",
+ "lucem-io",
+ "lucem-model",
+ "lucem-ops",
+ "lucem-table",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "web-time",
+]
+
+[[package]]
 name = "lucem-ops"
 version = "0.0.6"
 dependencies = [
@@ -7685,22 +7733,6 @@ dependencies = [
  "num-traits",
  "serde",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lucem-pipeline"
-version = "0.0.6"
-dependencies = [
- "arrow",
- "lucem-core",
- "lucem-io",
- "lucem-ops",
- "lucem-table",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "web-time",
 ]
 
 [[package]]
@@ -7719,8 +7751,8 @@ dependencies = [
  "lucem-core",
  "lucem-io",
  "lucem-ml",
+ "lucem-operations",
  "lucem-ops",
- "lucem-pipeline",
  "numpy",
  "pyo3",
  "serde_json",
@@ -7744,7 +7776,7 @@ version = "0.0.6"
 dependencies = [
  "geo",
  "lucem-hist",
- "lucem-pipeline",
+ "lucem-operations",
  "rayon",
  "schemars",
  "serde",

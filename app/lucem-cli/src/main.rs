@@ -9,7 +9,7 @@ use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
 use lucem_io::Pyramid;
-use lucem_pipeline::PipelineSpec;
+use lucem_operations::PipelineSpec;
 use lucem_stream::{client_config_with, server_config_with_clients, Authority, ClientIdentity, Permission, ServeOptions, Server, ServerIdentity, ServerTrust, Session};
 
 const USAGE: &str = "lucem — GPU image analysis

@@ -28,5 +28,5 @@ it in your editor; when you save it, it runs again.
 ## An operation
 
 Operations live in `lib/lucem-ops` (the GPU kernels, in CubeCL) and are listed in
-`engine/lucem-pipeline` (`Op`), where each gets its typed inputs and output. A new one appears
+`domain/lucem-operations` (`Op`), where each gets its typed inputs and output. A new one appears
 in the menus, the search and `lucem ops` from there.

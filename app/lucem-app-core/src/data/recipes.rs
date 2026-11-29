@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use lucem_pipeline::Op;
+use lucem_operations::Op;
 use serde::{Deserialize, Serialize};
 
 /// A saved, reusable sequence of GPU pipeline operations.

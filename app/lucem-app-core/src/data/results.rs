@@ -23,7 +23,7 @@ use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
 use lucem_io::Pyramid;
 use lucem_ops::measure::RegionFeatures;
-use lucem_pipeline::{align_region, at_downsample, crop_and_download, evaluate, evaluate_all, evaluate_cached, halo, EvalCache, EvalTimings, Op, Plan, PortType, Value};
+use lucem_operations::{align_region, at_downsample, crop_and_download, evaluate, evaluate_all, evaluate_cached, halo, EvalCache, EvalTimings, Op, Plan, PortType, Value};
 use lucem_view::{render_layer, ColormapLut, LayerStyle};
 
 use crate::domain::annotation::rasterize;
@@ -622,10 +622,10 @@ fn drawn(doc: &ProjectDoc, pyramid: &Pyramid, req: &ResultRequest, processed: &H
 }
 
 /// The pipeline that computes `target` from the channels of `image`, as data the server runs on
-/// tiles (`lucem_pipeline::PipelineSpec`): its sources are channels, its nodes the operators.
+/// tiles (`lucem_operations::PipelineSpec`): its sources are channels, its nodes the operators.
 /// Script, model and annotation nodes run in the desktop app (a server cannot run them on tiles
 /// yet): a chain that needs one says so.
-pub fn spec_for(doc: &ProjectDoc, image: &str, target: &str) -> Result<lucem_pipeline::PipelineSpec, String> {
+pub fn spec_for(doc: &ProjectDoc, image: &str, target: &str) -> Result<lucem_operations::PipelineSpec, String> {
     let mut sources = std::collections::BTreeMap::new();
     let mut nodes = std::collections::BTreeMap::new();
     for n in &doc.graph.nodes {
@@ -635,12 +635,12 @@ pub fn spec_for(doc: &ProjectDoc, image: &str, target: &str) -> Result<lucem_pip
             }
             NodeKind::Op { op, enabled } => {
                 let inputs = doc.graph.inputs(&n.id).into_iter().map(Option::unwrap_or_default).collect();
-                nodes.insert(n.id.clone(), lucem_pipeline::SpecNode { op: op.clone(), inputs, enabled: *enabled });
+                nodes.insert(n.id.clone(), lucem_operations::SpecNode { op: op.clone(), inputs, enabled: *enabled });
             }
             _ => {}
         }
     }
-    let spec = lucem_pipeline::PipelineSpec { sources, nodes, target: target.to_string(), level: 0, normalize: true };
+    let spec = lucem_operations::PipelineSpec { sources, nodes, target: target.to_string(), level: 0, normalize: true };
     spec.validate().map_err(|e| format!("{e} (scripts, models and annotations as inputs run in the desktop app for now)"))?;
     Ok(spec)
 }

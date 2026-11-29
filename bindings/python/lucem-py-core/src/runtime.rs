@@ -58,7 +58,7 @@ fn autotune(py: Python<'_>, runtime: Option<&str>, sides: Option<Vec<usize>>, op
         Some(name) => vec![ComputeTarget::parse(name).and_then(ComputeTarget::checked).map_err(value_err)?],
         None => ComputeTarget::ALL.into_iter().filter(|t| t.is_available() && t.unusable_reason().is_none()).collect(),
     };
-    let sides = sides.unwrap_or_else(|| lucem_pipeline::autotune::DEFAULT_SIDES.to_vec());
+    let sides = sides.unwrap_or_else(|| lucem_operations::autotune::DEFAULT_SIDES.to_vec());
     let mut report = serde_json::Map::new();
     for target in targets {
         let name = target.name();
@@ -67,7 +67,7 @@ fn autotune(py: Python<'_>, runtime: Option<&str>, sides: Option<Vec<usize>>, op
             if operators {
                 let opened = std::panic::catch_unwind(|| target.client());
                 let Ok(Ok(client)) = opened else { return serde_json::json!({"error": "no device here"}) };
-                let s = lucem_pipeline::autotune::autotune(&client, &sides, |_, _, _| {});
+                let s = lucem_operations::autotune::autotune(&client, &sides, |_, _, _| {});
                 e["operator_runs"] = (s.runs - s.failed.len()).into();
                 e["operator_failures"] = s.failed.iter().map(|(t, side, why)| serde_json::json!({"operator": t, "side": side, "why": why})).collect::<Vec<_>>().into();
                 e["seconds"] = s.seconds.into();

@@ -73,7 +73,7 @@ cargo install --path app/lucem-cli   # the `lucem` command
 | `lib/lucem-ml` | `lucem-ml` | The contract of the model plugins: manifests, protocol, discovery, client |
 | `lib/lucem-table` | `lucem-table` | Tables (Polars data frames): the one place that depends on Polars |
 | `histology/lucem-hist` | `lucem-hist` | Histology, the domain: stains, tissue, cells, classifiers, density, phenotypes, exports |
-| `engine/lucem-pipeline` | `lucem-pipeline` | Chains operations on the device over tiles of large images |
+| `domain/lucem-operations` | `lucem-operations` | Chains operations on the device over tiles of large images |
 | `engine/lucem-session` | `lucem-session` | The project document: images, the processing graph, annotations, the commands that change them |
 | `serve/lucem-view` | `lucem-view` | Multiscale pyramids and display tiles |
 | `serve/lucem-stream` | | Serving images over QUIC and TLS to enrolled clients |

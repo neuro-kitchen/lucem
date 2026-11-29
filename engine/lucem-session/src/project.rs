@@ -33,7 +33,7 @@ pub const PIPELINE_FILE: &str = "pipeline.json";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PipelineFile {
     /// Its format version.
-    pub lucem_pipeline: u32,
+    pub lucem_operations: u32,
     pub graph: GraphDoc,
 }
 
@@ -177,7 +177,7 @@ impl ProjectDoc {
         }
         let without_graph = Self { graph: GraphDoc::default(), ..self.clone() };
         write_atomic(path, &without_graph.to_json())?;
-        let pipeline = PipelineFile { lucem_pipeline: 1, graph: self.graph.clone() };
+        let pipeline = PipelineFile { lucem_operations: 1, graph: self.graph.clone() };
         write_atomic(&path.with_file_name(PIPELINE_FILE), &serde_json::to_string_pretty(&pipeline).expect("a graph always serializes"))
     }
 

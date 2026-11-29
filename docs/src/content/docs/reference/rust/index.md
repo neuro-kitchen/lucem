@@ -21,7 +21,7 @@ lucem = { git = "https://github.com/neuro-kitchen/lucem", features = ["wgpu"] }
 | [`lucem-core`](/lucem/reference/rust/lucem-core/) | Device arrays and memory, shapes, compute targets (runtimes), tiling |
 | [`lucem-io`](/lucem/reference/rust/lucem-io/) | Reading and writing images: TIFF, OME-Zarr, pyramids, projects |
 | [`lucem-ops`](/lucem/reference/rust/lucem-ops/) | Image operations on the device: filters, thresholds, morphology, segmentation, measurements |
-| [`lucem-pipeline`](/lucem/reference/rust/lucem-pipeline/) | Pipelines as data: the operation catalog, the executor, tables |
+| [`lucem-operations`](/lucem/reference/rust/lucem-operations/) | Pipelines as data: the operation catalog, the executor, tables |
 | [`lucem-hist`](/lucem/reference/rust/lucem-hist/) | Histology: tissue, cells, classifiers, densities, the analysis engine and sessions |
 | [`lucem-ml`](/lucem/reference/rust/lucem-ml/) | The model-plugin protocol: discovery, client, messages |
 | [`lucem-hub`](/lucem/reference/rust/lucem-hub/) | Verified downloads of published artifacts (model weights) |
@@ -57,5 +57,5 @@ lucem = { git = "https://github.com/neuro-kitchen/lucem", features = ["wgpu"] }
   (`otsu_device`) where `op` reads it back (`otsu`).
 - **Errors** are `OpsResult<T>` (`lucem-ops`), `CoreResult<T>` (`lucem-core`) and `HistResult<T>`
   (`lucem-hist`); shapes are checked before any kernel runs.
-- **The same operations by name.** A pipeline (`lucem-pipeline`), the app and `lucem run` call
+- **The same operations by name.** A pipeline (`lucem-operations`), the app and `lucem run` call
   these functions through the [operation catalog](/lucem/reference/operations/).

@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use lucem_pipeline::Op;
+use lucem_operations::Op;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -602,7 +602,7 @@ fn check_kind(doc: &ProjectDoc, kind: &NodeKind) -> Result<(), CommandError> {
             if !matches!(std::path::Path::new(path).extension().and_then(|e| e.to_str()), Some("py" | "rs")) {
                 return Err(invalid(format!("{path}: a script is a .py or .rs file")));
             }
-            if *output == lucem_pipeline::PortType::Table {
+            if *output == lucem_operations::PortType::Table {
                 return Err(invalid("a script gives an image, a mask or labels"));
             }
             Ok(())

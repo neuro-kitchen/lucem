@@ -44,7 +44,7 @@ podman run --rm -p 50051:50051/udp --device nvidia.com/gpu=all --security-opt=la
   serve --bind 0.0.0.0:50051 --name $(hostname) --max-clients 8
 ```
 
-A pipeline over a whole image (`spec.json` is described in `engine/lucem-pipeline/src/spec.rs`; it is
+A pipeline over a whole image (`spec.json` is described in `domain/lucem-operations/src/spec.rs`; it is
 written next to the output as a record). When the server is running on the same folder, mount it
 with `:z` in both (shared SELinux label): `:Z` gives the folder to one container only, and each new
 container would take it from the others (the server then cannot read its client registry).
