@@ -32,7 +32,8 @@ pub enum CoreError {
     #[error("{what}: {requested} bytes do not fit a device buffer of {capacity} bytes")]
     BufferTooSmall { what: String, requested: u64, capacity: u64 },
 
-    /// A compute runtime could not be selected or opened.
+    /// A compute backend could not be selected or opened, or a buffer is past the device's limits
+    /// (kitchen-compute).
     #[error(transparent)]
-    Compute(#[from] crate::device::ComputeError),
+    Compute(#[from] kitchen_compute::ComputeError),
 }

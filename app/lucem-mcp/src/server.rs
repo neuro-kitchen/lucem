@@ -33,7 +33,7 @@ pub struct LucemTools {
 }
 
 impl LucemTools {
-    /// Tools on the runtime named `runtime` (else `LUCEM_RUNTIME`'s, else the first compiled in).
+    /// Tools on the runtime named `runtime` (else `LUCEM_BACKEND`'s, else the first compiled in).
     pub fn new(runtime: Option<String>) -> Self {
         Self { state: Arc::new(Mutex::new(State { session: Session::default(), file: None, images: Vec::new() })), runtime }
     }

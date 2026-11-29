@@ -14,6 +14,7 @@ fn main() {
         use tracing_subscriber::layer::SubscriberExt as _;
         let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(tracing_tracy::TracyLayer::default()));
     }
+    lucem_core::init();
     lucem_app_core::legacy::adopt();
     // `lucem-app <path>` opens an image, an OME-Zarr container or a project
     let open = std::env::args().nth(1).map(std::path::PathBuf::from);

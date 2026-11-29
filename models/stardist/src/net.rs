@@ -211,12 +211,12 @@ pub enum Precision {
 
 impl Precision {
     /// `LUCEM_STARDIST_PRECISION` (`f32`, `f16`), else half precision on a GPU and single
-    /// precision on the CPU runtime (`LUCEM_RUNTIME=cpu`).
+    /// precision on the CPU runtime (`LUCEM_BACKEND=cpu`).
     pub fn from_env() -> Self {
         match std::env::var("LUCEM_STARDIST_PRECISION").unwrap_or_default().to_lowercase().as_str() {
             "f32" => Precision::F32,
             "f16" => Precision::F16,
-            _ if std::env::var("LUCEM_RUNTIME").is_ok_and(|r| r.eq_ignore_ascii_case("cpu")) => Precision::F32,
+            _ if std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).is_ok_and(|r| r.eq_ignore_ascii_case("cpu")) => Precision::F32,
             _ => Precision::F16,
         }
     }

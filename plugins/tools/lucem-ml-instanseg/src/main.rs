@@ -1,6 +1,6 @@
 //! `lucem-ml-instanseg`: lucem's InstanSeg plugin, a separate program (Apache-2.0, as InstanSeg).
 //! lucem finds it by its name (`lucem-ml-*`, see `lucem-ml`) and runs it; the network runs on
-//! Burn (CUDA, wgpu or the CPU: `LUCEM_RUNTIME`).
+//! Burn (CUDA, wgpu or the CPU: `LUCEM_BACKEND`).
 //!
 //! ```text
 //! lucem-ml-instanseg info               the manifest (JSON): models, whether installed
@@ -115,7 +115,7 @@ fn serve() {
     }
 }
 
-/// Tunes the installed models (or `ids`) on this machine's device (`LUCEM_RUNTIME`).
+/// Tunes the installed models (or `ids`) on this machine's device (`LUCEM_BACKEND`).
 fn tune(ids: &[String]) -> Result<(), String> {
     let specs: Vec<&'static sd::Spec> = if ids.is_empty() { sd::MODELS.iter().filter(|s| sd::installed(s)).collect() } else { ids.iter().map(|id| sd::spec(id).ok_or_else(|| format!("no model {id:?}"))).collect::<Result<_, _>>()? };
     if specs.is_empty() {

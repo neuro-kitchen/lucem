@@ -232,14 +232,14 @@ fn timing() -> bool {
     *T.get_or_init(|| std::env::var_os("LUCEM_INSTANSEG_TIMING").is_some())
 }
 
-/// The Burn device: `LUCEM_RUNTIME` (`cuda`, `wgpu`, `cpu`), else wgpu's default adapter.
+/// The Burn device: `LUCEM_BACKEND` (`cuda`, `wgpu`, `cpu`), else wgpu's default adapter.
 pub fn device() -> Result<Device, String> {
     configure_runtime();
-    let want = std::env::var("LUCEM_RUNTIME").unwrap_or_default().to_lowercase();
+    let want = std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).unwrap_or_default().to_lowercase();
     match want.as_str() {
         #[cfg(feature = "cuda")]
         // Opening CUDA without its driver panics on the device thread: ask the system first
-        "cuda" if cfg!(target_os = "linux") && !Path::new("/proc/driver/nvidia/version").exists() => Err("LUCEM_RUNTIME=cuda: the NVIDIA driver is not loaded".into()),
+        "cuda" if cfg!(target_os = "linux") && !Path::new("/proc/driver/nvidia/version").exists() => Err("LUCEM_BACKEND=cuda: the NVIDIA driver is not loaded".into()),
         #[cfg(feature = "cuda")]
         "cuda" => Ok(Device::cuda(0)),
         #[cfg(feature = "cpu")]
@@ -248,7 +248,7 @@ pub fn device() -> Result<Device, String> {
         "" | "auto" if !cfg!(target_os = "linux") || Path::new("/proc/driver/nvidia/version").exists() => Ok(Device::cuda(0)),
         #[cfg(feature = "wgpu")]
         "" | "auto" | "wgpu" | "vulkan" => Ok(Device::wgpu(DeviceKind::DefaultDevice)),
-        other => Err(format!("LUCEM_RUNTIME={other:?}: this build runs on {}", runtimes().join(", "))),
+        other => Err(format!("LUCEM_BACKEND={other:?}: this build runs on {}", runtimes().join(", "))),
     }
 }
 
@@ -364,12 +364,12 @@ pub enum Precision {
 
 impl Precision {
     /// `LUCEM_INSTANSEG_PRECISION` (`f32`, `f16`), else half precision on a GPU and single
-    /// precision on the CPU runtime (`LUCEM_RUNTIME=cpu`), where half precision is slower.
+    /// precision on the CPU runtime (`LUCEM_BACKEND=cpu`), where half precision is slower.
     pub fn from_env() -> Self {
         match std::env::var("LUCEM_INSTANSEG_PRECISION").unwrap_or_default().to_lowercase().as_str() {
             "f32" => Precision::F32,
             "f16" => Precision::F16,
-            _ if std::env::var("LUCEM_RUNTIME").is_ok_and(|r| r.eq_ignore_ascii_case("cpu")) => Precision::F32,
+            _ if std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).is_ok_and(|r| r.eq_ignore_ascii_case("cpu")) => Precision::F32,
             _ => Precision::F16,
         }
     }
@@ -653,7 +653,7 @@ pub(crate) fn gemm_cannot_launch(e: &str) -> bool {
 /// A run's failure in words a user can act on.
 pub(crate) fn explain(e: String) -> String {
     if e.contains("Out of Memory") || e.contains("out of memory") || e.contains("OutOfMemory") {
-        format!("the GPU ran out of memory (another program, or another runtime of the same GPU, holds much of it): close it, choose a smaller region, or set LUCEM_RUNTIME=cpu ({e})")
+        format!("the GPU ran out of memory (another program, or another runtime of the same GPU, holds much of it): close it, choose a smaller region, or set LUCEM_BACKEND=cpu ({e})")
     } else {
         e
     }

@@ -1,20 +1,22 @@
 //! Core of lucem: the one place every crate reaches a GPU (or the CPU runtime) through.
 //!
-//! - [`device`]: [`ComputeTarget`], the name of a CubeCL runtime across the workspace (CLI flag,
-//!   Python argument, app setting, `LUCEM_RUNTIME`). Needs no GPU libraries.
+//! - [`ComputeTarget`]: the name of a CubeCL backend across the workspace (CLI flag, Python
+//!   argument, app setting, `LUCEM_BACKEND`), from kitchen-compute. Needs no GPU libraries.
+//! - [`init`]: call first in every front end, so the environment variables read are `LUCEM_*`.
 //! - [`shape`]: [`Shape`] of C-contiguous arrays and [`AxisSplit`], the `[outer, len, inner]` view of
 //!   one axis that lets a 1-D kernel work along any axis.
-//! - [`compute`] (`compute` feature): clients, persisted kernel and autotune caches, device shutdown
-//!   at exit, launch geometry, autotune helpers, timing.
+//! - [`compute`] (`compute` feature): kitchen-compute's layer (clients, persisted kernel and
+//!   autotune caches, device shutdown at exit, launch geometry, autotune, timing), plus lucem's own
+//!   image batches and pointwise op codes.
 //! - [`memory`] (`compute` feature): [`DeviceArray`](memory::DeviceArray), typed buffers,
 //!   [`Workspace`](memory::Workspace) and [`DeviceCache`](memory::DeviceCache) for reusing device
 //!   memory, and the memory budget.
 //! - [`element`] (`compute` feature): the element types kernels are generic over.
 //!
-//! Ported from dsp-kitchen's `dspk-core` (compute layer) and `dspk-ops::core` (buffers); the reasons
-//! behind each rule are in the maintainers' notes (`neuro-kitchen/knowledge/cubecl/`, outside this repository).
+//! The compute layer is kitchen-compute's, shared with every neuro-kitchen project (decision 0018);
+//! buffers were ported from dsp-kitchen's `dspk-ops::core`. The reasons behind each rule are in the
+//! maintainers' notes (`neuro-kitchen/knowledge/cubecl/`, outside this repository).
 
-pub mod device;
 pub mod error;
 pub mod shape;
 pub mod tiling;
@@ -29,12 +31,29 @@ pub mod memory;
 #[doc(hidden)]
 pub mod test_support;
 
-/// The CubeCL every lucem crate builds on (one version across the workspace; used by
-/// [`runtime_test!`]).
+/// The CubeCL every lucem crate builds on: kitchen-compute's (one version across the workspace;
+/// used by [`runtime_test!`]).
 #[cfg(feature = "compute")]
-pub use cubecl;
+pub use kitchen_compute::cubecl;
 
-pub use device::{ComputeError, ComputeTarget};
+pub use kitchen_compute::{ComputeError, ComputeTarget};
+
+/// The names a backend was known by before kitchen-compute (`lucem_core::device::ComputeTarget`).
+pub mod device {
+    pub use kitchen_compute::{ComputeError, ComputeTarget};
+}
+
+/// The prefix of every environment variable lucem reads (`LUCEM_BACKEND`, `LUCEM_TEST_BACKENDS`,
+/// `LUCEM_KERNEL_CACHE`, `LUCEM_CACHE_DIR`; the older `LUCEM_RUNTIME` and `LUCEM_TEST_RUNTIMES`
+/// are still read).
+pub const ENV_PREFIX: &str = "LUCEM";
+
+/// Sets up lucem's compute layer: environment variables under `LUCEM_`. Call it first in every
+/// front end (the app, the command line, the Python module, the web worker, the model programs);
+/// calling it again does nothing.
+pub fn init() {
+    kitchen_compute::set_env_prefix(ENV_PREFIX);
+}
 pub use error::{CoreError, CoreResult};
 pub use shape::{AxisSplit, Shape};
 pub use tiling::{Block, Zyx};

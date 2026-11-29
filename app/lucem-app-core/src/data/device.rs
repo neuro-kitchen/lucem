@@ -1,4 +1,4 @@
-//! The CubeCL device: the one chosen in Settings, else `LUCEM_RUNTIME` (wgpu, cuda, cpu), else the
+//! The CubeCL device: the one chosen in Settings, else `LUCEM_BACKEND` (wgpu, cuda, cpu), else the
 //! first compiled in; the CPU when the chosen one does not start.
 
 use lucem_core::cubecl::prelude::Client;

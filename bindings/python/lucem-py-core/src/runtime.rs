@@ -1,5 +1,5 @@
 //! Where operators run: one client per process, for the runtime chosen (`set_runtime`), else
-//! `LUCEM_RUNTIME`, else the first usable one.
+//! `LUCEM_BACKEND`, else the first usable one.
 
 use std::sync::{Mutex, OnceLock};
 

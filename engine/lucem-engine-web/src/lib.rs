@@ -302,6 +302,7 @@ impl Default for Engine {
 impl Engine {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Engine {
+        lucem_core::init();
         std::panic::set_hook(Box::new(|info| console_error(&info.to_string())));
         Engine { inner: Rc::new(RefCell::new(Inner::default())) }
     }

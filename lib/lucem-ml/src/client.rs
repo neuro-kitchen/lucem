@@ -13,7 +13,7 @@ pub struct PluginProcess {
     stdout: BufReader<ChildStdout>,
 }
 
-/// The compute runtime plugins are started on (`LUCEM_RUNTIME` for them), when the program that
+/// The compute runtime plugins are started on (`LUCEM_BACKEND` for them), when the program that
 /// starts them has chosen one ([`set_plugin_runtime`]); otherwise they inherit the environment.
 static PLUGIN_RUNTIME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -32,7 +32,7 @@ impl PluginProcess {
         let mut cmd = Command::new(program);
         cmd.arg("serve").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
         if let Some(r) = PLUGIN_RUNTIME.lock().ok().and_then(|r| r.clone()) {
-            cmd.env("LUCEM_RUNTIME", r);
+            cmd.env("LUCEM_BACKEND", r);
         }
         let mut child = cmd.spawn().map_err(|e| format!("{program}: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?;

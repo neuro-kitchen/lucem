@@ -67,6 +67,7 @@ mod session;
 mod web;
 
 fn main() -> ExitCode {
+    lucem_core::init();
     lucem_ml::legacy::adopt();
     // RUST_LOG when set; else warnings, and who connects to a server (lucem_stream's info)
     let filter = std::env::var("RUST_LOG").ok().filter(|f| !f.trim().is_empty()).unwrap_or_else(|| "warn,lucem_stream=info".into());
@@ -217,7 +218,7 @@ fn doctor(args: Args) -> Result<(), String> {
     }
     println!("Selected: {selected}");
     if !selected_works {
-        return Err(format!("the selected runtime {selected} has no device: set LUCEM_RUNTIME to a usable one"));
+        return Err(format!("the selected runtime {selected} has no device: set LUCEM_BACKEND to a usable one"));
     }
     Ok(())
 }

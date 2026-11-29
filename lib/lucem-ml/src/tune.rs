@@ -26,7 +26,7 @@ pub enum TuneOutcome {
     Failed(String),
 }
 
-/// Runs `tune` on every plugin found, on `runtime` (`LUCEM_RUNTIME` for the plugin; `None`: its
+/// Runs `tune` on every plugin found, on `runtime` (`LUCEM_BACKEND` for the plugin; `None`: its
 /// default). The plugins' own messages go to this process's standard error; `done` is called after
 /// each plugin.
 pub fn tune_plugins(runtime: Option<&str>, mut done: impl FnMut(&PluginTune)) -> Vec<PluginTune> {
@@ -36,7 +36,7 @@ pub fn tune_plugins(runtime: Option<&str>, mut done: impl FnMut(&PluginTune)) ->
         let mut cmd = Command::new(&path);
         cmd.arg("tune").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::inherit());
         if let Some(r) = runtime {
-            cmd.env("LUCEM_RUNTIME", r);
+            cmd.env("LUCEM_BACKEND", r);
         }
         let outcome = match cmd.status() {
             Ok(s) if s.success() => TuneOutcome::Tuned,

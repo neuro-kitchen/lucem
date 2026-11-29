@@ -25,7 +25,7 @@ pub fn autotune(mut args: Args) -> Result<(), String> {
     if !operators && !models {
         return Err(format!("--operators-only and --models-only exclude each other\n\nusage:\n{USAGE}"));
     }
-    let targets: Vec<ComputeTarget> = match runtime.or_else(|| std::env::var(lucem_core::compute::RUNTIME_ENV).ok()).filter(|r| !r.trim().is_empty()) {
+    let targets: Vec<ComputeTarget> = match runtime.or_else(|| lucem_core::compute::env::env_value_or(lucem_core::compute::env::BACKEND, lucem_core::compute::env::RUNTIME)).filter(|r| !r.trim().is_empty()) {
         Some(name) => vec![ComputeTarget::parse(&name).and_then(ComputeTarget::checked).map_err(|e| e.to_string())?],
         None => ComputeTarget::ALL.into_iter().filter(|t| t.is_available() && t.unusable_reason().is_none()).collect(),
     };

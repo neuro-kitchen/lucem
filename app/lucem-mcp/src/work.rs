@@ -24,7 +24,7 @@ impl<T, F: FnOnce(&Client) -> T> ComputeTask for Job<F> {
     }
 }
 
-/// The runtime named by `name` (`wgpu`, `cpu`, `cuda`, `hip`), else `LUCEM_RUNTIME`'s, else the
+/// The runtime named by `name` (`wgpu`, `cpu`, `cuda`, `hip`), else `LUCEM_BACKEND`'s, else the
 /// first one compiled in.
 pub fn target(name: Option<&str>) -> Result<ComputeTarget, String> {
     match name {

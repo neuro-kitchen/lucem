@@ -52,6 +52,7 @@ pub fn uint_input(a: &Bound<'_, PyAny>) -> PyResult<(Vec<usize>, Vec<u32>)> {
 
 /// Adds the core's classes and functions to `m` (`lucem._native`).
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    lucem_core::init();
     runtime::register(m)?;
     io::register(m)?;
     ops::register(m)?;

@@ -712,7 +712,7 @@ impl SettingsView {
             .child(Self::row("Settings file", &path, "per user", div()))
             .child(Self::row(
                 "Compute runtimes",
-                &format!("Compiled in: {}. The command line and plugins also read LUCEM_RUNTIME.", lucem_core::ComputeTarget::available().iter().map(|t| t.name()).collect::<Vec<_>>().join(", ")),
+                &format!("Compiled in: {}. The command line and plugins also read LUCEM_BACKEND.", lucem_core::ComputeTarget::available().iter().map(|t| t.name()).collect::<Vec<_>>().join(", ")),
                 "",
                 div(),
             ))

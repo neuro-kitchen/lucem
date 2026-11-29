@@ -1,6 +1,6 @@
 [package]
 name = "lucem-core"
-description = "Core of lucem: run-time choice of the CubeCL runtime (wgpu, CUDA, HIP, CPU), launch geometry, device arrays and memory reuse"
+description = "Core of lucem: device arrays, memory reuse, image batches and tiles, on the neuro-kitchen compute layer (kitchen-compute: wgpu, CUDA, HIP, CPU)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,15 +11,17 @@ publish = true
 
 [features]
 default = ["wgpu", "cuda", "cpu"]
-# The compute layer (CubeCL): device arrays, buffers, launch geometry. Off for crates that only
-# need the runtime names and shapes (e.g. lucem-io).
-compute = ["dep:cubecl", "dep:num-traits"]
-wgpu = ["compute", "cubecl/wgpu"]
-cpu = ["compute", "cubecl/cpu"]
-cuda = ["compute", "cubecl/cuda"]
-hip = ["compute", "cubecl/hip"]
+# The compute layer (kitchen-compute, CubeCL): device arrays, buffers, launch geometry. Off for
+# crates that only need the backend names and shapes (e.g. lucem-io).
+compute = ["dep:cubecl", "dep:num-traits", "kitchen-compute/compute"]
+wgpu = ["compute", "cubecl/wgpu", "kitchen-compute/wgpu"]
+cpu = ["compute", "cubecl/cpu", "kitchen-compute/cpu"]
+cuda = ["compute", "cubecl/cuda", "kitchen-compute/cuda"]
+hip = ["compute", "cubecl/hip", "kitchen-compute/hip"]
 
 [dependencies]
+# Backends, devices, launch geometry, tuning: shared with every neuro-kitchen project
+kitchen-compute.workspace = true
 cubecl = { workspace = true, optional = true }
 num-traits = { workspace = true, optional = true }
 serde.workspace = true
