@@ -103,7 +103,7 @@ pub struct PipelineArg {
     /// `target` names the node whose result is written. Example: `{"sources": {"src": 0}, "nodes":
     /// {"blur": {"op": {"op": "gaussian_blur", "sigma": 2.0}, "inputs": ["src"]}}, "target": "blur"}`.
     /// The operations and their parameters: list_operations.
-    pub spec: lucem_pipeline::PipelineSpec,
+    pub spec: lucem_operations::PipelineSpec,
     /// The input image.
     pub image: String,
     /// The output OME-Zarr folder.

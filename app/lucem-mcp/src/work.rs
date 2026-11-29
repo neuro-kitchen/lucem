@@ -11,7 +11,7 @@ use lucem_core::ComputeTarget;
 use lucem_hist::output::{self, RegionShape};
 use lucem_hist::session::{self, Action, RunResult, Session};
 use lucem_io::Pyramid;
-use lucem_pipeline::{catalog, run_spec, Op, PipelineSpec, RunOptions};
+use lucem_operations::{catalog, Op, PipelineSpec};
 use serde_json::{json, Value};
 
 /// Runs a closure with a compute client.
@@ -107,17 +107,55 @@ pub struct PipelineDone {
     pub spec: PathBuf,
 }
 
-/// Runs `spec` over the whole of `image`, writing `output` (OME-Zarr), block by block.
+/// Runs `spec` over the whole of `image` with kitchen's engine, tile by tile, writing `output`
+/// (OME-Zarr, or CSV for a table) and the contract pipeline that ran next to it
+/// (`<output>.pipeline.json`). The older spec is converted on open (lucem-operations' `contract`).
 pub fn run_pipeline(target: &ComputeTarget, spec: &PipelineSpec, image: &Path, output: &Path, block: Option<usize>, progress: Option<Arc<dyn Fn(usize, usize) + Send + Sync>>) -> Result<PipelineDone, String> {
-    let image = Arc::new(Pyramid::open(image).map_err(|e| e.to_string())?);
+    // The older spec, as the contract's pipeline and the settings it held (converted on open)
+    let (graph, settings) = lucem_operations::contract::from_spec(spec).map_err(|e| e.to_string())?;
+    let pyramid = Arc::new(Pyramid::open(image).map_err(|e| e.to_string())?);
     let output = output.to_path_buf();
+    if output.exists() {
+        return Err(format!("{} already exists", output.display()));
+    }
+    let target_name = spec.target.clone();
+    let global = spec.nodes.values().any(|n| n.op.is_global());
     target
         .run(Job(move |client: &Client| {
-            let options = RunOptions { block, progress, ..RunOptions::default() };
-            let done = run_spec(client, &image, spec, &output, options).map_err(|e| e.to_string())?;
-            Ok(PipelineDone { output: done.output, blocks: done.blocks, objects: done.objects, warnings: done.warnings, spec: done.spec })
+            let options = lucem_formats::SlideOptions {
+                level: settings.level,
+                sources: settings.channels.clone(),
+                normalize: settings.normalize,
+                tile: block.unwrap_or(lucem_formats::DEFAULT_TILE),
+                output: output.parent().map(Path::to_path_buf),
+                paths: [(target_name.clone(), output.clone())].into(),
+            };
+            let mut slide = lucem_formats::Slide::new(client.clone(), pyramid, options).map_err(|e| e.to_string())?;
+            let engine = lucem_operations::contract::engine(&slide);
+            let report = lucem_operations::contract::run(&engine, &graph, &mut slide, &kitchen_engine::Cancel::new(), &mut |p| {
+                if let Some(f) = &progress {
+                    f(p.done, p.pieces);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+            // The pipeline that ran, in the contract's format, next to what it wrote
+            let record = pipeline_path_for(&output);
+            std::fs::write(&record, graph.to_json()).map_err(|e| format!("{}: {e}", record.display()))?;
+            let objects = slide.tables().get(&format!("{target_name}.objects")).or_else(|| slide.tables().get(&target_name)).map(|t| t.rows());
+            let mut warnings = Vec::new();
+            if global {
+                warnings.push("a global threshold (Otsu) was computed per tile: its value can differ between tiles".to_string());
+            }
+            Ok(PipelineDone { output: output.clone(), blocks: report.pieces, objects, warnings, spec: record })
         }))
         .map_err(|e| e.to_string())?
+}
+
+/// Where the pipeline that made `output` is kept: `<output>.pipeline.json`.
+fn pipeline_path_for(output: &Path) -> PathBuf {
+    let mut s = output.as_os_str().to_owned();
+    s.push(".pipeline.json");
+    PathBuf::from(s)
 }
 
 // ---- sessions ----------------------------------------------------------------------------------

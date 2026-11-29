@@ -12,7 +12,9 @@ publish = false
 lucem-core = { workspace = true, features = ["compute"] }
 lucem-io.workspace = true
 lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
-lucem-pipeline.workspace = true
+lucem-operations.workspace = true
+lucem-formats.workspace = true
+kitchen-engine.workspace = true
 # The MCP server (official Rust SDK): tools over stdio
 rmcp.workspace = true
 serde.workspace = true
