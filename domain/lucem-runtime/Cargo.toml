@@ -22,6 +22,7 @@ lucem-formats.workspace = true
 lucem-io.workspace = true
 lucem-model.workspace = true
 lucem-operations.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

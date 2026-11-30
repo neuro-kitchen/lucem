@@ -7973,6 +7973,7 @@ dependencies = [
  "lucem-io",
  "lucem-model",
  "lucem-operations",
+ "serde",
  "serde_json",
  "tokio",
 ]

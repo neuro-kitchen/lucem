@@ -172,3 +172,55 @@ fn a_paired_client_runs_a_pipeline_over_webtransport() {
     assert_eq!(objects.lines().count() - 1, 36);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Example 03: a pipeline saved as a recipe with one parameter exposed is an op of the folder's
+/// runtime; run with another value it gives other cells; its version is its pipeline's hash.
+#[test]
+fn a_recipe_is_an_op_and_runs_with_its_exposed_parameter() {
+    use lucem_runtime::recipes::{Exposed, Recipe};
+    let Some(target) = test_targets().into_iter().next() else { return };
+    let caller = Caller::new("carla", "explore");
+    let dir = folder("recipe");
+    let image = slide(&dir);
+    let (rt, _) = lucem_runtime::local(&dir, target, 1).unwrap();
+    let recipe = Recipe {
+        name: "cell_detect".into(),
+        title: "Cell detect".into(),
+        summary: "Blur, threshold, label".into(),
+        pipeline: pipeline(),
+        exposed: vec![Exposed { name: "threshold".into(), node: "mask".into(), param: "value".into() }],
+    };
+    let spec = lucem_runtime::save_recipe(&rt, &dir, &recipe).unwrap();
+    assert_eq!(spec.id, "recipe:cell_detect");
+    assert!(spec.params.iter().any(|p| p.name == "threshold"), "{:?}", spec.params);
+    assert!(matches!(&spec.source, kitchen_contract::OpSource::Recipe { hash } if hash.starts_with("sha256:")));
+    assert!(rt.ops(&caller, OpsFilter::default()).unwrap().iter().any(|o| o.id == "recipe:cell_detect"));
+
+    let filling = BTreeMap::from([(
+        "image".to_string(),
+        Source::Path {
+            path: image,
+            ty: PortType::Image.contract(),
+            format: kitchen_contract::Format::parse("ome-zarr").unwrap(),
+        },
+    )]);
+    let count = |threshold: f64| {
+        let t = Target::Op {
+            op: "recipe:cell_detect".into(),
+            params: BTreeMap::from([("threshold".to_string(), ParamValue::Number(threshold))]),
+        };
+        let r = rt.wait(&caller, &rt.run(&caller, t, filling.clone()).unwrap()).unwrap();
+        assert_eq!(r.status, RunStatus::Succeeded, "{r:?}");
+        String::from_utf8(rt.read(&caller, &r.outputs["cells.objects"]).unwrap()).unwrap().lines().count() - 1
+    };
+    assert_eq!(count(0.5), 36);
+    assert_eq!(count(5.0), 0, "nothing is that bright");
+    // Another pipeline is another version
+    let mut changed = recipe.clone();
+    changed.pipeline.nodes.get_mut("blur").unwrap().params.insert("sigma".into(), ParamValue::Number(2.5));
+    assert_ne!(changed.hash(), recipe.hash());
+    // Read back from the folder
+    let (saved, problems) = lucem_runtime::recipes::recipes(&dir);
+    assert!(problems.is_empty() && saved == vec![recipe]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

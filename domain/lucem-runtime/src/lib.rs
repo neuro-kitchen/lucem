@@ -6,13 +6,15 @@
 //!   written as OME-Zarr and CSV into the run's folder.
 //! - [`scripts`]: the folder's script ops (`.lucem/ops/*.py`, `*.rs`), read and checked by
 //!   kitchen-scripts, run out of process on the slide's tiles (`.npy` exchange).
-//! - [`catalog`]: lucem's ops and the folder's scripts, as the contract describes them.
+//! - [`catalog`]: lucem's ops, the folder's scripts and its recipes ([`recipes`]: pipelines saved
+//!   as ops), as the contract describes them.
 //! - [`local`]: the in-process runtime of a folder: runs on compute workers, results kept by
 //!   reference with a run record each in `.lucem/` (kitchen-store), identical runs reused.
 //!
 //! - [`serve`]: the same runtime served by kitchen-server (WebTransport; Connect, gRPC and
 //!   gRPC-Web on TCP), clients paired with a short code.
 
+pub mod recipes;
 pub mod serve;
 
 use std::collections::BTreeMap;
@@ -78,6 +80,18 @@ pub fn catalog(scripts: &[Script]) -> (Catalog, Vec<String>) {
     (c, problems)
 }
 
+/// [`catalog`] with `recipes` too (described against the ops and scripts they use).
+pub fn catalog_with_recipes(scripts: &[Script], recipes: &[recipes::Recipe]) -> (Catalog, Vec<String>) {
+    let (mut c, mut problems) = catalog(scripts);
+    for r in recipes {
+        match r.spec(&c).and_then(|spec| c.add(spec)) {
+            Ok(()) => {}
+            Err(e) => problems.push(format!("{}: {e}", r.op_id())),
+        }
+    }
+    (c, problems)
+}
+
 /// Runs a closure with a compute client.
 struct OnDevice<F>(F);
 
@@ -95,6 +109,7 @@ impl<T, F: FnOnce(&Client) -> T> ComputeTask for OnDevice<F> {
 /// channel; by default the sources take the image's channels in order).
 pub struct LucemRunner {
     target: ComputeTarget,
+    folder: PathBuf,
     scripts: Vec<Script>,
     python: Option<Arc<Mutex<PythonWorker>>>,
     rust: RustBuild,
@@ -109,7 +124,7 @@ impl LucemRunner {
             .iter()
             .any(|s| s.language == kitchen_engine::Language::Python)
             .then(|| Arc::new(Mutex::new(PythonWorker::new(&tools, &script_options()))));
-        Self { target, scripts, python, rust: RustBuild::new(&tools) }
+        Self { target, folder: folder.to_path_buf(), scripts, python, rust: RustBuild::new(&tools) }
     }
 
     /// `engine` with the usable scripts added (a Rust script compiled once per version).
@@ -166,9 +181,15 @@ fn format(name: &str) -> Format {
 
 impl Runner for LucemRunner {
     fn run(&self, job: &Job, cancel: &Cancel, progress: &mut dyn FnMut(usize, usize)) -> Result<Vec<Produced>, String> {
+        // Recipes are read at each run: one saved a moment ago runs at once
+        let (saved, _) = recipes::recipes(&self.folder);
         let (catalog, _) = catalog(&self.scripts);
         let graph = match &job.target {
             Target::Pipeline { pipeline } => pipeline.clone(),
+            Target::Op { op, params } if op.starts_with(&format!("{}:", recipes::NAMESPACE)) => {
+                let r = saved.iter().find(|r| &r.op_id() == op).ok_or_else(|| format!("no recipe {op} in {}", self.folder.display()))?;
+                r.pipeline_with(params)?
+            }
             Target::Op { op, params } => one_op(&catalog, op, params)?,
         };
         // One image: the sources are its channels
@@ -258,7 +279,19 @@ impl Runner for LucemRunner {
 /// catalog, and why.
 pub fn local(folder: &Path, target: ComputeTarget, workers: usize) -> Result<(Local, Vec<String>), RuntimeError> {
     let found = scripts(folder);
-    let (catalog, problems) = catalog(&found);
+    let (saved, mut problems) = recipes::recipes(folder);
+    let (catalog, more) = catalog_with_recipes(&found, &saved);
+    problems.extend(more);
     let runner = Arc::new(LucemRunner::new(target, folder, found));
     Ok((Local::new(APP, catalog, folder, runner, workers)?, problems))
+}
+
+/// Saves `recipe` in `folder` and adds it to `runtime`'s catalog: from then on it is an op of the
+/// folder's runtime (`recipe:<name>`). Its description, as added.
+pub fn save_recipe(runtime: &Local, folder: &Path, recipe: &recipes::Recipe) -> Result<kitchen_contract::OpSpec, String> {
+    let (catalog, _) = catalog(&scripts(folder));
+    let spec = recipe.spec(&catalog)?;
+    recipe.save(folder)?;
+    runtime.add_op(spec.clone()).map_err(|e| e.to_string())?;
+    Ok(spec)
 }
