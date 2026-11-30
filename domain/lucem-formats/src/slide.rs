@@ -256,6 +256,10 @@ impl Domain for Slide {
         Ok(Value::Image(a))
     }
 
+    fn exchange(&self) -> Option<&dyn kitchen_engine::Exchange<Value>> {
+        Some(self)
+    }
+
     fn trim(&self, data: Value, _ty: &Type, piece: &Piece) -> kitchen_engine::Result<Value> {
         let inner = piece.inner();
         let (h, w) = (piece.read.size[1], piece.read.size[2]);

@@ -1,0 +1,130 @@
+//! lucem through kitchen's runtime API (in process): the catalog, a pipeline run on a slide on
+//! disk, its outputs kept with a run record in `.lucem/`, the same run recognized again, one op
+//! run alone, and a script op of the folder in the catalog.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use kitchen_client::{Caller, OpsFilter, ResultsFilter, Runtime, Source, Target};
+use kitchen_contract::RunStatus;
+use kitchen_engine::{Endpoint, Graph, Node, ParamValue};
+use lucem_core::test_support::test_targets;
+use lucem_io::{WriterOptions, ZarrWriter};
+use lucem_model::PortType;
+
+const H: usize = 200;
+const W: usize = 210;
+
+fn folder(name: &str) -> PathBuf {
+    let p = std::env::temp_dir().join(format!("lucem-runtime-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&p);
+    std::fs::create_dir_all(&p).unwrap();
+    p
+}
+
+/// Round cells on a dark background, as an OME-Zarr image in `dir`.
+fn slide(dir: &Path) -> PathBuf {
+    let mut v = vec![0.05f32; H * W];
+    for cy in (10..H).step_by(37) {
+        for cx in (12..W).step_by(37) {
+            for y in cy.saturating_sub(12)..(cy + 12).min(H) {
+                for x in cx.saturating_sub(12)..(cx + 12).min(W) {
+                    let d2 = (y as f32 - cy as f32).powi(2) + (x as f32 - cx as f32).powi(2);
+                    v[y * W + x] += (-d2 / 32.0).exp();
+                }
+            }
+        }
+    }
+    let options = WriterOptions {
+        name: "cells".into(),
+        channels: vec!["nuclei".into()],
+        shape: [1, H, W],
+        chunks: [1, 64, 64],
+        pixel_size_um: Some(0.5),
+        z_spacing_um: None,
+    };
+    let w = ZarrWriter::create::<f32>(dir.join("cells.ome.zarr"), options).unwrap();
+    w.write(0, [0, 0, 0], [1, H, W], &v).unwrap();
+    w.finish::<f32>().unwrap()
+}
+
+fn pipeline() -> Graph {
+    let mut g = Graph::new("lucem");
+    g.sources.insert("image".into(), PortType::Image.contract());
+    g.nodes.insert("blur".into(), Node::new("lucem:gaussian_blur").with("sigma", ParamValue::Number(1.5)));
+    g.nodes.insert("mask".into(), Node::new("lucem:threshold").with("value", ParamValue::Number(0.5)));
+    g.nodes.insert("objects".into(), Node::new("lucem:label"));
+    g.connect(Endpoint::source("image"), Endpoint::port("blur", "image"));
+    g.connect(Endpoint::port("blur", "image"), Endpoint::port("mask", "image"));
+    g.connect(Endpoint::port("mask", "mask"), Endpoint::port("objects", "mask"));
+    g.outputs.insert("cells".into(), Endpoint::port("objects", "labels"));
+    g
+}
+
+#[test]
+fn a_pipeline_runs_through_the_runtime_and_is_kept_with_its_record() {
+    let caller = Caller::new("tester", "lucem-runtime test");
+    for target in test_targets() {
+        let dir = folder(&format!("{target:?}").to_lowercase());
+        let image = slide(&dir);
+        let (rt, problems) = lucem_runtime::local(&dir, target, 1).unwrap();
+        assert!(problems.is_empty(), "{problems:?}");
+        let ops = rt.ops(&caller, OpsFilter::default()).unwrap();
+        assert!(ops.iter().any(|o| o.id == "lucem:gaussian_blur"), "lucem's ops are in the catalog");
+
+        let filling = BTreeMap::from([(
+            "image".to_string(),
+            Source::Path {
+                path: image.clone(),
+                ty: PortType::Image.contract(),
+                format: kitchen_contract::Format::parse("ome-zarr").unwrap(),
+            },
+        )]);
+        let target_ = Target::Pipeline { pipeline: pipeline() };
+        let run = rt.run(&caller, target_.clone(), filling.clone()).unwrap();
+        let record = rt.wait(&caller, &run).unwrap();
+        assert_eq!(record.status, RunStatus::Succeeded, "{record:?}");
+        assert!(record.outputs.contains_key("cells"), "{:?}", record.outputs);
+        assert!(record.outputs.contains_key("cells.objects"), "the objects' table too: {:?}", record.outputs);
+        // Kept in the folder's store, with the run's record
+        assert!(dir.join(".lucem/runs").is_dir());
+        let kept = rt.results(&caller, ResultsFilter::default()).unwrap();
+        assert!(kept.iter().any(|r| Some(&r.id) == record.outputs.get("cells")));
+        let objects = String::from_utf8(rt.read(&caller, &record.outputs["cells.objects"]).unwrap()).unwrap();
+        // 6 × 6 cells, each a row (header aside)
+        assert_eq!(objects.lines().count() - 1, 36, "{objects}");
+
+        // The same run again is recognized: its outputs are the earlier ones
+        let again = rt.wait(&caller, &rt.run(&caller, target_, filling.clone()).unwrap()).unwrap();
+        assert_eq!(again.outputs.get("cells"), record.outputs.get("cells"));
+
+        // One op on its own
+        let blur = Target::Op {
+            op: "lucem:gaussian_blur".into(),
+            params: BTreeMap::from([("sigma".to_string(), ParamValue::Number(2.0))]),
+        };
+        let one = rt.wait(&caller, &rt.run(&caller, blur, filling).unwrap()).unwrap();
+        assert_eq!(one.status, RunStatus::Succeeded, "{one:?}");
+        assert_eq!(one.outputs.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn a_folders_script_is_an_op_of_its_runtime() {
+    let dir = folder("scripts");
+    std::fs::create_dir_all(dir.join(".lucem/ops")).unwrap();
+    std::fs::write(
+        dir.join(".lucem/ops/brighten.py"),
+        "import numpy as np\nimport lucem\n\n@lucem.op(family=\"Intensity\")\ndef brighten(image: np.ndarray, gain: float = 2.0) -> np.ndarray:\n    \"\"\"Multiplies the image by a gain.\"\"\"\n    return image * gain\n",
+    )
+    .unwrap();
+    let found = lucem_runtime::scripts(&dir);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].problems.is_empty(), "{:?}", found[0].problems);
+    let (catalog, problems) = lucem_runtime::catalog(&found);
+    assert!(problems.is_empty(), "{problems:?}");
+    let spec = catalog.all().find(|o| o.id.contains("brighten")).expect("the script is in the catalog");
+    assert!(spec.params.iter().any(|p| p.name == "gain"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

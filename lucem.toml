@@ -39,7 +39,7 @@ allow = ["kitchen-compute"]
 [[layers]]
 name = "domain"
 # domain/: lucem described to kitchen's contract and run by its engine
-crates = ["lucem-model", "lucem-formats", "lucem-operations", "lucem-histology"]
+crates = ["lucem-model", "lucem-formats", "lucem-operations", "lucem-histology", "lucem-runtime"]
 forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 
 [[layers]]

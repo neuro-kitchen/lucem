@@ -30,6 +30,8 @@ members = [
     "domain/lucem-operations",
     # histology: the family's steps recorded, run and served, described to the contract
     "domain/lucem-histology",
+    # lucem on kitchen's runtime: the runner, the folder's scripts, the store in .lucem/
+    "domain/lucem-runtime",
     # The project document (images, graph, annotations, commands): what the app, the command
     # line and an agent read and change
     "engine/lucem-session",
@@ -78,6 +80,7 @@ lucem-ml = { path = "lib/lucem-ml", version = "0.0.6" }
 lucem-hist = { path = "histology/lucem-hist", version = "0.0.6", default-features = false }
 lucem-session = { path = "engine/lucem-session", version = "0.0.6" }
 lucem-histology = { path = "domain/lucem-histology", version = "0.0.6" }
+lucem-runtime = { path = "domain/lucem-runtime", version = "0.0.6" }
 lucem-objects = { path = "lib/lucem-objects", version = "0.0.6" }
 lucem-table = { path = "lib/lucem-table", version = "0.0.6", default-features = false }
 lucem-model = { path = "domain/lucem-model", version = "0.0.6" }
@@ -118,6 +121,14 @@ kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.
 # the domain/ crates take kitchen from its tag, and so does every other crate (one source, one
 # contract)
 kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+# kitchen's runtime (not on crates.io): the contract, the client and its in-process runtime, the
+# store, script ops, the server and its network layer
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
 # tuning; decision 0018). From its tag until 0.0.2 is on crates.io (lucem's libraries publish).
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }

@@ -1,0 +1,261 @@
+//! lucem on kitchen's runtime (roadmap phase 6, M3): what runs, where it is kept, and the calls
+//! a view-model, a test, an agent and a server make, the same for every app.
+//!
+//! - [`LucemRunner`]: kitchen-client's [`Runner`] for lucem: a pipeline (or one op) over an
+//!   image's pyramid level, tile by tile, on the device ([`lucem_formats::Slide`]); its outputs
+//!   written as OME-Zarr and CSV into the run's folder.
+//! - [`scripts`]: the folder's script ops (`.lucem/ops/*.py`, `*.rs`), read and checked by
+//!   kitchen-scripts, run out of process on the slide's tiles (`.npy` exchange).
+//! - [`catalog`]: lucem's ops and the folder's scripts, as the contract describes them.
+//! - [`local`]: the in-process runtime of a folder: runs on compute workers, results kept by
+//!   reference with a run record each in `.lucem/` (kitchen-store), identical runs reused.
+//!
+//! The same [`kitchen_client::Local`] is what `lucem serve` serves (kitchen-server).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use kitchen_client::{Cancel, Job, Local, Produced, Runner, RuntimeError, Target};
+use kitchen_contract::{Catalog, Format, Type};
+use kitchen_engine::{Endpoint, Engine, Graph, Node};
+use kitchen_scripts::{Options, PythonWorker, RustBuild, Script, ScriptOp, Tools};
+use lucem_core::ComputeTarget;
+use lucem_core::compute::ComputeTask;
+use lucem_core::cubecl::prelude::Client;
+use lucem_formats::{DEFAULT_TILE, Slide, SlideOptions};
+use lucem_io::Pyramid;
+use lucem_model::{APP, PortType};
+use lucem_operations::contract;
+
+/// Where a folder's script ops are: `.lucem/ops/`.
+pub const OPS_DIR: &str = "ops";
+
+/// How kitchen-scripts reads lucem's scripts: `@lucem.op` (or `@kitchen.op`, `@lumen.op`), lucem's
+/// four types, an array argument an image.
+pub fn script_options() -> Options {
+    let types: Vec<&str> = PortType::ALL.iter().map(|p| p.name()).collect();
+    Options::new(APP, &types, PortType::Image.name()).alias("lumen")
+}
+
+/// The script ops of `folder` (`.lucem/ops/`, sorted by path), each read; one with problems says
+/// them and is left out of the catalog.
+pub fn scripts(folder: &Path) -> Vec<Script> {
+    let dir = folder.join(format!(".{APP}")).join(OPS_DIR);
+    let Ok(entries) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("py" | "rs")))
+        .collect();
+    paths.sort();
+    let opts = script_options();
+    paths.iter().filter_map(|p| Script::read(p, &opts).ok()).collect()
+}
+
+/// lucem's ops and `scripts` (the usable ones), as one catalog; what was left out, and why.
+pub fn catalog(scripts: &[Script]) -> (Catalog, Vec<String>) {
+    let mut c = Catalog::new(PortType::ALL.iter().map(|p| p.contract()).collect::<Vec<Type>>());
+    let mut problems = Vec::new();
+    for s in contract::specs() {
+        if let Err(e) = c.add(s) {
+            problems.push(e);
+        }
+    }
+    for s in scripts {
+        match s.spec() {
+            Some(spec) => {
+                if let Err(e) = c.add(spec) {
+                    problems.push(format!("{}: {e}", s.path.display()));
+                }
+            }
+            None => problems.push(format!("{}: {}", s.path.display(), s.problems.join("; "))),
+        }
+    }
+    (c, problems)
+}
+
+/// Runs a closure with a compute client.
+struct OnDevice<F>(F);
+
+impl<T, F: FnOnce(&Client) -> T> ComputeTask for OnDevice<F> {
+    type Output = T;
+    fn run(self, client: Client) -> T {
+        (self.0)(&client)
+    }
+}
+
+/// lucem's [`Runner`]: a pipeline or one op over one image, tile by tile.
+///
+/// Run options (`job.options`): `level` (the pyramid level, default 0), `tile` (its side in
+/// pixels), `normalize` (each channel to 0–1 by its range, default on), `channels` (source name →
+/// channel; by default the sources take the image's channels in order).
+pub struct LucemRunner {
+    target: ComputeTarget,
+    scripts: Vec<Script>,
+    python: Option<Arc<Mutex<PythonWorker>>>,
+    rust: RustBuild,
+}
+
+impl LucemRunner {
+    /// A runner on `target`'s device with `scripts` (a Python worker started when one is
+    /// Python), its Python and rustc found for `folder`.
+    pub fn new(target: ComputeTarget, folder: &Path, scripts: Vec<Script>) -> Self {
+        let tools = Tools::for_project(folder);
+        let python = scripts
+            .iter()
+            .any(|s| s.language == kitchen_engine::Language::Python)
+            .then(|| Arc::new(Mutex::new(PythonWorker::new(&tools, &script_options()))));
+        Self { target, scripts, python, rust: RustBuild::new(&tools) }
+    }
+
+    /// `engine` with the usable scripts added (a Rust script compiled once per version).
+    fn add_scripts(&self, engine: &mut Engine<Slide>) -> Result<(), String> {
+        for s in self.scripts.iter().filter(|s| s.problems.is_empty() && s.interface.is_some()) {
+            let op = ScriptOp::new(s, self.python.clone(), Some(&self.rust))?;
+            engine.add(op)?;
+        }
+        Ok(())
+    }
+}
+
+/// `op` with `params` as a pipeline of one node: its inputs the sources, its outputs the
+/// pipeline's.
+pub fn one_op(
+    catalog: &Catalog,
+    op: &str,
+    params: &BTreeMap<String, kitchen_engine::ParamValue>,
+) -> Result<Graph, String> {
+    let spec = catalog.get(op).ok_or_else(|| format!("no op {op}"))?;
+    let mut g = Graph::new(APP);
+    let mut node = Node::new(op);
+    for (k, v) in params {
+        node = node.with(k.clone(), v.clone());
+    }
+    g.nodes.insert("op".into(), node);
+    for p in &spec.inputs {
+        g.sources.insert(p.name.clone(), p.ty.clone());
+        g.connect(Endpoint::source(p.name.clone()), Endpoint::port("op", p.name.clone()));
+    }
+    for p in &spec.outputs {
+        g.outputs.insert(p.name.clone(), Endpoint::port("op", p.name.clone()));
+    }
+    Ok(g)
+}
+
+/// The type of what `e` gives in `graph`.
+fn type_at(catalog: &Catalog, graph: &Graph, e: &Endpoint) -> Type {
+    match &e.port {
+        None => graph.sources.get(&e.node).cloned().unwrap_or_else(|| PortType::Image.contract()),
+        Some(p) => graph
+            .nodes
+            .get(&e.node)
+            .and_then(|n| catalog.get(&n.op))
+            .and_then(|s| s.output_port(p))
+            .map(|p| p.ty.clone())
+            .unwrap_or_else(|| PortType::Image.contract()),
+    }
+}
+
+fn format(name: &str) -> Format {
+    Format::parse(name).expect("a valid format name")
+}
+
+impl Runner for LucemRunner {
+    fn run(&self, job: &Job, cancel: &Cancel, progress: &mut dyn FnMut(usize, usize)) -> Result<Vec<Produced>, String> {
+        let (catalog, _) = catalog(&self.scripts);
+        let graph = match &job.target {
+            Target::Pipeline { pipeline } => pipeline.clone(),
+            Target::Op { op, params } => one_op(&catalog, op, params)?,
+        };
+        // One image: the sources are its channels
+        let mut images: Vec<&PathBuf> = job.inputs.values().collect();
+        images.dedup();
+        let image = match images.as_slice() {
+            [] => return Err("a lucem run reads an image: give its path for the sources".into()),
+            [one] => (*one).clone(),
+            _ => return Err("a lucem run reads one image; its sources are that image's channels".into()),
+        };
+        let pyramid = Arc::new(Pyramid::open(&image).map_err(|e| e.to_string())?);
+        let opt = |k: &str| job.options.get(k);
+        let given: BTreeMap<String, usize> = opt("channels")
+            .and_then(|v| v.as_object())
+            .map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_u64()? as usize))).collect())
+            .unwrap_or_default();
+        let sources: BTreeMap<String, usize> = graph
+            .sources
+            .keys()
+            .enumerate()
+            .map(|(i, s)| (s.clone(), given.get(s).copied().unwrap_or(i.min(pyramid.channels.len().saturating_sub(1)))))
+            .collect();
+        let mut paths = BTreeMap::new();
+        for (name, e) in &graph.outputs {
+            let ext = if PortType::of_contract(&type_at(&catalog, &graph, e)) == Some(PortType::Table) {
+                "csv"
+            } else {
+                "ome.zarr"
+            };
+            paths.insert(name.clone(), job.out_dir.join(format!("{name}.{ext}")));
+        }
+        let options = SlideOptions {
+            level: opt("level").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
+            sources,
+            normalize: opt("normalize").and_then(|v| v.as_bool()).unwrap_or(true),
+            tile: opt("tile").and_then(|v| v.as_u64()).map_or(DEFAULT_TILE, |t| t as usize),
+            output: Some(job.out_dir.clone()),
+            paths,
+        };
+        let engine_cancel = kitchen_engine::Cancel::new();
+        let out = self
+            .target
+            .run(OnDevice(|client: &Client| -> Result<Vec<Produced>, String> {
+                let mut slide = Slide::new(client.clone(), pyramid, options).map_err(|e| e.to_string())?;
+                let mut engine = contract::engine(&slide);
+                self.add_scripts(&mut engine)?;
+                contract::run(&engine, &graph, &mut slide, &engine_cancel, &mut |p| {
+                    progress(p.done, p.pieces);
+                    if cancel.is_cancelled() {
+                        engine_cancel.cancel();
+                    }
+                })
+                .map_err(|e| e.to_string())?;
+                let mut produced = Vec::new();
+                for (name, path) in slide.written() {
+                    let ty = graph
+                        .outputs
+                        .get(name)
+                        .map_or_else(|| PortType::Table.contract(), |e| type_at(&catalog, &graph, e));
+                    let fmt = if path.extension().is_some_and(|e| e == "csv") { "csv" } else { "ome-zarr" };
+                    produced.push(Produced { name: name.clone(), path: path.clone(), ty, format: format(fmt) });
+                }
+                // A labels output's objects, one row each
+                for (name, table) in slide.tables() {
+                    if let Some(labels) = name.strip_suffix(".objects")
+                        && slide.written().contains_key(labels)
+                    {
+                        let path = job.out_dir.join(format!("{name}.csv"));
+                        table.write_csv(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                        produced.push(Produced {
+                            name: name.clone(),
+                            path,
+                            ty: PortType::Table.contract(),
+                            format: format("csv"),
+                        });
+                    }
+                }
+                Ok(produced)
+            }))
+            .map_err(|e| e.to_string())??;
+        Ok(out)
+    }
+}
+
+/// The in-process runtime of `folder`: lucem's ops and its scripts, runs on `workers` compute
+/// threads on `target`'s device, the store in `<folder>/.lucem/`. Also what was left out of the
+/// catalog, and why.
+pub fn local(folder: &Path, target: ComputeTarget, workers: usize) -> Result<(Local, Vec<String>), RuntimeError> {
+    let found = scripts(folder);
+    let (catalog, problems) = catalog(&found);
+    let runner = Arc::new(LucemRunner::new(target, folder, found));
+    Ok((Local::new(APP, catalog, folder, runner, workers)?, problems))
+}
