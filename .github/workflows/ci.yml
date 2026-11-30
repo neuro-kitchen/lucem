@@ -125,9 +125,11 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
-      # Not --all-targets: the benchmarks in lib/lucem-ops/tests do not compile against the current API
+      # Every crate in its layer, dependencies pointing down only (lucem.toml); reads the manifests
+      - name: Layers
+        run: cargo run --quiet -p xtask -- check-layers
       - name: Check the workspace
-        run: cargo check --workspace
+        run: cargo check --workspace --all-targets
       - name: Unit tests
         if: needs.changes.outputs.full == 'true'
         run: cargo test --workspace --exclude lucem-app --exclude lucem-py --lib
