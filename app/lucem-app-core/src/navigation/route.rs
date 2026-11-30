@@ -33,11 +33,11 @@ impl Workspace {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Workspace::Explore => "The image: view, annotate, measure, apply operations (1)",
-            Workspace::Pipeline => "The processing graph: sources, operations and results on a canvas (2)",
-            Workspace::Analyze => "Measurements of annotations and objects as tables (3)",
-            Workspace::Code => "Write and edit Python & Rust script ops (4)",
-            Workspace::Figure => "Compose publication figures from channels, pipeline stages, and ROIs (5)",
+            Workspace::Explore => "The image: view, annotate, measure, apply operations (Ctrl+1)",
+            Workspace::Pipeline => "The processing graph: sources, operations and results on a canvas (Ctrl+Alt+P)",
+            Workspace::Analyze => "Measurements of annotations and objects as tables (Ctrl+2)",
+            Workspace::Code => "Write and edit Python & Rust script ops (Ctrl+Alt+C)",
+            Workspace::Figure => "Compose publication figures from channels, pipeline stages, and ROIs (Ctrl+3)",
         }
     }
 

@@ -251,7 +251,6 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .hint("Close the active image (the file on disk is not touched)")
         .key("secondary-w")
         .enabled(needs_image(s)),
-        CommandSpec::new("app.quit", "Quit", IconName::Power, |_, cx| cx.quit()).group("File").hint("Close lucem").key("secondary-q"),
     ];
     // Edit
     let (u1, u2, d1) = (s.clone(), s.clone(), s.clone());
@@ -832,7 +831,6 @@ pub fn app_menu() -> Vec<MenuItem> {
         MenuItem::command("file.tune"),
         MenuItem::Separator,
         MenuItem::command("file.close_image"),
-        MenuItem::command("app.quit"),
     ]);
     items
 }

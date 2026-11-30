@@ -436,12 +436,15 @@ impl LucemApp {
         let explore_body = cx.new(|cx| ExploreBody { store: store.clone(), explore: explore.clone(), _subs: vec![cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify())] });
         let workspace = |w: Workspace, view: gpui_kit::AnyView, menus| WorkspaceSpec::new(commands::workspace_id(w), w.title(), w.icon(), view).hint(w.hint()).menus(menus);
         #[allow(unused_mut)]
-        let mut workspaces = vec![workspace(Workspace::Explore, explore_body.into(), commands::explore_menus()), workspace(Workspace::Pipeline, pipeline.clone().into(), PipelineView::menu_specs())];
+        let mut workspaces = vec![workspace(Workspace::Explore, explore_body.into(), commands::explore_menus())];
+        // Pipeline and Code are the frame's shared workspaces: icons at the right of the title bar,
+        // the same keys in every app (Ctrl/⌘+Alt+P, Ctrl/⌘+Alt+C)
+        workspaces.push(WorkspaceSpec::pipeline(pipeline.clone()).menus(PipelineView::menu_specs()));
         #[cfg(not(target_family = "wasm"))]
         workspaces.push(workspace(Workspace::Analyze, analyze.clone().into(), AnalyzeView::menu_specs()));
         #[cfg(target_family = "wasm")]
         workspaces.push(workspace(Workspace::Analyze, analyze_web.clone().into(), AnalyzeWebView::menu_specs()));
-        workspaces.push(workspace(Workspace::Code, code.clone().into(), CodeWorkspaceView::menu_specs()));
+        workspaces.push(WorkspaceSpec::code(code.clone()).menus(CodeWorkspaceView::menu_specs()));
         workspaces.push(workspace(Workspace::Figure, figure.clone().into(), FigureView::menu_specs()));
         let settings_view = cx.new(|_| SettingsView::new(store.clone()));
         let sections = Section::ALL
