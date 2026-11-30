@@ -5,7 +5,7 @@
 //! the slide its own way, in [`lucem_hist::slide`]).
 //!
 //! A step's parameters are its recorded JSON flattened one level: a setting's scalar fields
-//! become parameters (`detection.threshold`), anything else (a trained classifier, the stains, the
+//! become parameters (`detection__threshold`: contract names are letters, digits and `_`), anything else (a trained classifier, the stains, the
 //! regions) one text parameter holding its JSON. [`action_of`] reads them back, so a step and its
 //! parameters never disagree.
 
@@ -160,7 +160,7 @@ fn param(name: &str, v: &Json) -> ParamSpec {
     }
 }
 
-/// `example`'s fields flattened one level (`detection.threshold`).
+/// `example`'s fields flattened one level (`detection__threshold`).
 fn flatten(example: &Json) -> Vec<(String, Json)> {
     let mut out = Vec::new();
     if let Json::Object(m) = example {
@@ -173,7 +173,7 @@ fn flatten(example: &Json) -> Vec<(String, Json)> {
                 // `staining`) stays whole: its fields depend on its tag.
                 Json::Object(inner) if !inner.contains_key("in") && !inner.contains_key("staining") => {
                     for (k2, v2) in inner {
-                        out.push((format!("{k}.{k2}"), v2.clone()));
+                        out.push((format!("{k}__{k2}"), v2.clone()));
                     }
                 }
                 _ => out.push((k.clone(), v.clone())),
@@ -264,6 +264,9 @@ pub fn action_of(id: &str, params: &BTreeMap<String, ParamValue>) -> Result<Acti
             (Json::String(d), Some(Json::String(t))) if d.is_empty() && t.trim_start().starts_with(['{', '[']) => {
                 serde_json::from_str(&t).map_err(|e| format!("{name}: {e}"))?
             }
+            // An optional setting with no default: empty text is none, else its JSON (a number)
+            (Json::Null, Some(Json::String(t))) if t.is_empty() => Json::Null,
+            (Json::Null, Some(Json::String(t))) => serde_json::from_str(&t).unwrap_or(Json::String(t)),
             // Whole numbers given as numbers (a slider)
             (Json::Number(d), Some(Json::Number(g))) if (d.is_u64() || d.is_i64()) && !(g.is_u64() || g.is_i64()) => {
                 Json::from(g.as_f64().unwrap_or(0.0).round() as i64)
@@ -272,10 +275,10 @@ pub fn action_of(id: &str, params: &BTreeMap<String, ParamValue>) -> Result<Acti
         };
         // An empty text for an optional setting is "none"
         let value = match value {
-            Json::String(t) if t.is_empty() && matches!(name.as_str(), "model" | "thresholds.filter") => Json::Null,
+            Json::String(t) if t.is_empty() && matches!(name.as_str(), "model" | "thresholds__filter") => Json::Null,
             v => v,
         };
-        match name.split_once('.') {
+        match name.split_once("__") {
             Some((outer, inner)) => {
                 let o = m.entry(outer.to_string()).or_insert_with(|| Json::Object(Map::new()));
                 if let Json::Object(o) = o {
@@ -302,7 +305,7 @@ mod tests {
             assert!(c.get(&s.id).is_some(), "{}", s.id);
         }
         let cells = spec("cells").unwrap();
-        assert!(cells.params.iter().any(|p| p.name == "detection.threshold"), "{:?}", cells.params);
+        assert!(cells.params.iter().any(|p| p.name == "detection__threshold"), "{:?}", cells.params);
         assert!(spec("export").unwrap().effects);
     }
 

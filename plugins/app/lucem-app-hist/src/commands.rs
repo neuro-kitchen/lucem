@@ -252,7 +252,7 @@ pub fn menu_items(title: &str) -> Vec<MenuItem> {
             c("hist.hotspots"),
             MenuItem::Separator,
         ],
-        "Measure" => vec![c("file.export_cells")],
+        "Measure" | "File" => vec![c("file.export_cells")],
         _ => Vec::new(),
     }
 }

@@ -814,7 +814,7 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
 
 /// The app menu (named after the app): files, projects, shapes; Settings comes last (the frame's).
 pub fn app_menu() -> Vec<MenuItem> {
-    vec![
+    let mut items = vec![
         MenuItem::command("file.new"),
         MenuItem::command("file.open_image"),
         MenuItem::command("file.open_project"),
@@ -823,14 +823,18 @@ pub fn app_menu() -> Vec<MenuItem> {
         MenuItem::label("Shapes"),
         MenuItem::command("file.import_geojson"),
         MenuItem::command("file.export_geojson"),
-        MenuItem::command("file.export_cells"),
+    ];
+    // What the domain plugins export (histology: the cell measurements)
+    items.extend(crate::plugin::plugins().iter().flat_map(|p| p.menu_items("File")));
+    items.extend([
         MenuItem::provided("file.recent"),
         MenuItem::Separator,
         MenuItem::command("file.tune"),
         MenuItem::Separator,
         MenuItem::command("file.close_image"),
         MenuItem::command("app.quit"),
-    ]
+    ]);
+    items
 }
 
 /// Explore's menu row, by purpose: Edit, View, Image, Shapes, Process, Analyze, Classify,

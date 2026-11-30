@@ -39,7 +39,7 @@ fn slide(dir: &Path) -> PathBuf {
         name: "cells".into(),
         channels: vec!["nuclei".into()],
         shape: [1, H, W],
-        chunks: [1, 64, 64],
+        chunks: [1, H, W],
         pixel_size_um: Some(0.5),
         z_spacing_um: None,
     };
