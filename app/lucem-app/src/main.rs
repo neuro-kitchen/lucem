@@ -16,6 +16,8 @@ fn main() {
     }
     lucem_core::init();
     lucem_app_core::legacy::adopt();
+    // The domain plugins this build has, registered before anything opens a project
+    lucem_app_core::plugin::register(vec![std::sync::Arc::new(lucem_app_hist::HistPlugin)]);
     // `lucem-app <path>` opens an image, an OME-Zarr container or a project
     let open = std::env::args().nth(1).map(std::path::PathBuf::from);
     gpui_kit::application().with_assets(lucem_app_core::ui::assets::app_assets()).run(move |cx| {

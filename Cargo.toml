@@ -9,6 +9,8 @@ members = [
     "lib/lucem-ml",
     # Tables (Polars data frames) for every crate: the one place that depends on Polars
     "lib/lucem-table",
+    # Objects (cells, tiles, regions) and outline geometry: what histology finds and the app shows
+    "lib/lucem-objects",
     # Histology, the domain (stains, tissue, cells, classifiers, densities, export), with its
     # services: what the app computes, called alike in the app and by a server for its pages
     "histology/lucem-hist",
@@ -26,6 +28,8 @@ members = [
     "domain/lucem-model",
     "domain/lucem-formats",
     "domain/lucem-operations",
+    # histology: the family's steps recorded, run and served, described to the contract
+    "domain/lucem-histology",
     # The project document (images, graph, annotations, commands): what the app, the command
     # line and an agent read and change
     "engine/lucem-session",
@@ -37,6 +41,8 @@ members = [
     # Tools for agents (MCP): what lucem-cli serves as `lucem mcp`, and later the app
     "app/lucem-mcp",
     "app/lucem-app-core",
+    # Histology in the app: a plugin the lucem-app binary registers (the core never depends on it)
+    "plugins/app/lucem-app-hist",
     "app/lucem-app",
     # The app in a browser tab (a client of `lucem serve --web`)
     "app/lucem-app-web",
@@ -51,6 +57,8 @@ members = [
     "bindings/python/lucem-py",
     "bindings/python/lucem-py-core",
     "bindings/python/lucem-py-hist",
+    # The layer check (cargo xtask check-layers)
+    "xtask",
 ]
 
 [workspace.package]
@@ -69,6 +77,8 @@ lucem-ops = { path = "lib/lucem-ops", version = "0.0.6", default-features = fals
 lucem-ml = { path = "lib/lucem-ml", version = "0.0.6" }
 lucem-hist = { path = "histology/lucem-hist", version = "0.0.6", default-features = false }
 lucem-session = { path = "engine/lucem-session", version = "0.0.6" }
+lucem-histology = { path = "domain/lucem-histology", version = "0.0.6" }
+lucem-objects = { path = "lib/lucem-objects", version = "0.0.6" }
 lucem-table = { path = "lib/lucem-table", version = "0.0.6", default-features = false }
 lucem-model = { path = "domain/lucem-model", version = "0.0.6" }
 lucem-formats = { path = "domain/lucem-formats", version = "0.0.6" }
@@ -79,6 +89,7 @@ lucem-view = { path = "serve/lucem-view", version = "0.0.6" }
 lucem-stream = { path = "serve/lucem-stream", version = "0.0.6", default-features = false }
 lucem-mcp = { path = "app/lucem-mcp" }
 lucem-app-core = { path = "app/lucem-app-core", version = "0.0.6" }
+lucem-app-hist = { path = "plugins/app/lucem-app-hist", version = "0.0.6" }
 lucem-py-core = { path = "bindings/python/lucem-py-core", default-features = false }
 lucem-py-hist = { path = "bindings/python/lucem-py-hist", default-features = false }
 

@@ -456,7 +456,6 @@ fn put<T: Sample>(writer: &ZarrWriter, block: &Block, data: &[T]) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use lucem_core::ComputeTarget;
     use lucem_io::{ChannelInfo, Pyramid};
     use lucem_ops::filter::gaussian::{gaussian_blur, GaussianBlur};
 

@@ -4,7 +4,7 @@ use lucem_core::{
     compute::bench::time_device,
     cubecl::prelude::Client,
     memory::DeviceArray,
-    ComputeTarget, Shape,
+    Shape,
 };
 use lucem_ops::transform::{
     gaussian_pyramid, hough_lines, integral_image, radon, resize, rotate, swirl, Pyramid,

@@ -668,7 +668,7 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
     // Annotations by class (every class: they are managed here), each annotation a row
     let all: Vec<&Annotation> = s.doc.annotations_of(&image).collect();
     // The hierarchy: how many cells each region holds (with the regions inside it)
-    let cells: &[lucem_hist::HistObject] = s.hist.cells.get(&image).map_or(&[], Vec::as_slice);
+    let cells: &[lucem_objects::HistObject] = s.objects.cells.get(&image).map_or(&[], Vec::as_slice);
     let has_cells = !cells.is_empty();
     let hier = s.hierarchy(&image);
     let cells_in = |id: &str| hier.in_subtree.get(id).copied().unwrap_or(0);
@@ -911,10 +911,10 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
 
     // Detections: the cells and tiles found, by class (thousands: drawn as a raster, listed here
     // by class; each one is in the Analyze workspace, under the region it belongs to)
-    let tiles: &[lucem_hist::HistObject] = s.hist.tiles.get(&image).map_or(&[], Vec::as_slice);
+    let tiles: &[lucem_objects::HistObject] = s.objects.tiles.get(&image).map_or(&[], Vec::as_slice);
     if !cells.is_empty() || !tiles.is_empty() {
         let key = format!("detections:{image}");
-        let shown = s.hist.show;
+        let shown = s.objects.show;
         let st = store.clone();
         list = list.child(row(
             store,
@@ -929,8 +929,8 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                 visible: Some(shown),
                 on_eye: Some(Box::new(move |cx| {
                     st.update(cx, |s, cx| {
-                        s.hist.show = !s.hist.show;
-                        s.hist.rev += 1;
+                        s.objects.show = !s.objects.show;
+                        s.objects.rev += 1;
                         cx.notify();
                     })
                 })),

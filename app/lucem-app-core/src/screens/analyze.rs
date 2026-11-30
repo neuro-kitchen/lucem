@@ -263,7 +263,7 @@ impl AnalyzeView {
         let (k, k2) = (um.unwrap_or(1.0), um.unwrap_or(1.0).powi(2));
         let rows: Vec<_> = s.doc.annotations_of(&img).collect();
         // The hierarchy: each region's parent, and the cells it holds (with those inside it)
-        let cells = s.hist.cells.get(&img).cloned().unwrap_or_default();
+        let cells = s.objects.cells.get(&img).cloned().unwrap_or_default();
         let h = s.hierarchy(&img);
         let (mut parent, mut n_cells, mut positive) = (vec![], vec![], vec![]);
         let (mut id, mut class, mut kind, mut area, mut length, mut cx_, mut cy_, mut z) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
@@ -273,7 +273,7 @@ impl AnalyzeView {
                 let inside: Vec<usize> = h.object_parent.iter().enumerate().filter(|(_, p)| p.as_ref().is_some_and(|p| sub.contains(p))).map(|(i, _)| i).collect();
                 parent.push(h.region_parent.get(&a.id).cloned().flatten().unwrap_or_default());
                 n_cells.push(Some(inside.len() as f64));
-                let scored: Vec<&lucem_hist::HistObject> = inside.iter().map(|&i| &cells[i]).filter(|c| c.intensity.is_some()).collect();
+                let scored: Vec<&lucem_objects::HistObject> = inside.iter().map(|&i| &cells[i]).filter(|c| c.intensity.is_some()).collect();
                 positive.push((!scored.is_empty()).then(|| 100.0 * scored.iter().filter(|c| c.intensity.is_some_and(|k| k.is_positive())).count() as f64 / scored.len() as f64));
             } else {
                 parent.push(String::new());
@@ -321,7 +321,7 @@ impl AnalyzeView {
         let img = s.doc.active_image.clone()?;
         let um = s.active_pyramid().and_then(|p| p.pixel_size_um);
         let k = um.unwrap_or(1.0);
-        let objects = if tiles { s.hist.tiles.get(&img) } else { s.hist.cells.get(&img) }?.clone();
+        let objects = if tiles { s.objects.tiles.get(&img) } else { s.objects.cells.get(&img) }?.clone();
         // Cells: the cached hierarchy; tiles: their own (fewer, built with the table)
         let h = if tiles {
             let anns: Vec<&Annotation> = s.doc.annotations_of(&img).collect();
@@ -354,7 +354,7 @@ impl AnalyzeView {
     fn hierarchy_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let s = self.store.read(cx);
         let img = s.doc.active_image.clone().unwrap_or_default();
-        let cells = s.hist.cells.get(&img).cloned().unwrap_or_default();
+        let cells = s.objects.cells.get(&img).cloned().unwrap_or_default();
         let anns: Vec<Annotation> = s.doc.annotations_of(&img).cloned().collect();
         let colors: HashMap<String, [u8; 3]> = s.doc.classes.iter().map(|c| (c.name.clone(), c.color)).collect();
         let notes: HashMap<String, String> = anns.iter().map(|a| (a.id.clone(), if a.note.is_empty() { format!("{} {}", a.shape.kind(), a.id) } else { a.note.lines().next().unwrap_or_default().to_string() })).collect();
@@ -453,7 +453,7 @@ impl AnalyzeView {
     fn source_key(&self, cx: &Context<Self>) -> u64 {
         let s = self.store.read(cx);
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&self.tab, &self.scope, s.hist.rev, s.annotations_rev, s.doc.active_image.clone(), s.analysis.as_ref().map(|a| a.key), self.show_result, self.result.as_ref().map(|r| r.0)).hash(&mut h);
+        (&self.tab, &self.scope, s.objects.rev, s.annotations_rev, s.doc.active_image.clone(), s.analysis.as_ref().map(|a| a.key), self.show_result, self.result.as_ref().map(|r| r.0)).hash(&mut h);
         h.finish()
     }
 
@@ -550,8 +550,8 @@ impl AnalyzeView {
         let key = m.objects.as_ref()?.get(r)?;
         let img = s.doc.active_image.clone()?;
         let (list, n) = match key.split_at(1) {
-            ("c", n) => (s.hist.cells.get(&img)?, n),
-            ("t", n) => (s.hist.tiles.get(&img)?, n),
+            ("c", n) => (s.objects.cells.get(&img)?, n),
+            ("t", n) => (s.objects.tiles.get(&img)?, n),
             _ => return None,
         };
         let id: u32 = n.parse().ok()?;
@@ -997,7 +997,7 @@ impl AnalyzeView {
             let a = a.read(cx);
             let s = a.store.read(cx);
             let img = s.doc.active_image.clone().unwrap_or_default();
-            let (n_cells, n_tiles) = (s.hist.cells.get(&img).map_or(0, Vec::len), s.hist.tiles.get(&img).map_or(0, Vec::len));
+            let (n_cells, n_tiles) = (s.objects.cells.get(&img).map_or(0, Vec::len), s.objects.tiles.get(&img).map_or(0, Vec::len));
             let tab = a.tab.as_deref();
             let mut out = vec![MenuItem::run("Regions and shapes", "analyze.show", json!({})).icon(IconName::Shapes).checked(tab.is_none())];
             if n_cells > 0 {
@@ -1449,8 +1449,8 @@ impl Render for AnalyzeView {
             }))
             .collect();
         let img_now = s.doc.active_image.clone().unwrap_or_default();
-        let n_cells = s.hist.cells.get(&img_now).map_or(0, Vec::len);
-        let n_tiles = s.hist.tiles.get(&img_now).map_or(0, Vec::len);
+        let n_cells = s.objects.cells.get(&img_now).map_or(0, Vec::len);
+        let n_tiles = s.objects.tiles.get(&img_now).map_or(0, Vec::len);
         let valid = |t: &String| (t == CELLS && n_cells > 0) || (t == TILES && n_tiles > 0) || tables.iter().any(|(id, _)| id == t);
         if self.tab.as_ref().is_some_and(|t| !valid(t)) {
             self.tab = None;

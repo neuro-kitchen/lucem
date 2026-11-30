@@ -264,8 +264,10 @@ pub struct Store {
     /// its own (the workspaces restore their views when it moves).
     pub layout: super::layout::Layout,
     pub layout_rev: u64,
-    /// Histology: cells by image, the stains, detection and classifier settings.
-    pub hist: super::hist::HistState,
+    /// The objects found in the images (cells, tiles) and the maps made of them, as layers.
+    pub objects: super::objects::ObjectLayers,
+    /// What the domain plugins keep (histology: the stains, classifiers, the session).
+    pub plugins: crate::plugin::PluginState,
     /// What is selected: shapes, detected objects, Layers rows, the Pipeline node.
     pub sel: super::selection::Selection,
     /// The object hierarchy of the shown image, kept until its shapes or cells change (built
@@ -328,7 +330,8 @@ impl Store {
             annotations_rev: 0,
             layout: Default::default(),
             layout_rev: 0,
-            hist: Default::default(),
+            objects: Default::default(),
+            plugins: crate::plugin::PluginState::new(),
             hierarchy: Default::default(),
             sel: Default::default(),
         }
@@ -468,7 +471,8 @@ impl Store {
         self.sel.layers.clear();
         self.project_file = None;
         crate::data::tools::set_scripts_dir(None);
-        self.hist = Default::default();
+        self.objects = Default::default();
+        self.plugins = crate::plugin::PluginState::new();
         self.pyramids.clear();
         self.results.clear();
         self.sel.shapes.clear();
@@ -495,7 +499,11 @@ impl Store {
                 crate::data::tools::set_scripts_dir(file.parent().map(|d| crate::data::script::scripts_dir(Some(d))));
                 self.prefs.push_recent(&file);
                 self.save_prefs();
-                self.hist_persist_all(cx);
+                let images: Vec<String> = self.doc.images.iter().map(|i| i.id.clone()).collect();
+                self.objects_persist(images, cx);
+                for p in crate::plugin::plugins() {
+                    p.saved(self, cx);
+                }
                 let _ = self.layout.save(&folder);
                 self.set_status(format!("Project saved in {}", crate::domain::paths::short_path(&folder)), cx);
             }
@@ -521,7 +529,11 @@ impl Store {
                 self.save_prefs();
                 self.after_change(Changed::Images, cx);
                 self.watch_scripts(cx);
-                self.hist_load(cx);
+                self.objects_load(cx);
+                self.plugins = crate::plugin::PluginState::new();
+                for p in crate::plugin::plugins() {
+                    p.opened(self, cx);
+                }
                 if let Some(folder) = file.parent() {
                     self.layout = super::layout::Layout::load(folder);
                     self.layout_rev += 1;
@@ -857,14 +869,14 @@ impl Store {
         if let Some((i, a, h, hier)) = self.hierarchy.borrow().as_ref()
             && i == image
             && *a == self.annotations_rev
-            && *h == self.hist.rev
+            && *h == self.objects.rev
         {
             return hier.clone();
         }
         let empty = Vec::new();
-        let cells = self.hist.cells.get(image).unwrap_or(&empty);
+        let cells = self.objects.cells.get(image).unwrap_or(&empty);
         let hier = Arc::new(crate::domain::hierarchy::Hierarchy::build(self.doc.annotations_of(image), cells));
-        *self.hierarchy.borrow_mut() = Some((image.to_string(), self.annotations_rev, self.hist.rev, hier.clone()));
+        *self.hierarchy.borrow_mut() = Some((image.to_string(), self.annotations_rev, self.objects.rev, hier.clone()));
         hier
     }
 
@@ -1535,9 +1547,9 @@ impl Store {
                         errors.extend(analysis.errors.iter().map(|(n, e)| format!("{n}: {e}")));
                     }
                     let ms: f64 = list.iter().map(|r| r.ms).sum();
-                    if errors.iter().any(|e| crate::data::hist::is_device_lost(e)) {
+                    if errors.iter().any(|e| crate::data::objects::is_device_lost(e)) {
                         s.drop_device(cx);
-                        s.status = crate::data::hist::DEVICE_LOST.to_string();
+                        s.status = crate::data::objects::DEVICE_LOST.to_string();
                         cx.emit(AppEvent::Status);
                         cx.notify();
                         return;

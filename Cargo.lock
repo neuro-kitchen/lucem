@@ -7435,6 +7435,7 @@ dependencies = [
  "gpui-kit",
  "kitchen-ui",
  "lucem-app-core",
+ "lucem-app-hist",
  "lucem-core",
  "tracing",
  "tracing-subscriber",
@@ -7457,9 +7458,9 @@ dependencies = [
  "kitchen-ui",
  "lsp-types",
  "lucem-core",
- "lucem-hist",
  "lucem-io",
  "lucem-ml",
+ "lucem-objects",
  "lucem-operations",
  "lucem-ops",
  "lucem-session",
@@ -7481,6 +7482,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucem-app-hist"
+version = "0.0.6"
+dependencies = [
+ "async-channel",
+ "gpui-kit",
+ "image",
+ "kitchen-shell",
+ "lucem-app-core",
+ "lucem-core",
+ "lucem-hist",
+ "lucem-histology",
+ "lucem-io",
+ "lucem-ml",
+ "lucem-objects",
+ "lucem-stream",
+ "lucem-view",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "lucem-app-web"
 version = "0.0.6"
 dependencies = [
@@ -7491,6 +7515,7 @@ dependencies = [
  "kitchen-ui",
  "log",
  "lucem-app-core",
+ "lucem-app-hist",
  "lucem-core",
  "lucem-stream",
  "wasm-bindgen",
@@ -7505,10 +7530,12 @@ dependencies = [
  "image",
  "lucem-core",
  "lucem-hist",
+ "lucem-histology",
  "lucem-hub",
  "lucem-io",
  "lucem-mcp",
  "lucem-ml",
+ "lucem-objects",
  "lucem-operations",
  "lucem-ops",
  "lucem-stream",
@@ -7567,17 +7594,31 @@ name = "lucem-hist"
 version = "0.0.6"
 dependencies = [
  "cubecl",
- "image",
  "lucem-core",
+ "lucem-objects",
+ "lucem-ops",
+ "rayon",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lucem-histology"
+version = "0.0.6"
+dependencies = [
+ "image",
+ "kitchen-engine",
+ "lucem-core",
+ "lucem-hist",
  "lucem-io",
  "lucem-ml",
- "lucem-ops",
+ "lucem-objects",
  "lucem-table",
  "rayon",
  "serde",
  "serde_json",
  "sha2 0.11.2",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -7614,7 +7655,9 @@ dependencies = [
  "lucem-core",
  "lucem-formats",
  "lucem-hist",
+ "lucem-histology",
  "lucem-io",
+ "lucem-objects",
  "lucem-operations",
  "rmcp",
  "serde",
@@ -7704,6 +7747,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucem-objects"
+version = "0.0.6"
+dependencies = [
+ "rayon",
+ "serde",
+]
+
+[[package]]
 name = "lucem-operations"
 version = "0.0.6"
 dependencies = [
@@ -7763,6 +7814,8 @@ name = "lucem-py-hist"
 version = "0.0.6"
 dependencies = [
  "lucem-hist",
+ "lucem-histology",
+ "lucem-objects",
  "lucem-py-core",
  "numpy",
  "pyo3",
@@ -7775,7 +7828,7 @@ name = "lucem-session"
 version = "0.0.6"
 dependencies = [
  "geo",
- "lucem-hist",
+ "lucem-objects",
  "lucem-operations",
  "rayon",
  "schemars",
@@ -15546,6 +15599,15 @@ name = "xmlwriter"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
+
+[[package]]
+name = "xtask"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml 1.2.3+spec-1.1.0",
+]
 
 [[package]]
 name = "xxhash-rust"

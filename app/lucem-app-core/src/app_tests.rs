@@ -1,54 +1,12 @@
 //! Headless UI tests (dsp-kitchen's harness): the real app in a test window, a built-in sample
 //! image (no data files), every frame laid out and hit-tested on the way.
 
-use std::time::Duration;
-
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{px, size, AnyWindowHandle, AppContext as _, Bounds, Entity, Point, TestAppContext, WindowBounds, WindowOptions};
+use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, TestAppContext};
 
 use super::LucemApp;
-use crate::data::prefs::Prefs;
-use crate::data::store::{Arrangement, Store, ViewKind};
+use crate::data::store::{Arrangement, ViewKind};
 use crate::navigation::route::Workspace;
-
-/// Opens the app (default preferences, never saved) in a 1400 × 900 test window.
-fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Store>, Entity<LucemApp>) {
-    cx.executor().allow_parking();
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::navigation::actions::bind_keys(cx);
-        let store = cx.new(|_| Store::new(Prefs::default(), None));
-        let bounds = Bounds { origin: Point::default(), size: size(px(1400.), px(900.)) };
-        let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
-        let s = store.clone();
-        let (window, app) = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| LucemApp::new(s, window, cx))).expect("open test window");
-        (window, store, app)
-    })
-}
-
-/// Draws a frame and lets the UI settle.
-fn frame(cx: &mut TestAppContext, window: AnyWindowHandle) {
-    cx.update_window(window, |_, window, cx| window.render_frame(cx)).unwrap();
-    cx.run_until_parked();
-}
-
-/// Waits (real time) until `done`, drawing frames meanwhile.
-fn wait_until(cx: &mut TestAppContext, window: AnyWindowHandle, what: &str, mut done: impl FnMut(&mut TestAppContext) -> bool) {
-    for _ in 0..1000 {
-        frame(cx, window);
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    panic!("timed out waiting for {what}");
-}
-
-/// Opens the built-in sample volume and waits until it is shown.
-fn open_sample(cx: &mut TestAppContext, window: AnyWindowHandle, store: &Entity<Store>) {
-    cx.update(|cx| store.update(cx, |s, cx| s.open("sample:volume".into(), cx)));
-    wait_until(cx, window, "the sample image", |cx| cx.update(|cx| store.read(cx).active_pyramid().is_some()));
-}
+use crate::test_support::{frame, open, open_sample};
 
 /// Closes whatever a command opened (Settings, the search, the help sheet), so the next starts
 /// from the plain app.
@@ -275,7 +233,7 @@ fn the_activity_view_shows_what_was_done(cx: &mut TestAppContext) {
     let registry = cx.update(|cx| app.read(cx).registry.clone());
     cx.update_window(window, |_, window, cx| {
         let _ = registry.run_as(kitchen_shell::activity::Actor::Person, "menu", "view.rulers", serde_json::Value::Null, window, cx);
-        let _ = registry.run_as(kitchen_shell::activity::Actor::Agent, "agent", "hist.find_tissue", serde_json::Value::Null, window, cx);
+        let _ = registry.run_as(kitchen_shell::activity::Actor::Agent, "agent", "view.crosshair", serde_json::Value::Null, window, cx);
     })
     .unwrap();
     cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx)));
@@ -289,15 +247,15 @@ fn the_activity_view_shows_what_was_done(cx: &mut TestAppContext) {
     let rulers = acts.iter().find(|a| a.title.as_ref() == "Rulers" && a.source.contains("menu")).expect("the rulers command run from the menu is on the timeline");
     assert_eq!(rulers.lane.as_ref(), "You");
     assert!(rulers.source.contains("menu"), "{}", rulers.source);
-    assert!(acts.iter().any(|a| a.lane.as_ref() == "Agent" && a.title.as_ref() == "Find tissue"));
+    assert!(acts.iter().any(|a| a.lane.as_ref() == "Agent" && a.source.contains("agent")));
     assert!(acts.iter().any(|a| a.lane.as_ref() == "Focus"), "time in each workspace");
     assert!(cx.update(|cx| analyze.read(cx).activity_panel.is_some()));
 }
 
-/// What an agent does: looks (a snapshot with the shapes), draws a region and names its class,
-/// runs a histology step and gets what it found when its job ends, not `null` at once.
+/// What an agent does: looks (a snapshot with the shapes), draws a region and names its class.
+/// (Running a histology step and waiting on its job is the histology plugin's test.)
 #[gpui_kit::test]
-fn an_agent_can_see_point_and_get_results(cx: &mut TestAppContext) {
+fn an_agent_can_see_and_point(cx: &mut TestAppContext) {
     use serde_json::{json, Value};
     let (window, store, app) = open(cx);
     open_sample(cx, window, &store);
@@ -326,20 +284,4 @@ fn an_agent_can_see_point_and_get_results(cx: &mut TestAppContext) {
     // Arguments that do not fit are refused with the reason
     assert!(run(cx, "shapes.draw", json!({"kind": "polygon", "points": [[0.0, 0.0]]})).is_err());
 
-    // A histology step returns its job; when the job ends it has left what it found. The GPU
-    // starts on first use: until then a step says so (an agent runs it again)
-    let early = run(cx, "hist.find_tissue", Value::Null);
-    if let Err(why) = &early {
-        assert!(why.contains("device"), "it says why: {why}");
-    }
-    cx.update(|cx| store.update(cx, |s, cx| s.ensure_device(cx)));
-    wait_until(cx, window, "the device", |cx| cx.update(|cx| store.read(cx).device.is_some()));
-    let started = run(cx, "hist.find_tissue", Value::Null).expect("the step starts");
-    let job = kitchen_shell::jobs::job_of(&started).expect("it returns its job");
-    wait_until(cx, window, "the tissue job", |_| !kitchen_shell::jobs::is_running(job));
-    frame(cx, window);
-    let outcome = kitchen_shell::jobs::outcome(job).expect("an outcome");
-    let found = outcome.expect("the step succeeds");
-    assert!(found["summary"].is_string(), "a summary: {found}");
-    assert!(found["steps"].is_array());
 }

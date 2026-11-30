@@ -35,7 +35,7 @@ use super::canvas::ImageCanvas;
 use super::panels::display::DisplayPanel;
 use super::panels::navigator::Navigator;
 use super::panels::notes::NotesPanel;
-use super::panels::{annotations, histology, history, layers, metadata, results, selection, Tab};
+use super::panels::{annotations, history, layers, metadata, results, selection, Tab};
 use super::toolbar::{options_bar, overlay_toggles, tool_bar};
 use super::view_panel::{PipelinePanel, ViewPanel};
 
@@ -80,7 +80,10 @@ pub struct ExploreView {
 
 /// The right rail's panels, top to bottom (dsp-kitchen's rail: one icon per panel), and where a
 /// divider goes (after the first three: what is used most).
-const RAIL: [Tab; 6] = [Tab::Layers, Tab::Histology, Tab::Selection, Tab::Notes, Tab::Metadata, Tab::History];
+/// The rail's panels: the plugin's panel only when a plugin has one.
+fn rail_tabs() -> Vec<Tab> {
+    [Tab::Layers, Tab::Plugin, Tab::Selection, Tab::Notes, Tab::Metadata, Tab::History].into_iter().filter(|t| *t != Tab::Plugin || crate::plugin::panel().is_some()).collect()
+}
 const RAIL_SPLIT: usize = 3;
 /// The Navigator's height at the bottom of the Layers panel (open).
 const NAVIGATOR_H: f32 = 170.;
@@ -112,7 +115,7 @@ impl ExploreView {
         });
         let pipeline = cx.new(|cx| PipelinePanel::new(pipeline, me.clone(), cx));
         let studio_panel = |tab: Tab, cx: &mut Context<Self>| cx.new(|cx| StudioPanel::new(tab, store.clone(), me.clone(), cx));
-        let studio: Vec<Entity<StudioPanel>> = RAIL.iter().copied().map(|t| studio_panel(t, cx)).collect();
+        let studio: Vec<Entity<StudioPanel>> = rail_tabs().into_iter().map(|t| studio_panel(t, cx)).collect();
         let prefs = store.read(cx).prefs.clone();
         dock.update(cx, |d, cx| {
             d.set_center(DockLayout::tabs().panel_view(panel_handle(first.clone()), cx), window, cx);
@@ -151,8 +154,8 @@ impl ExploreView {
             dialog: None,
             layout_seen: 0,
             layout_saved: None,
-            side: prefs.right_open.then(|| prefs.right_tab.as_deref().and_then(Tab::from_key).filter(|t| RAIL.contains(t)).unwrap_or(Tab::Layers)),
-            last_side: prefs.right_tab.as_deref().and_then(Tab::from_key).filter(|t| RAIL.contains(t)).unwrap_or(Tab::Layers),
+            side: prefs.right_open.then(|| prefs.right_tab.as_deref().and_then(Tab::from_key).filter(|t| rail_tabs().contains(t)).unwrap_or(Tab::Layers)),
+            last_side: prefs.right_tab.as_deref().and_then(Tab::from_key).filter(|t| rail_tabs().contains(t)).unwrap_or(Tab::Layers),
             side_w: RIGHT_W,
             scrub,
             visual_strip,
@@ -393,7 +396,7 @@ impl ExploreView {
             Tab::Notes => self.notes.clone().into_any_element(),
             Tab::Navigator => self.navigator.clone().into_any_element(),
             Tab::History => history::panel(&self.store, cx),
-            Tab::Histology => histology::panel(&self.store, cx),
+            Tab::Plugin => crate::plugin::panel().and_then(|(p, _)| p.panel_body(&self.store, cx)).unwrap_or_else(|| gpui_kit::div().into_any_element()),
             Tab::Metadata => metadata::panel(&self.store, cx),
         }
     }
@@ -491,7 +494,7 @@ impl Render for ExploreView {
         // The right rail (dsp-kitchen's): an icon per panel; the selected one shows beside it
         let me = cx.entity().downgrade();
         let mut rail = v_flex().flex_none().w(px(RAIL_W)).h_full().py(px(theme::XS)).gap(px(2.)).items_center().rounded(px(theme::RADIUS_LG)).bg(color::panel());
-        for (i, tab) in RAIL.iter().copied().enumerate() {
+        for (i, tab) in rail_tabs().into_iter().enumerate() {
             if i == RAIL_SPLIT {
                 rail = rail.child(div().w(px(18.)).h(px(1.)).my(px(theme::XS)).bg(color::border()));
             }

@@ -20,10 +20,10 @@ use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Selectable as 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{div, px, AnyElement, App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _};
 
-use crate::data::hist::{Recipe, StainChoice};
-use crate::data::store::Store;
-use crate::ui::theme::{self, color};
-use crate::ui::widgets::{group_digits, row, sig3, stepper, MenuSelect};
+use crate::state::{HistSlot as _, HistStore as _, Recipe, StainChoice};
+use lucem_app_core::data::store::Store;
+use lucem_app_core::ui::theme::{self, color};
+use lucem_app_core::ui::widgets::{group_digits, row, sig3, stepper, MenuSelect};
 
 fn trim(v: f64) -> String {
     if v.abs() >= 100.0 {
@@ -51,7 +51,7 @@ fn setting(store: &Entity<Store>, id: &str, value: f64, step: f64, f: fn(&mut lu
     stepper(id, trim(value), move |d, _, cx| {
         st.update(cx, |s, cx| {
             let v = (value + d as f64 * step).max(0.0);
-            f(&mut s.hist.detection, v);
+            f(&mut s.plugins.hist_mut().detection, v);
             cx.notify();
         })
     })
@@ -78,10 +78,10 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
     let idle = job.is_none();
     let stains = s.hist_stains(&img);
     let brightfield = !matches!(stains, StainChoice::Fluorescence(_));
-    let cells: &[lucem_hist::HistObject] = s.hist.cells.get(&img).map_or(&[], Vec::as_slice);
-    let count = s.hist.cell_count(&img);
-    let tiles = s.hist.tile_count(&img);
-    let selected: Vec<&crate::domain::annotation::Annotation> = s.doc.annotations.iter().filter(|a| a.image == img && s.sel.shapes.contains(&a.id) && a.shape.is_region()).collect();
+    let cells: &[lucem_objects::HistObject] = s.objects.cells.get(&img).map_or(&[], Vec::as_slice);
+    let count = s.objects.cell_count(&img);
+    let tiles = s.objects.tile_count(&img);
+    let selected: Vec<&lucem_app_core::domain::annotation::Annotation> = s.doc.annotations.iter().filter(|a| a.image == img && s.sel.shapes.contains(&a.id) && a.shape.is_region()).collect();
     let regions = selected.len();
 
     // ---- Slide --------------------------------------------------------------
@@ -98,12 +98,12 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
         let c = picks[i].clone();
         st.update(cx, |s, cx| s.hist_set_stains(c, cx));
     });
-    let tissue: Vec<&crate::domain::annotation::Annotation> = s.doc.annotations_of(&img).filter(|a| a.class == "Tissue" && a.shape.is_region()).collect();
+    let tissue: Vec<&lucem_app_core::domain::annotation::Annotation> = s.doc.annotations_of(&img).filter(|a| a.class == "Tissue" && a.shape.is_region()).collect();
     let tissue_text = if tissue.is_empty() {
         "Not found yet".to_string()
     } else {
         let px2: f64 = tissue.iter().filter_map(|a| a.shape.area()).sum();
-        format!("{} region(s) · {}", tissue.len(), crate::ui::widgets::format_area(px2, um))
+        format!("{} region(s) · {}", tissue.len(), lucem_app_core::ui::widgets::format_area(px2, um))
     };
     let mut slide = v_flex()
         .gap(px(theme::SM))
@@ -115,21 +115,21 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
         slide = slide.child(h_flex().child(secondary(store, "hist-fit-stains", IconName::Pipette, "Fit stains to the selected region", idle && regions > 0, Store::hist_estimate_stains)));
     }
     if count > 0 {
-        let style_labels: Vec<SharedString> = crate::data::hist::CellStyle::ALL.iter().map(|st| SharedString::from(st.label())).collect();
-        let cur_style = crate::data::hist::CellStyle::ALL.iter().position(|st| *st == s.hist.cell_style);
+        let style_labels: Vec<SharedString> = lucem_app_core::data::objects::CellStyle::ALL.iter().map(|st| SharedString::from(st.label())).collect();
+        let cur_style = lucem_app_core::data::objects::CellStyle::ALL.iter().position(|st| *st == s.objects.cell_style);
         let st_style = store.clone();
         let style_pick = MenuSelect::new("hist-cell-style", style_labels, cur_style, move |i, _, cx| {
-            let pick = crate::data::hist::CellStyle::ALL[i];
+            let pick = lucem_app_core::data::objects::CellStyle::ALL[i];
             st_style.update(cx, |s, cx| {
-                s.hist.cell_style = pick;
+                s.objects.cell_style = pick;
                 cx.notify();
             });
         });
-        let stroke_val = s.hist.cell_stroke_px;
+        let stroke_val = s.objects.cell_stroke_px;
         let st_stroke = store.clone();
         let stroke_step = stepper("hist-cell-stroke", format!("{stroke_val:.1} px"), move |d, _, cx| {
             st_stroke.update(cx, |s, cx| {
-                s.hist.cell_stroke_px = (s.hist.cell_stroke_px + d as f32 * 0.5).clamp(1.0, 3.0);
+                s.objects.cell_stroke_px = (s.objects.cell_stroke_px + d as f32 * 0.5).clamp(1.0, 3.0);
                 cx.notify();
             });
         });
@@ -146,9 +146,9 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
                     .items_center()
                     .child(div().flex_1().text_xs().text_color(color::text_muted()).child(format!("{sel_n} cell(s) selected")))
                     .when(sel_n >= 2, |h| {
-                        h.child(Button::new("hist-merge-cells").outline().xsmall().icon(Icon::new(IconName::Combine)).label("Merge").tooltip("Merge selected cells into one").on_click(move |_, _, cx| st_merge.update(cx, |s, cx| s.hist_merge_selected_objects(cx))))
+                        h.child(Button::new("hist-merge-cells").outline().xsmall().icon(Icon::new(IconName::Combine)).label("Merge").tooltip("Merge selected cells into one").on_click(move |_, _, cx| st_merge.update(cx, |s, cx| s.merge_selected_objects(cx))))
                     })
-                    .child(Button::new("hist-del-cells").outline().xsmall().icon(Icon::new(IconName::Trash)).label("Delete").tooltip("Remove selected cells").on_click(move |_, _, cx| st_del.update(cx, |s, cx| s.hist_delete_selected_objects(cx)))),
+                    .child(Button::new("hist-del-cells").outline().xsmall().icon(Icon::new(IconName::Trash)).label("Delete").tooltip("Remove selected cells").on_click(move |_, _, cx| st_del.update(cx, |s, cx| s.delete_selected_objects(cx)))),
             );
             // Pinned Single-Cell Inspector when exactly 1 cell is selected
             if sel_n == 1
@@ -157,8 +157,8 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
                 && let Ok(cid) = id_str.parse::<u32>()
                 && let Some(cell) = cells.iter().find(|c| c.id == cid)
             {
-                let area_px = lucem_hist::polygon::area(&cell.roi);
-                let perim_px = lucem_hist::polygon::perimeter(&cell.roi);
+                let area_px = lucem_objects::polygon::area(&cell.roi);
+                let perim_px = lucem_objects::polygon::perimeter(&cell.roi);
                 let circ = if perim_px > 1e-6 { (4.0 * std::f64::consts::PI * area_px / (perim_px * perim_px)).clamp(0.0, 1.0) } else { 0.0 };
                 let label = cell.class.clone().or_else(|| cell.intensity.map(|i| format!("{i:?}"))).unwrap_or_else(|| "Unclassified".into());
                 let mut meas: Vec<(&String, f64)> = cell.measurements.iter().map(|(k, &v)| (k, v)).collect();
@@ -183,7 +183,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
                             .text_xs()
                             .font_family("monospace")
                             .text_color(color::text_muted())
-                            .child(format!("Area {} · Circ {:.2}", crate::ui::widgets::format_area(area_px, um), circ)),
+                            .child(format!("Area {} · Circ {:.2}", lucem_app_core::ui::widgets::format_area(area_px, um), circ)),
                     );
                 for (k, v) in meas.into_iter().take(6) {
                     let frac = (v.abs() / max_val).clamp(0.02, 1.0) as f32;
@@ -206,7 +206,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
     }
 
     // ---- Recipes ------------------------------------------------------------
-    let open = s.hist.recipe;
+    let open = s.plugins.hist().recipe;
     let mut recipes = v_flex().gap(px(theme::XS)).child(heading("Recipes"));
     for r in Recipe::ALL {
         let is_open = r == open;
@@ -217,10 +217,10 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
                 let sm = lucem_hist::intensity::summarize(cells.iter());
                 if sm.total > 0 { format!("{:.1} % positive", sm.positive_percent) } else { String::new() }
             }
-            Recipe::CellClasses if s.hist.classifier.is_some() => "trained".into(),
-            Recipe::TissueClasses if s.hist.class_maps.contains_key(&img) => "classified".into(),
+            Recipe::CellClasses if s.plugins.hist().classifier.is_some() => "trained".into(),
+            Recipe::TissueClasses if s.objects.class_maps.contains_key(&img) => "classified".into(),
             Recipe::Superpixels if tiles > 0 => format!("{} tiles", group_digits(tiles)),
-            Recipe::Density if s.hist.density_maps.contains_key(&img) => "mapped".into(),
+            Recipe::Density if s.objects.density_maps.contains_key(&img) => "mapped".into(),
             _ => String::new(),
         };
         let st = store.clone();
@@ -239,8 +239,8 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
             .child(Icon::new(if is_open { IconName::ChevronDown } else { IconName::ChevronRight }).small().text_color(color::text_muted()))
             .on_click(move |_, _, cx| {
                 st.update(cx, |s, cx| {
-                    s.hist.recipe = r;
-                    s.hist.outcome = None;
+                    s.plugins.hist_mut().recipe = r;
+                    s.plugins.hist_mut().outcome = None;
                     cx.notify();
                 })
             });
@@ -276,9 +276,9 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
 
 /// The open recipe: its purpose, its settings, its primary action, progress or outcome.
 #[allow(clippy::too_many_arguments)]
-fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[lucem_hist::HistObject], regions: usize, brightfield: bool, idle: bool, cx: &App) -> AnyElement {
+fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[lucem_objects::HistObject], regions: usize, brightfield: bool, idle: bool, cx: &App) -> AnyElement {
     let count = cells.len();
-    let d = s.hist.detection.clone();
+    let d = s.plugins.hist().detection.clone();
     let mut body = v_flex().gap(px(theme::SM)).px(px(theme::SM)).pb(px(theme::MD)).child(note(r.purpose()));
     // What blocks the primary action, said beside it (`wcag-forms` 3.3.3)
     let (enabled, why): (bool, Option<&str>) = match r {
@@ -292,7 +292,7 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
             let models = s.ml.nucleus_models_for(brightfield);
             let mut labels: Vec<SharedString> = vec!["Threshold (built in)".into()];
             labels.extend(models.iter().map(|(_, m)| SharedString::from(if m.installed { m.name.clone() } else { format!("{} (not installed)", m.name) })));
-            let cur = s.hist.detector.as_ref().map_or(Some(0), |id| models.iter().position(|(_, m)| &m.id == id).map(|i| i + 1));
+            let cur = s.plugins.hist().detector.as_ref().map_or(Some(0), |id| models.iter().position(|(_, m)| &m.id == id).map(|i| i + 1));
             let ids: Vec<String> = models.iter().map(|(_, m)| m.id.clone()).collect();
             let st = store.clone();
             body = body.child(row(
@@ -303,7 +303,7 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
                 }),
             ));
             #[cfg(target_family = "wasm")]
-            if crate::data::remote::runs_alone() {
+            if lucem_app_core::data::remote::runs_alone() {
                 body = body.child(
                     div()
                         .p(px(theme::SM))
@@ -314,18 +314,18 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
                         .child("Browser-only viewer: classical threshold/watershed detection runs locally here. Deep-learning detectors (StarDist, InstanSeg, SAM 2) require the desktop app or `lucem serve --web` (`lucem plugins install all`)."),
                 );
             }
-            if s.hist.detector.is_some() && cur.is_none() {
+            if s.plugins.hist().detector.is_some() && cur.is_none() {
                 body = body.child(div().text_xs().text_color(color::warning()).child("The chosen model does not fit this image; choose another."));
             }
-            if s.hist.detector.is_none() {
+            if s.plugins.hist().detector.is_none() {
                 let fluorescence = !brightfield;
-                let auto = s.hist.auto_threshold;
+                let auto = s.plugins.hist().auto_threshold;
                 let threshold: AnyElement = if fluorescence {
                     let st = store.clone();
                     h_flex()
                         .gap(px(theme::XS))
                         .child(Button::new("hist-auto-threshold").ghost().xsmall().label("Auto").selected(auto).on_click(move |_, _, cx| st.update(cx, |s, cx| {
-                            s.hist.auto_threshold = !s.hist.auto_threshold;
+                            s.plugins.hist_mut().auto_threshold ^= true;
                             cx.notify();
                         })))
                         .when(!auto, |r| r.child(setting(store, "hist-threshold", d.threshold, (d.threshold * 0.1).max(1.0), |d, v| d.threshold = v)))
@@ -344,13 +344,13 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
                             .rounded(px(6.))
                             .bg(color::control())
                             .child(Button::new("hist-split-gaps").ghost().xsmall().label("At gaps").selected(d.split_by_intensity).tooltip("Boundaries along the dark gaps (dense tissue)").on_click(move |_, _, cx| st1.update(cx, |s, cx| {
-                                s.hist.detection.split_by_intensity = true;
-                                s.hist.detection.split_by_shape = true;
+                                s.plugins.hist_mut().detection.split_by_intensity = true;
+                                s.plugins.hist_mut().detection.split_by_shape = true;
                                 cx.notify();
                             })))
                             .child(Button::new("hist-split-shape").ghost().xsmall().label("By shape").selected(!d.split_by_intensity && d.split_by_shape).tooltip("Round pieces cut at their necks (sparse nuclei)").on_click(move |_, _, cx| st2.update(cx, |s, cx| {
-                                s.hist.detection.split_by_intensity = false;
-                                s.hist.detection.split_by_shape = true;
+                                s.plugins.hist_mut().detection.split_by_intensity = false;
+                                s.plugins.hist_mut().detection.split_by_shape = true;
                                 cx.notify();
                             }))),
                     ))
@@ -364,7 +364,7 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
         }
         Recipe::Positivity => {
             let names: Vec<String> = cells.iter().flat_map(|c| c.measurements.keys().filter(|k| k.ends_with(" mean") && !k.starts_with("Smoothed")).cloned()).collect::<BTreeSet<_>>().into_iter().collect();
-            let t = s.hist.intensity.clone();
+            let t = s.plugins.hist().intensity.clone();
             let st = store.clone();
             let picks = names.clone();
             body = body.child(row(
@@ -372,7 +372,7 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
                 MenuSelect::new("hist-measurement", names.iter().map(|n| SharedString::from(n.clone())).collect(), names.iter().position(|n| *n == t.measurement), move |i, _, cx| {
                     let m = picks[i].clone();
                     st.update(cx, |s, cx| {
-                        s.hist.intensity.measurement = m;
+                        s.plugins.hist_mut().intensity.measurement = m;
                         cx.notify();
                     })
                 })
@@ -385,7 +385,7 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
                     ["Threshold 1+", "Threshold 2+", "Threshold 3+"][k],
                     stepper(&format!("hist-t{k}"), trim(v), move |d, _, cx| {
                         st.update(cx, |s, cx| {
-                            let th = &mut s.hist.intensity.thresholds;
+                            let th = &mut s.plugins.hist_mut().intensity.thresholds;
                             th.resize(3, 0.0);
                             th[k] = (th[k] + d as f64 * step).max(0.0);
                             cx.notify();
@@ -403,12 +403,12 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
         }
         Recipe::TissueClasses => {
             let st = store.clone();
-            body = body.child(row("Resolution (µm/px)", stepper("hist-px-um", trim(s.hist.pixel_um), move |d, _, cx| st.update(cx, |s, cx| {
-                let v = s.hist.pixel_um;
-                s.hist.pixel_um = if d > 0.0 { v * 2.0 } else { v / 2.0 }.clamp(0.25, 64.0);
+            body = body.child(row("Resolution (µm/px)", stepper("hist-px-um", trim(s.plugins.hist().pixel_um), move |d, _, cx| st.update(cx, |s, cx| {
+                let v = s.plugins.hist().pixel_um;
+                s.plugins.hist_mut().pixel_um = if d > 0.0 { v * 2.0 } else { v / 2.0 }.clamp(0.25, 64.0);
                 cx.notify();
             }))));
-            if let Some(m) = s.hist.class_maps.get(img) {
+            if let Some(m) = s.objects.class_maps.get(img) {
                 for a in &m.areas {
                     body = body.child(row(SharedString::from(a.class.clone()), div().text_sm().child(format!("{} mm² · {:.1} %", sig3(a.area_um2 / 1e6), a.percent))));
                 }
@@ -417,25 +417,25 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
             }
         }
         Recipe::Superpixels => {
-            let sp = s.hist.superpixel.clone();
+            let sp = s.plugins.hist().superpixel.clone();
             let (st, st2) = (store.clone(), store.clone());
             body = body
                 .child(row("Size (µm)", stepper("hist-sp-size", trim(sp.spacing_um), move |d, _, cx| st.update(cx, |s, cx| {
-                    s.hist.superpixel.spacing_um = (s.hist.superpixel.spacing_um + d as f64 * 5.0).max(5.0);
+                    s.plugins.hist_mut().superpixel.spacing_um = (s.plugins.hist().superpixel.spacing_um + d as f64 * 5.0).max(5.0);
                     cx.notify();
                 }))))
                 .child(row("Compactness", stepper("hist-sp-compact", trim(sp.compactness), move |d, _, cx| st2.update(cx, |s, cx| {
-                    s.hist.superpixel.compactness = (s.hist.superpixel.compactness + d as f64 * 0.05).clamp(0.01, 10.0);
+                    s.plugins.hist_mut().superpixel.compactness = (s.plugins.hist().superpixel.compactness + d as f64 * 0.05).clamp(0.01, 10.0);
                     cx.notify();
                 }))));
         }
         Recipe::Density => {
-            let dens = s.hist.density.clone();
+            let dens = s.plugins.hist().density.clone();
             let kinds = [("Count within radius", lucem_hist::density::DensityValue::Count), ("Cells per mm²", lucem_hist::density::DensityValue::PerMm2), ("% positive", lucem_hist::density::DensityValue::PercentPositive)];
             let st = store.clone();
             let value_pick = MenuSelect::new("hist-density-value", kinds.iter().map(|(l, _)| SharedString::from(*l)).collect(), kinds.iter().position(|(_, v)| *v == dens.value), move |i, _, cx| {
                 st.update(cx, |s, cx| {
-                    s.hist.density.value = kinds[i].1;
+                    s.plugins.hist_mut().density.value = kinds[i].1;
                     cx.notify();
                 })
             });
@@ -447,13 +447,13 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
             let class_pick = MenuSelect::new("hist-density-class", class_labels, Some(current), move |i, _, cx| {
                 let c = (i > 0).then(|| classes[i - 1].clone());
                 st.update(cx, |s, cx| {
-                    s.hist.density.class = c;
+                    s.plugins.hist_mut().density.class = c;
                     cx.notify();
                 })
             });
             let st = store.clone();
             body = body.child(row("Value", value_pick)).child(row("Cells", class_pick)).child(row("Radius (µm)", stepper("hist-density-r", trim(dens.radius_um), move |d, _, cx| st.update(cx, |s, cx| {
-                s.hist.density.radius_um = (s.hist.density.radius_um + d as f64 * 10.0).max(10.0);
+                s.plugins.hist_mut().density.radius_um = (s.plugins.hist().density.radius_um + d as f64 * 10.0).max(10.0);
                 cx.notify();
             }))));
         }
@@ -473,8 +473,8 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
             let st = store.clone();
             move |_, _, cx| st.update(cx, Store::hist_clear)
         })),
-        Recipe::TissueClasses => actions.child(secondary(store, "recipe-tissue-shapes", IconName::Shapes, "Class map → shapes", idle && s.hist.class_maps.contains_key(img), Store::hist_class_regions)),
-        Recipe::Superpixels => actions.child(secondary(store, "recipe-sp-train", IconName::BrainCircuit, "Train on tiles", idle && s.hist.tiles.get(img).is_some_and(|t| !t.is_empty()), Store::hist_train_classifier)),
+        Recipe::TissueClasses => actions.child(secondary(store, "recipe-tissue-shapes", IconName::Shapes, "Class map → shapes", idle && s.objects.class_maps.contains_key(img), Store::hist_class_regions)),
+        Recipe::Superpixels => actions.child(secondary(store, "recipe-sp-train", IconName::BrainCircuit, "Train on tiles", idle && s.objects.tiles.get(img).is_some_and(|t| !t.is_empty()), Store::hist_train_classifier)),
         Recipe::Density => {
             let st = store.clone();
             actions.child(Button::new("recipe-hotspots").outline().small().icon(Icon::new(IconName::MapPin)).label("Mark 3 hotspots").disabled(!(idle && count > 0)).on_click(move |_, _, cx| st.update(cx, |s, cx| s.hist_hotspots(3, cx))))
@@ -496,7 +496,7 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
                 .child(h_flex().gap(px(theme::SM)).child(Icon::new(IconName::LoaderCircle).small()).child(div().flex_1().min_w_0().text_sm().child(b.clone())).child(Button::new("recipe-cancel").ghost().xsmall().label("Cancel").on_click(move |_, _, cx| st.update(cx, |s, cx| s.hist_cancel(cx)))))
                 .child(div().w_full().h(px(4.)).rounded_full().bg(color::control()).child(div().h_full().w(gpui_kit::relative(f)).rounded_full().bg(color::accent()))),
         );
-    } else if let Some((ok, msg)) = &s.hist.outcome {
+    } else if let Some((ok, msg)) = &s.plugins.hist().outcome {
         body = body.child(
             h_flex()
                 .gap(px(theme::SM))

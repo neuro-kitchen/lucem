@@ -319,26 +319,6 @@ impl PipelineView {
                 })
                 .collect()
         });
-        registry.provide("pipeline.histology", |_| {
-            let c = MenuItem::command;
-            vec![
-                MenuItem::label("Slide & tissue"),
-                c("hist.find_tissue"),
-                c("hist.superpixels"),
-                c("hist.density"),
-                c("hist.hotspots"),
-                MenuItem::Separator,
-                MenuItem::label("Cells & phenotyping"),
-                c("hist.find_cells"),
-                MenuItem::submenu_with_icon("Find cells with", IconName::Microscope, vec![MenuItem::provided("hist.detectors")]),
-                c("hist.intensity"),
-                c("hist.train"),
-                MenuItem::Separator,
-                MenuItem::label("Pixel classification"),
-                c("hist.train_pixels"),
-                c("hist.class_regions"),
-            ]
-        });
         registry.provide("pipeline.recipes", |_| {
             let recipes = crate::data::recipes::discover_recipes();
             if recipes.is_empty() {

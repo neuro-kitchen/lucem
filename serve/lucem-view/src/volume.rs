@@ -649,7 +649,6 @@ pub fn unpack_bgra(pixels: &[u32]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use lucem_core::ComputeTarget;
 
     use super::*;
 

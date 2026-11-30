@@ -14,6 +14,9 @@ pub mod commands;
 pub mod data;
 pub mod domain;
 pub mod navigation;
+pub mod plugin;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub mod platform;
 pub mod screens;
 pub mod ui;

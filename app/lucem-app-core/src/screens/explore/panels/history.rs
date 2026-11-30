@@ -42,7 +42,8 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
         list = list.child(row(n + j + 1, (*label).clone(), false, true));
     }
     // The session: what the analysis did, replayable headless
-    let steps = &s.hist.session.steps;
+    let mut steps: Vec<crate::plugin::Step> = crate::plugin::plugins().iter().flat_map(|p| p.steps(s)).collect();
+    steps.sort_by_key(|st| st.at);
     let mut session = v_flex()
         .gap(px(2.))
         .pt(px(theme::LG))
@@ -57,7 +58,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
                 .h(px(24.))
                 .px(px(theme::SM))
                 .gap(px(theme::SM))
-                .child(div().flex_1().min_w_0().truncate().text_sm().child(st.action.title()))
+                .child(div().flex_1().min_w_0().truncate().text_sm().child(st.title.clone()))
                 .child(div().flex_none().max_w(px(120.)).truncate().text_xs().text_color(color::text_muted()).child(st.image.clone()))
                 .child(div().flex_none().text_xs().text_color(color::text_muted()).child(when)),
         );

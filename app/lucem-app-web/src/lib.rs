@@ -142,6 +142,7 @@ async fn sign_in(info: &lucem_stream::ServeInfo, (window, app): (gpui_kit::AnyWi
 #[wasm_bindgen(start)]
 pub fn start() {
     lucem_core::init();
+    lucem_app_core::plugin::register(vec![std::sync::Arc::new(lucem_app_hist::HistPlugin)]);
     // A panic in a page aborts with "unreachable": say what it was first, on the console and on
     // the loader's note
     std::panic::set_hook(Box::new(|info| {

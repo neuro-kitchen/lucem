@@ -8,6 +8,10 @@ authors.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# The headless app harness (`test_support`), for the plugins' UI tests
+test-support = ["gpui-kit/test-support"]
+
 [dependencies]
 rayon.workspace = true
 geo.workspace = true
@@ -20,8 +24,8 @@ kitchen-ui.workspace = true
 kitchen-shell.workspace = true
 lucem-io.workspace = true
 flate2.workspace = true
-# Histology workflows (stains, tissue, cells, classifiers): its compute below, per target
-lucem-hist.workspace = true
+# The objects the app shows (cells, tiles) and their outlines
+lucem-objects.workspace = true
 lucem-ops.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
 # Instant that works in a browser page (std's panics there); std's elsewhere
@@ -48,7 +52,6 @@ lsp-types = "0.97"
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 sysinfo.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
-lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 lucem-ops = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 lucem-stream = { workspace = true, features = ["native"] }
 

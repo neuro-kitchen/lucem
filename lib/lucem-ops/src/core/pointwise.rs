@@ -195,7 +195,6 @@ mod tests {
     use crate::core::elementwise;
     use crate::intensity::contrast::adjust_gamma;
     use crate::intensity::convert::crop;
-    use lucem_core::compute::ComputeTarget;
 
     #[test]
     fn a_fused_pointwise_run_equals_its_ops_one_by_one() {

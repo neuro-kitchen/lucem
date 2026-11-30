@@ -156,7 +156,7 @@ impl AnalyzeWebView {
             Source::Cells => {
                 let cols = vec!["Cell ID".into(), "Class".into(), "X (px)".into(), "Y (px)".into(), "Metrics".into()];
                 let active_id = s.doc.active_image.as_deref().unwrap_or("");
-                let cells = s.hist.cells.get(active_id);
+                let cells = s.objects.cells.get(active_id);
                 let rows: Vec<Vec<String>> = cells
                     .map(|list| {
                         list.iter()
@@ -376,7 +376,7 @@ impl Render for AnalyzeWebView {
         let cells_summary = (src == Source::Cells).then(|| {
             let s = self.store.read(cx);
             let active = s.doc.active_image.as_deref();
-            let cells = active.and_then(|id| s.hist.cells.get(id));
+            let cells = active.and_then(|id| s.objects.cells.get(id));
             let um = active.and_then(|id| s.pyramids.get(id)).and_then(|p| p.pixel_size_um);
             let list = cells.filter(|l| !l.is_empty())?;
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);

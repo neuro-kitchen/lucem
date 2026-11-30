@@ -177,14 +177,6 @@ struct ArrangeArgs {
     how: String,
 }
 
-/// A nucleus detector.
-#[derive(Deserialize, JsonSchema)]
-struct DetectorArgs {
-    /// A nucleus model plugin's id; none for the built-in threshold.
-    #[serde(default)]
-    model: Option<String>,
-}
-
 /// Where an operation goes.
 #[derive(Deserialize, JsonSchema, Default)]
 struct OpArgs {
@@ -249,7 +241,6 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .hint("Shapes from a GeoJSON file onto the shown image")
         .enabled(needs_image(s)),
         CommandSpec::new("file.export_geojson", "Export as GeoJSON", IconName::FileOutput, st(|s, cx| s.export_geojson(cx))).group("File").hint("The shown image's shapes as GeoJSON").enabled(needs_image(s)),
-        CommandSpec::new("file.export_cells", "Export cell measurements", IconName::Sheet, st(|s, cx| s.hist_export(cx))).group("File").hint("Cells, tiles, labels and provenance to the output store").enabled(needs_image(s)),
         CommandSpec::new("file.tune", "Tune this device", IconName::Gauge, st(|s, cx| s.tune_device(cx))).group("File").hint("Benchmark this GPU once for lucem's operators and models, in the background"),
         CommandSpec::new("file.close_image", "Close image", IconName::Close, st(|s, cx| {
             if let Some(id) = s.doc.active_image.clone() {
@@ -462,43 +453,12 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .key("f3")
         .read_only(),
     );
-    // Analyze: find and measure (in the selected regions)
-    // A histology step runs as a job: the command returns it (`{"job": id}`), and whoever waits
-    // on it (an agent through the MCP host) gets what it found when it ends
-    let job = |f: fn(&mut Store, &mut gpui_kit::Context<Store>)| -> kitchen_shell::command::RunFn {
-        let store = s.clone();
-        Rc::new(move |_: Value, _: &mut Window, cx: &mut App| job_result(&store, f, cx))
-    };
-    let hist = |id: &str, title: &str, icon: IconName, hint: &str, f: fn(&mut Store, &mut gpui_kit::Context<Store>)| CommandSpec::raw(id.to_string(), title.to_string(), icon, None, job(f)).group("Analyze").hint(hint.to_string()).enabled(needs_image(s));
-    let (b1, a1) = (s.clone(), s.clone());
-    list.extend([
-        hist("hist.find_tissue", "Find tissue", IconName::ScanSearch, "Regions of class Tissue", |s, cx| s.hist_detect_tissue(cx)),
-        hist("hist.find_cells", "Find cells", IconName::Sparkles, "In the selected regions (or the tissue)", |s, cx| s.hist_detect_cells(cx)).enabled(move |cx| {
-            let s = b1.read(cx);
-            if s.doc.active().is_some() { Ok(()) } else { Err("Open an image first".into()) }
-        }),
-        hist("hist.superpixels", "Superpixels", IconName::Grid3x3, "Tiles inside the selected regions, measured", |s, cx| s.hist_superpixels(cx)),
-        hist("hist.density", "Density map", IconName::Flame, "Cells per mm² (or positive %) within a radius", |s, cx| s.hist_density(cx)),
-        hist("hist.hotspots", "Mark 3 hotspots", IconName::MapPin, "The three densest places as points", |s, cx| s.hist_hotspots(3, cx)),
-        CommandSpec::new("analyze.table", "Measurements table", IconName::Table2, move |_, cx| a1.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx))).group("Analyze").hint("The Analyze workspace").read_only(),
-        CommandSpec::with_args::<DetectorArgs>("hist.detector", "Find cells with", IconName::Microscope, {
-            let s = s.clone();
-            move |a, _, cx| {
-                s.update(cx, |s, cx| s.hist_set_detector(a.model, cx));
-                Ok(Value::Null)
-            }
-        })
-        .group("Analyze")
-        .hint("The threshold (built in) or a nucleus model"),
-    ]);
-    // Classify
-    let classify = |id: &str, title: &str, icon: IconName, hint: &str, f: fn(&mut Store, &mut gpui_kit::Context<Store>)| CommandSpec::raw(id.to_string(), title.to_string(), icon, None, job(f)).group("Classify").hint(hint.to_string()).enabled(needs_image(s));
-    list.extend([
-        classify("hist.train", "Train from the classed shapes", IconName::BrainCircuit, "Random Trees on cells and tiles", |s, cx| s.hist_train_classifier(cx)),
-        classify("hist.intensity", "Intensity classes (1+ / 2+ / 3+)", IconName::Gauge, "Cells by one measurement", |s, cx| s.hist_apply_intensity(cx)),
-        classify("hist.train_pixels", "Train and classify pixels", IconName::Palette, "Painted and drawn classes → a class map", |s, cx| s.hist_train_pixels(cx)),
-        classify("hist.class_regions", "Class map → shapes", IconName::Shapes, "The class map's regions as shapes", |s, cx| s.hist_class_regions(cx)),
-    ]);
+    // Analyze: the measurements table (a domain plugin adds what finds and measures)
+    let a1 = s.clone();
+    list.push(CommandSpec::new("analyze.table", "Measurements table", IconName::Table2, move |_, cx| a1.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx))).group("Analyze").hint("The Analyze workspace").read_only());
+    for p in crate::plugin::plugins() {
+        list.extend(p.commands(s));
+    }
     // Automate: scripts
     let (p1, p2) = (s.clone(), s.clone());
     list.extend([
@@ -550,7 +510,7 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .hint("Removes shapes by id"),
         CommandSpec::with_args::<ClassArgs>("classes.add", "Add a class", IconName::Plus, move |a, _, cx| {
             n6.update(cx, |s, cx| {
-                let color = a.color.unwrap_or_else(|| crate::data::hist::hashed_color(&a.name));
+                let color = a.color.unwrap_or_else(|| crate::data::objects::hashed_color(&a.name));
                 s.execute(Command::SetClass { class: crate::domain::annotation::ClassDoc { name: a.name.clone(), color, visible: true, opacity: 1.0 } }, cx).map_err(|e| e.to_string())?;
                 Ok(json!({ "class": a.name, "color": color }))
             })
@@ -592,21 +552,9 @@ pub fn register(registry: &Registry, c: &Ctx) {
     ]);
     registry.extend(list);
     providers(registry, s);
-}
-
-/// Runs a histology step and returns its job (`{"job": id}`), or why it did not start.
-fn job_result(store: &Entity<Store>, f: fn(&mut Store, &mut gpui_kit::Context<Store>), cx: &mut App) -> Result<Value, String> {
-    store.update(cx, |s, cx| {
-        s.hist.started = None;
-        s.hist.outcome = None;
-        f(s, cx);
-        match (s.hist.started.take(), &s.hist.outcome) {
-            (Some(id), _) => Ok(kitchen_shell::jobs::job_reply(id)),
-            (None, Some((false, why))) => Err(why.clone()),
-            (None, Some((true, said))) => Ok(json!({ "summary": said })),
-            (None, None) => Ok(json!({ "status": s.status })),
-        }
-    })
+    for p in crate::plugin::plugins() {
+        p.providers(registry, s);
+    }
 }
 
 /// A snapshot's size.
@@ -662,7 +610,7 @@ struct ClassArgs {
 /// Makes the class `name` when there is none.
 fn ensure_class(s: &mut Store, name: &str, cx: &mut gpui_kit::Context<Store>) {
     if s.doc.class(name).is_none() {
-        let class = crate::domain::annotation::ClassDoc { name: name.to_string(), color: crate::data::hist::hashed_color(name), visible: true, opacity: 1.0 };
+        let class = crate::domain::annotation::ClassDoc { name: name.to_string(), color: crate::data::objects::hashed_color(name), visible: true, opacity: 1.0 };
         let _ = s.execute(Command::SetClass { class }, cx);
     }
 }
@@ -845,34 +793,6 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
         let s = store.read(cx);
         s.doc.images.iter().map(|i| MenuItem::run(i.name.clone(), "image.select", json!({"id": i.id})).icon(IconName::Image).checked(s.doc.active_image.as_deref() == Some(i.id.as_str()))).collect()
     });
-    let store = s.clone();
-    registry.provide("hist.detectors", move |cx| {
-        let s = store.read(cx);
-        let current = s.hist.detector.clone();
-        let mut out = vec![MenuItem::run("Threshold (built in)", "hist.detector", json!({})).checked(current.is_none())];
-        let brightfield = s.doc.active_image.as_deref().map(|i| s.hist_is_brightfield(i));
-        if let Some(b) = brightfield {
-            for (_, m) in s.ml.nucleus_models_for(b) {
-                if m.installed {
-                    out.push(MenuItem::run(m.name.clone(), "hist.detector", json!({"model": m.id})).icon(IconName::BrainCircuit).checked(current.as_deref() == Some(m.id.as_str())));
-                } else {
-                    out.push(MenuItem::label(format!("{} (install in Settings › Models)", m.name)));
-                }
-            }
-        }
-        out
-    });
-    let store = s.clone();
-    registry.provide("hist.classifiers", move |cx| {
-        let s = store.read(cx);
-        let models: Vec<MenuItem> = s.ml.plugins.iter().flat_map(|p| p.models.iter()).filter(|m| m.task == lucem_ml::Task::Classification).map(|m| MenuItem::label(if m.installed { m.name.clone() } else { format!("{} (install in Settings › Models)", m.name) })).collect();
-        if models.is_empty() {
-            return vec![];
-        }
-        let mut out = vec![MenuItem::label("Models")];
-        out.extend(models);
-        out
-    });
     registry.provide("view.kinds", |_| ViewKind::ALL.iter().map(|k| MenuItem::run(format!("{}: {}", k.title(), k.hint()), "view.show", json!({"kind": k.title()})).icon(k.icon())).collect());
     registry.provide("view.add_kinds", |_| {
         let mut out: Vec<MenuItem> = ViewKind::ALL.iter().map(|k| MenuItem::run(format!("Add a {} view", k.title()), "view.add", json!({"kind": k.title()})).icon(k.icon())).collect();
@@ -961,28 +881,16 @@ pub fn explore_menus() -> Vec<MenuSpec> {
         ),
         MenuSpec::new("Shapes", shapes),
         MenuSpec::new("Process", vec![c("process.gallery"), c("process.find"), MenuItem::Separator, MenuItem::label("A step on the shown channel"), MenuItem::provided("process.families")]),
-        MenuSpec::new(
-            "Analyze",
-            vec![
-                MenuItem::label("Find (in the selected regions)"),
-                c("hist.find_tissue"),
-                c("hist.find_cells"),
-                MenuItem::submenu_with_icon("Find cells with", IconName::Microscope, vec![MenuItem::provided("hist.detectors")]),
-                c("hist.superpixels"),
-                MenuItem::Separator,
-                MenuItem::label("Density"),
-                c("hist.density"),
-                c("hist.hotspots"),
-                MenuItem::Separator,
-                MenuItem::label("Measure"),
-                c("analyze.table"),
-                c("file.export_cells"),
-            ],
-        ),
-        MenuSpec::new(
-            "Classify",
-            vec![MenuItem::label("Cells and tiles"), c("hist.train"), c("hist.intensity"), MenuItem::provided("hist.classifiers"), MenuItem::Separator, MenuItem::label("Pixels"), c("hist.train_pixels"), c("hist.class_regions")],
-        ),
+        MenuSpec::new("Analyze", {
+            let mut items: Vec<MenuItem> = crate::plugin::plugins().iter().flat_map(|p| p.menu_items("Analyze")).collect();
+            items.extend([MenuItem::label("Measure"), c("analyze.table")]);
+            items.extend(crate::plugin::plugins().iter().flat_map(|p| p.menu_items("Measure")));
+            items
+        }),
+    ]
+    .into_iter()
+    .chain(crate::plugin::plugins().iter().flat_map(|p| p.menus()))
+    .chain([
         MenuSpec::new(
             "Automate",
             vec![
@@ -996,7 +904,8 @@ pub fn explore_menus() -> Vec<MenuSpec> {
                 c("analyze.code"),
             ],
         ),
-    ]
+    ])
+    .collect()
 }
 
 /// The workspace ids the frame uses (`shell.workspace.<id>`).

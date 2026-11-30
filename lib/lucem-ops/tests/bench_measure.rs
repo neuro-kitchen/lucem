@@ -4,7 +4,7 @@ use lucem_core::{
     compute::bench::time_device,
     cubecl::prelude::Client,
     memory::DeviceArray,
-    ComputeTarget, Shape,
+    Shape,
 };
 use lucem_ops::measure::{
     blur_score, euler_number, hu_moments, label_components, marching_squares, moments, pearson_r,

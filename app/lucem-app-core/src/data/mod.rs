@@ -4,7 +4,7 @@
 pub mod device;
 pub mod document;
 pub mod geojson;
-pub mod hist;
+pub mod objects;
 pub mod jobs;
 pub mod layout;
 pub mod labels;

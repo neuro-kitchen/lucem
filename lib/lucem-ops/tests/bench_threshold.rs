@@ -4,7 +4,7 @@ use lucem_core::{
     compute::bench::time_device,
     cubecl::prelude::Client,
     memory::DeviceArray,
-    ComputeTarget, Shape,
+    Shape,
 };
 use lucem_ops::threshold::{
     hysteresis_threshold, niblack, otsu_device, sauvola, yen_device, WindowThreshold,

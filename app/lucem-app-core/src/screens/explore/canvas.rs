@@ -1018,12 +1018,12 @@ impl ImageCanvas {
         };
         let s = self.store.read(cx);
         let ov = self.overlays.unwrap_or_else(|| s.tool.overlays());
-        let show_any = s.hist.show && ov.annotations;
-        let n_cells = if show_any { s.hist.cell_count(&v.image) } else { 0 };
-        let n_tiles = if show_any { s.hist.tile_count(&v.image) } else { 0 };
-        let cell_style = s.hist.cell_style;
-        let cell_stroke_px = s.hist.cell_stroke_px;
-        let key = format!("{}/{}/{}/{}/{}/{:?}/{:.1}/{}", v.image, s.hist.rev, n_cells, n_tiles, ov.opacity, cell_style, cell_stroke_px, s.sel.objects.join(","));
+        let show_any = s.objects.show && ov.annotations;
+        let n_cells = if show_any { s.objects.cell_count(&v.image) } else { 0 };
+        let n_tiles = if show_any { s.objects.tile_count(&v.image) } else { 0 };
+        let cell_style = s.objects.cell_style;
+        let cell_stroke_px = s.objects.cell_stroke_px;
+        let key = format!("{}/{}/{}/{}/{}/{:?}/{:.1}/{}", v.image, s.objects.rev, n_cells, n_tiles, ov.opacity, cell_style, cell_stroke_px, s.sel.objects.join(","));
         let (iw, ih) = (v.pyramid.width() as f64, v.pyramid.height() as f64);
         let view = self.visible();
         let ds_view = 1.0 / self.zoom.max(1e-9);
@@ -1057,7 +1057,7 @@ impl ImageCanvas {
         // `lucem serve` on wasm32, ask the native server to rasterize the visible viewport into a
         // ~20 KB PNG instead of doing polygon math on the single-threaded WASM main thread.
         #[cfg(target_family = "wasm")]
-        if s.hist.remote_cells.get(&v.image).copied().unwrap_or(0) > 0 || s.hist.remote_tiles.get(&v.image).copied().unwrap_or(0) > 0 {
+        if s.objects.remote_cells.get(&v.image).copied().unwrap_or(0) > 0 || s.objects.remote_tiles.get(&v.image).copied().unwrap_or(0) > 0 {
             let served = v
                 .pyramid
                 .path
@@ -1068,7 +1068,7 @@ impl ImageCanvas {
                 let alpha = ov.opacity;
                 let selected = s.sel.objects.clone();
                 self.cells_task = Some(cx.spawn(async move |this, cx| {
-                    let image = crate::data::hist::server_cells_raster(&link, &path, rect, ds, alpha, selected).await;
+                    let image = crate::data::objects::server_cells_raster(&link, &path, rect, ds, alpha, selected).await;
                     let _ = this.update(cx, |c, cx| {
                         if let Some(old) = c.cells.replace(PaintLayer { rect, ds, key, image }).and_then(|p| p.image) {
                             c.drops.push(old);
@@ -1083,27 +1083,27 @@ impl ImageCanvas {
         const MAX_RASTER_CELLS: usize = 25_000;
         let sel_set: std::collections::HashSet<&str> = s.sel.objects.iter().map(String::as_str).collect();
         let mut visible_indices: Vec<(bool, usize)> = Vec::new();
-        if let Some(list) = s.hist.cells.get(&v.image) {
+        if let Some(list) = s.objects.cells.get(&v.image) {
             for (i, o) in list.iter().enumerate() {
-                let (bx0, by0, bx1, by1) = lucem_hist::polygon::bounds(&o.roi);
+                let (bx0, by0, bx1, by1) = lucem_objects::polygon::bounds(&o.roi);
                 if bx1 >= x0 && by1 >= y0 && bx0 <= x1 && by0 <= y1 {
                     visible_indices.push((true, i));
                 }
             }
         }
-        if let Some(list) = s.hist.tiles.get(&v.image) {
+        if let Some(list) = s.objects.tiles.get(&v.image) {
             for (i, o) in list.iter().enumerate() {
-                let (bx0, by0, bx1, by1) = lucem_hist::polygon::bounds(&o.roi);
+                let (bx0, by0, bx1, by1) = lucem_objects::polygon::bounds(&o.roi);
                 if bx1 >= x0 && by1 >= y0 && bx0 <= x1 && by0 <= y1 {
                     visible_indices.push((false, i));
                 }
             }
         }
         let stride = (visible_indices.len() / MAX_RASTER_CELLS).max(1);
-        let mut cells: Vec<lucem_hist::HistObject> = Vec::with_capacity(visible_indices.len().min(MAX_RASTER_CELLS));
+        let mut cells: Vec<lucem_objects::HistObject> = Vec::with_capacity(visible_indices.len().min(MAX_RASTER_CELLS));
         let mut selected: std::collections::HashSet<usize> = std::collections::HashSet::new();
-        let raw_cells = s.hist.cells.get(&v.image);
-        let raw_tiles = s.hist.tiles.get(&v.image);
+        let raw_cells = s.objects.cells.get(&v.image);
+        let raw_tiles = s.objects.tiles.get(&v.image);
         for (is_cell, idx) in visible_indices.into_iter().step_by(stride) {
             let obj = if is_cell { raw_cells.and_then(|v| v.get(idx)) } else { raw_tiles.and_then(|v| v.get(idx)) };
             if let Some(o) = obj {
@@ -1120,9 +1120,9 @@ impl ImageCanvas {
             }
             return;
         }
-        let color = s.hist_color();
+        let color = s.object_color();
         let alpha = ov.opacity;
-        let work = cx.background_spawn(async move { crate::data::hist::cells_raster(&cells, &color, rect, ds, alpha, &selected, cell_style, cell_stroke_px) });
+        let work = cx.background_spawn(async move { crate::data::objects::cells_raster(&cells, &color, rect, ds, alpha, &selected, cell_style, cell_stroke_px) });
         self.cells_task = Some(cx.spawn(async move |this, cx| {
             let image = work.await;
             let _ = this.update(cx, |c, cx| {
@@ -2122,7 +2122,7 @@ impl ImageCanvas {
                 if !s.sel.shapes.is_empty() {
                     s.delete_selection(cx);
                 } else if !s.sel.objects.is_empty() {
-                    s.hist_delete_selected_objects(cx);
+                    s.delete_selected_objects(cx);
                 }
             }),
             "pageup" => self.set_z(self.z.saturating_sub(1), cx),
@@ -2582,11 +2582,11 @@ impl Render for ImageCanvas {
             }
         }
         // Histology: class map, density map, then cells and tiles
-        if let Some(img) = image.as_ref().filter(|_| s.hist.show_maps && tool.show_results) {
-            if let Some(m) = s.hist.class_maps.get(img) {
+        if let Some(img) = image.as_ref().filter(|_| s.objects.show_maps && tool.show_results) {
+            if let Some(m) = s.objects.class_maps.get(img) {
                 overlays.push((m.rect, m.image.clone()));
             }
-            if let Some(d) = s.hist.density_maps.get(img) {
+            if let Some(d) = s.objects.density_maps.get(img) {
                 overlays.push((d.rect, d.image.clone()));
             }
         }
@@ -2804,18 +2804,18 @@ impl Render for ImageCanvas {
             .flatten();
 
         // Hover Cell Tooltip: lightweight floating card when hovering a detected cell
-        let cell_hud = (self.gesture.is_none() && s.hist.show && tool.tool != Tool::Probe)
+        let cell_hud = (self.gesture.is_none() && s.objects.show && tool.tool != Tool::Probe)
             .then(|| {
                 let m = self.mouse?;
                 let img_id = self.viewer.as_ref()?.image.as_str();
-                let cells = s.hist.cells.get(img_id)?;
+                let cells = s.objects.cells.get(img_id)?;
                 if cells.is_empty() {
                     return None;
                 }
                 let pt = self.to_image(m);
                 let cell = cells.iter().find(|c| {
-                    let (x0, y0, x1, y1) = lucem_hist::polygon::bounds(&c.roi);
-                    pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1 && lucem_hist::polygon::contains(&c.roi, pt)
+                    let (x0, y0, x1, y1) = lucem_objects::polygon::bounds(&c.roi);
+                    pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1 && lucem_objects::polygon::contains(&c.roi, pt)
                 })?;
                 let mut parts = vec![format!("Cell #{}", cell.id)];
                 if let Some(cls) = &cell.class {
@@ -2823,7 +2823,7 @@ impl Render for ImageCanvas {
                 } else if let Some(ic) = cell.intensity {
                     parts.push(format!("{ic:?}"));
                 }
-                let area_px = lucem_hist::polygon::area(&cell.roi);
+                let area_px = lucem_objects::polygon::area(&cell.roi);
                 if area_px > 0.0 {
                     parts.push(crate::ui::widgets::format_area(area_px, um));
                 }

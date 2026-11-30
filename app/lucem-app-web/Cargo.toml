@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 # Everything is for the browser; on other targets the crate is empty (so the workspace builds)
 [target.'cfg(target_family = "wasm")'.dependencies]
 lucem-app-core.workspace = true
+lucem-app-hist.workspace = true
 lucem-core.workspace = true
 lucem-stream = { workspace = true, default-features = false, features = ["web"] }
 gpui-kit.workspace = true

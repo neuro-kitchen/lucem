@@ -205,7 +205,7 @@ pub fn run(doc: &ProjectDoc, image: &str, model: &str, prompt_class: Option<&str
         if r.classes.is_empty() {
             vec![0; w * h]
         } else {
-            let (l, lw, lh) = lucem_hist::models::labels_from_result(&r).map_err(|e| e.to_string())?;
+            let (l, lw, lh) = r.read_labels()?;
             if (lw, lh) != (w, h) {
                 return Err(format!("the model answered {lw} × {lh} for {w} × {h}"));
             }
