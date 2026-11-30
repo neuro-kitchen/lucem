@@ -7951,6 +7951,7 @@ dependencies = [
  "lucem-core",
  "lucem-table",
  "num-traits",
+ "rayon",
  "serde",
  "thiserror 2.0.21",
 ]

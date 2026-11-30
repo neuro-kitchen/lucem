@@ -16,7 +16,7 @@ pub use active_contour::{
     ChanVeseOptions,
 };
 pub use labels::{
-    clear_border, expand_labels, find_boundaries, join_segmentations, mark_boundaries,
+    clear_border, expand_labels, expand_labels_host, find_boundaries, join_segmentations, mark_boundaries,
     BoundaryMode,
 };
 pub use superpixel::{felzenszwalb, quickshift, random_walker, slic, SlicOptions};

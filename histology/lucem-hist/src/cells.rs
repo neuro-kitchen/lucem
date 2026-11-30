@@ -270,8 +270,8 @@ pub fn cells_from_nuclei(client: &Client, img: &CellImage, nuclei: &[u32], s: &C
     }
     let nuclei: Vec<u32> = nuclei.iter().map(|&l| map[l as usize]).collect();
     let cells = if s.cell_expansion_um > 0.0 && n > 0 {
-        let dev = DeviceArray::from_host(client, Shape::new([h, w]), nuclei.clone())?;
-        expand_labels(client, &dev, s.cell_expansion_um / px, None)?.to_host(client)
+        // On the host, where the labels are: exact, on every core, no device round trip
+        lucem_ops::segment::expand_labels_host(&nuclei, &[h, w], s.cell_expansion_um / px, None)?
     } else {
         nuclei.clone()
     };
@@ -282,7 +282,7 @@ pub fn cells_from_nuclei(client: &Client, img: &CellImage, nuclei: &[u32], s: &C
     let objects = measure(img, &nuclei, &cells, n, s.cell_expansion_um > 0.0);
     #[cfg(not(target_family = "wasm"))]
     if n >= 500 {
-        eprintln!("hist::cells: tile {w}×{h} ({n} cells): GPU expand {expand_ms} ms, measure+trace {} ms", t1.elapsed().as_millis());
+        eprintln!("hist::cells: tile {w}×{h} ({n} cells): expand {expand_ms} ms, measure+trace {} ms", t1.elapsed().as_millis());
     }
     Ok(DetectedCells { objects, nuclei, cells })
 }

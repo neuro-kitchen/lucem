@@ -11,11 +11,11 @@ use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
 
 use super::kernels::{
-    expand_labels_gather_kernel, find_boundaries_2d_kernel, join_pair_key_kernel,
+    find_boundaries_2d_kernel, join_pair_key_kernel,
     mark_boundaries_gray_kernel, mark_boundaries_rgb_kernel,
 };
 use crate::core::components::relabel_sequential;
-use crate::core::distance::{euclidean_distance, nearest_background_indices};
+
 use crate::core::{check, elementwise, reduce};
 use crate::error::{OpsError, OpsResult};
 
@@ -32,48 +32,56 @@ pub enum BoundaryMode {
 }
 
 /// Dilates positive labels in `labels` into background (`0`) pixels by at most `distance`
-/// Euclidean distance without overwriting existing labels, using
-/// [`crate::core::distance::nearest_background_indices`] on the inverted foreground mask.
+/// Euclidean distance without overwriting existing labels: each background pixel takes the
+/// label of its nearest labelled pixel when it is that close (skimage's `expand_labels`). See
+/// [`expand_labels_host`], which this runs (exact, on the host's cores) on the array's pixels.
 pub fn expand_labels(
     client: &Client,
     labels: &DeviceArray<u32>,
     distance: f64,
     spacing: Option<&[f64]>,
 ) -> OpsResult<DeviceArray<u32>> {
+    if labels.is_empty() {
+        return Ok(DeviceArray::<u32>::zeros(client, labels.shape().clone())?);
+    }
+    let host = labels.to_host(client);
+    let out = expand_labels_host(&host, labels.dims(), distance, spacing)?;
+    Ok(DeviceArray::from_host(client, labels.shape().clone(), out)?)
+}
+
+/// [`expand_labels`] on labels already on the host (`dims`: their shape, C order): the exact
+/// nearest-label transform (separable, every line in parallel) and the gather in one pass, with
+/// no device round trip — what cell detection uses, whose labels are on the host.
+pub fn expand_labels_host(labels: &[u32], dims: &[usize], distance: f64, spacing: Option<&[f64]>) -> OpsResult<Vec<u32>> {
+    use rayon::prelude::*;
     if distance < 0.0 || !distance.is_finite() {
         return Err(OpsError::InvalidParameter {
             name: "distance",
             reason: format!("distance must be finite and >= 0, got {distance}"),
         });
     }
-    if labels.is_empty() {
-        return Ok(DeviceArray::<u32>::zeros(client, labels.shape().clone())?);
+    if dims.iter().product::<usize>() != labels.len() {
+        return Err(OpsError::InvalidParameter {
+            name: "dims",
+            reason: format!("{dims:?} does not hold {} labels", labels.len()),
+        });
     }
-
-    // Invert foreground/background so labeled pixels (`!= 0`) become `0` ("background" of the
-    // inverted mask) and unlabeled pixels (`== 0`) become `1` ("foreground" to be queried).
-    let host_lbl = labels.to_host(client);
-    let inv: Vec<u32> = host_lbl.iter().map(|&l| u32::from(l == 0)).collect();
-    let inv_dev = DeviceArray::from_host(client, labels.shape().clone(), inv)?;
-
-    let nearest_idx = nearest_background_indices(client, &inv_dev, spacing)?;
-    let edt = euclidean_distance::<u32, f32>(client, &inv_dev, spacing)?;
-    let output = DeviceArray::<u32>::empty(client, labels.shape().clone())?;
-    let geom = LaunchGeometry::elementwise(client, labels.len());
-    unsafe {
-        expand_labels_gather_kernel::launch::<f32>(
-            client,
-            geom.cube_count,
-            geom.cube_dim,
-            labels.binding(),
-            nearest_idx.binding(),
-            edt.binding(),
-            output.binding(),
-            distance as f32,
-            labels.len() as u32,
-        );
+    if labels.is_empty() || distance == 0.0 {
+        return Ok(labels.to_vec());
     }
-    Ok(output)
+    let spacings = match spacing {
+        Some(s) => check::broadcast_per_axis("spacing", s, dims.len())?,
+        None => vec![1.0; dims.len()],
+    };
+    // Unlabelled pixels are the "foreground" whose nearest labelled ("background") pixel is found
+    let unlabelled: Vec<bool> = labels.par_iter().map(|&l| l == 0).collect();
+    let (site, d2) = crate::core::distance::feature_transform_with_distance(&unlabelled, dims, &spacings);
+    let max = distance * distance;
+    Ok(labels
+        .par_iter()
+        .enumerate()
+        .map(|(i, &l)| if l != 0 { l } else if d2[i] <= max { labels[site[i] as usize] } else { 0 })
+        .collect())
 }
 
 /// Clears any labeled region (`!= bgval`) that touches the outer `buffer_size`-pixel border of
@@ -327,4 +335,112 @@ mod tests {
         assert!(joined[5] > 0);
     }
     runtime_test!(test_segment_labels, label_utilities_expand_clear_and_join);
+
+    /// The nearest labelled pixel by brute force: each background pixel within `d` takes it
+    /// (ties: the smallest flat index, as the separable transform's first parabola).
+    fn brute(labels: &[u32], dims: &[usize], d: f64) -> Vec<u32> {
+        let n = labels.len();
+        let coord = |i: usize| -> Vec<f64> {
+            let mut c = vec![0.0; dims.len()];
+            let mut r = i;
+            for k in (0..dims.len()).rev() {
+                c[k] = (r % dims[k]) as f64;
+                r /= dims[k];
+            }
+            c
+        };
+        (0..n)
+            .map(|i| {
+                if labels[i] != 0 {
+                    return labels[i];
+                }
+                let ci = coord(i);
+                let mut best = (f64::INFINITY, 0u32);
+                for j in 0..n {
+                    if labels[j] == 0 {
+                        continue;
+                    }
+                    let d2: f64 = ci.iter().zip(coord(j)).map(|(a, b)| (a - b) * (a - b)).sum();
+                    if d2 < best.0 {
+                        best = (d2, labels[j]);
+                    }
+                }
+                if best.0 <= d * d { best.1 } else { 0 }
+            })
+            .collect()
+    }
+
+    /// Pseudo-random labels: a few seeds, some touching.
+    fn seeds(n: usize, every: usize) -> Vec<u32> {
+        let mut x = 0x2545_f491_4f6c_dd1du64;
+        (0..n)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                if (x as usize) % every == 0 { 1 + (x >> 40) as u32 % 7 } else { 0 }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn host_expansion_agrees_with_brute_force() {
+        for (dims, d) in [(vec![37usize, 41], 3.5), (vec![30, 30], 100.0), (vec![6, 11, 13], 2.0)] {
+            let n: usize = dims.iter().product();
+            let labels = seeds(n, 23);
+            let got = super::expand_labels_host(&labels, &dims, d, None).unwrap();
+            let want = brute(&labels, &dims, d);
+            // Ties between equidistant labels may break either way: a pixel's label must be one of
+            // its nearest, at the nearest distance
+            let coord = |i: usize| -> Vec<f64> {
+                let mut c = vec![0.0; dims.len()];
+                let mut r = i;
+                for k in (0..dims.len()).rev() {
+                    c[k] = (r % dims[k]) as f64;
+                    r /= dims[k];
+                }
+                c
+            };
+            let nearest_of = |i: usize, label: u32| -> f64 {
+                (0..n)
+                    .filter(|&j| labels[j] == label)
+                    .map(|j| coord(i).iter().zip(coord(j)).map(|(a, b)| (a - b) * (a - b)).sum::<f64>())
+                    .fold(f64::INFINITY, f64::min)
+            };
+            for i in 0..n {
+                assert_eq!(got[i] == 0, want[i] == 0, "{dims:?}: pixel {i} labelled or not");
+                if labels[i] == 0 && got[i] != want[i] {
+                    assert_eq!(nearest_of(i, got[i]), nearest_of(i, want[i]), "{dims:?}: pixel {i} took a farther label");
+                }
+            }
+        }
+        assert!(super::expand_labels_host(&[1, 0], &[3], 1.0, None).is_err(), "dims that do not fit");
+        assert_eq!(super::expand_labels_host(&[0, 0, 0], &[3], 5.0, None).unwrap(), [0, 0, 0], "no labels: nothing to grow");
+    }
+
+    /// A 2048 × 2048 tile with ~10 000 nuclei grown by 10 px (cell detection's): fast enough to
+    /// keep a slide moving. `cargo test -p lucem-ops --release expansion_of_a_tile -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing"]
+    fn expansion_of_a_tile_is_fast() {
+        let (h, w) = (2048usize, 2048usize);
+        let mut labels = vec![0u32; h * w];
+        let mut id = 0u32;
+        for cy in (10..h).step_by(20) {
+            for cx in (10..w).step_by(20) {
+                id += 1;
+                for y in cy - 4..cy + 4 {
+                    for x in cx - 4..cx + 4 {
+                        labels[y * w + x] = id;
+                    }
+                }
+            }
+        }
+        let t = std::time::Instant::now();
+        let out = super::expand_labels_host(&labels, &[h, w], 10.0, None).unwrap();
+        let ms = t.elapsed().as_millis();
+        eprintln!("expand {h}×{w}, {id} labels: {ms} ms");
+        // Every pixel within 10 px of a nucleus (all but the far edges) is a cell
+        assert!(out[..(h - 20) * w].chunks(w).all(|row| row[..w - 20].iter().all(|&l| l != 0)));
+    }
 }

@@ -129,80 +129,111 @@ pub fn nearest_background_indices<E: Numeric + CubeElement>(
 }
 
 /// The exact Euclidean feature transform on the host: for every pixel, the flat index of its
-/// nearest background (`false`) pixel. Separable (Felzenszwalb & Huttenlocher, 2012): one pass
-/// per axis takes, along each line, the lower envelope of the parabolas `f(q) + w·(p − q)²`
-/// (`f`: the squared distance so far, `w`: the axis' squared spacing) and carries the site of the
-/// parabola that wins — linear in the number of pixels (the brute-force search it replaces
-/// compared every pixel with every background pixel). No background at all: index 0.
+/// nearest background (`false`) pixel. See [`feature_transform_with_distance`].
 fn feature_transform(foreground: &[bool], dims: &[usize], strides: &[usize], spacings: &[f64], n: usize) -> Vec<u32> {
+    debug_assert_eq!(foreground.len(), n);
+    let _ = strides;
+    feature_transform_with_distance(foreground, dims, spacings).0
+}
+
+/// The exact Euclidean feature transform on the host, and the squared distance to that site.
+/// Separable (Felzenszwalb & Huttenlocher, 2012): one pass per axis takes, along each line, the
+/// lower envelope of the parabolas `f(q) + w·(p − q)²` (`f`: the squared distance so far, `w`: the
+/// axis' squared spacing) and carries the site of the parabola that wins — linear in the number
+/// of pixels. The lines of an axis are independent: they run in parallel, each gathered into a
+/// contiguous buffer first (a column read in place strides across the whole image). Ties go to
+/// the parabola found first along each line. No background at all: index 0, distance infinite.
+pub fn feature_transform_with_distance(foreground: &[bool], dims: &[usize], spacings: &[f64]) -> (Vec<u32>, Vec<f64>) {
+    use rayon::prelude::*;
+    let n = foreground.len();
     if !foreground.iter().any(|&f| !f) {
-        return vec![0; n];
+        return (vec![0; n], vec![f64::INFINITY; n]);
     }
     let mut dist: Vec<f64> = foreground.iter().map(|&f| if f { f64::INFINITY } else { 0.0 }).collect();
     let mut site: Vec<u32> = (0..n).map(|i| if foreground[i] { u32::MAX } else { i as u32 }).collect();
-    let max_len = dims.iter().copied().max().unwrap_or(1);
-    let (mut f, mut s) = (vec![0f64; max_len], vec![0u32; max_len]);
-    let (mut v, mut z) = (vec![0usize; max_len], vec![0f64; max_len + 1]);
-    for (d, (&len, &stride)) in dims.iter().zip(strides).enumerate() {
+    let ndim = dims.len();
+    let mut strides = vec![1usize; ndim];
+    for d in (0..ndim.saturating_sub(1)).rev() {
+        strides[d] = strides[d + 1] * dims[d + 1];
+    }
+    for d in 0..ndim {
+        let (len, stride) = (dims[d], strides[d]);
+        if len <= 1 {
+            continue;
+        }
         let w = spacings[d] * spacings[d];
-        for base in 0..n {
-            if (base / stride) % len != 0 {
-                continue;
-            }
-            for q in 0..len {
-                f[q] = dist[base + q * stride];
-                s[q] = site[base + q * stride];
-            }
-            // Lower envelope of the finite parabolas
-            let mut k = 0usize;
-            let mut any = false;
-            for q in 0..len {
-                if !f[q].is_finite() {
-                    continue;
-                }
-                if !any {
-                    v[0] = q;
-                    z[0] = f64::NEG_INFINITY;
-                    z[1] = f64::INFINITY;
-                    any = true;
-                    continue;
-                }
-                loop {
-                    let r = v[k];
-                    let x = ((f[q] + w * (q * q) as f64) - (f[r] + w * (r * r) as f64)) / (2.0 * w * (q as f64 - r as f64));
-                    if x <= z[k] && k > 0 {
-                        k -= 1;
-                        continue;
-                    }
-                    if x <= z[k] {
-                        // k == 0: the new parabola is lowest everywhere
-                        v[0] = q;
-                        z[1] = f64::INFINITY;
-                    } else {
-                        k += 1;
-                        v[k] = q;
-                        z[k] = x;
-                        z[k + 1] = f64::INFINITY;
-                    }
-                    break;
-                }
-            }
-            if !any {
-                continue;
-            }
-            let mut k = 0usize;
+        // The first element of every line along axis d
+        let bases: Vec<usize> = (0..n).filter(|&b| (b / stride) % len == 0).collect();
+        let lines: Vec<(Vec<f64>, Vec<u32>)> = bases
+            .par_iter()
+            .map(|&base| {
+                let f: Vec<f64> = (0..len).map(|q| dist[base + q * stride]).collect();
+                let s: Vec<u32> = (0..len).map(|q| site[base + q * stride]).collect();
+                envelope(&f, &s, w)
+            })
+            .collect();
+        for (&base, (f, s)) in bases.iter().zip(lines) {
             for p in 0..len {
-                while z[k + 1] < p as f64 {
-                    k += 1;
-                }
-                let r = v[k];
-                let i = base + p * stride;
-                dist[i] = f[r] + w * (p as f64 - r as f64).powi(2);
-                site[i] = s[r];
+                dist[base + p * stride] = f[p];
+                site[base + p * stride] = s[p];
             }
         }
     }
-    site
+    (site, dist)
+}
+
+/// One line of the transform: the lower envelope of the finite parabolas of `f` (sites `s`), as
+/// the new squared distances and sites.
+fn envelope(f: &[f64], s: &[u32], w: f64) -> (Vec<f64>, Vec<u32>) {
+    let len = f.len();
+    let (mut v, mut z) = (vec![0usize; len], vec![0f64; len + 1]);
+    let mut k = 0usize;
+    let mut any = false;
+    for q in 0..len {
+        if !f[q].is_finite() {
+            continue;
+        }
+        if !any {
+            v[0] = q;
+            z[0] = f64::NEG_INFINITY;
+            z[1] = f64::INFINITY;
+            any = true;
+            continue;
+        }
+        loop {
+            let r = v[k];
+            let x = ((f[q] + w * (q * q) as f64) - (f[r] + w * (r * r) as f64)) / (2.0 * w * (q as f64 - r as f64));
+            if x <= z[k] && k > 0 {
+                k -= 1;
+                continue;
+            }
+            if x <= z[k] {
+                // k == 0: the new parabola is lowest everywhere
+                v[0] = q;
+                z[1] = f64::INFINITY;
+            } else {
+                k += 1;
+                v[k] = q;
+                z[k] = x;
+                z[k + 1] = f64::INFINITY;
+            }
+            break;
+        }
+    }
+    if !any {
+        return (f.to_vec(), s.to_vec());
+    }
+    let (mut nf, mut ns) = (vec![0f64; len], vec![0u32; len]);
+    let mut k = 0usize;
+    for p in 0..len {
+        while z[k + 1] < p as f64 {
+            k += 1;
+        }
+        let r = v[k];
+        nf[p] = f[r] + w * (p as f64 - r as f64).powi(2);
+        ns[p] = s[r];
+    }
+    (nf, ns)
 }
 
 /// Computes the exact chamfer (`Taxicab` or `Chessboard`) integer distance transform.
