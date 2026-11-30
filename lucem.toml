@@ -1,0 +1,78 @@
+# lucem's layers, as data: `cargo xtask check-layers` checks them in CI (kitchen's decision
+# 0018, amended: a layer may be a folder). Lowest first: a crate may depend on crates in its own
+# layer or below, never above. Every workspace crate is in exactly one layer.
+
+[project]
+license = "MIT OR Apache-2.0"
+
+# Models keep their upstream's licence
+[project.licenses]
+"lucem-model-sam" = "Apache-2.0"
+"lucem-model-instanseg" = "Apache-2.0"
+"lucem-model-stardist" = "BSD-3-Clause"
+# Their tool programs, which link them
+"lucem-ml-sam" = "Apache-2.0"
+"lucem-ml-instanseg" = "Apache-2.0"
+"lucem-ml-stardist" = "BSD-3-Clause"
+
+[[layers]]
+name = "libraries"
+# lib/, hub/: pure algorithms on device buffers (compute only), usable from a notebook
+crates = ["lucem", "lucem-core", "lucem-io", "lucem-ops", "lucem-ml", "lucem-table", "lucem-objects", "lucem-hub"]
+forbid = ["kitchen-", "gpui", "lucem-app"]
+allow = ["kitchen-compute"]
+
+[[layers]]
+name = "models"
+# models/: one crate per upstream family, under its licence
+crates = ["lucem-model-sam", "lucem-model-stardist", "lucem-model-instanseg"]
+forbid = ["kitchen-", "gpui"]
+allow = ["kitchen-compute"]
+
+[[layers]]
+name = "families"
+# histology/: the family's algorithms, on the libraries only
+crates = ["lucem-hist"]
+forbid = ["kitchen-", "gpui"]
+allow = ["kitchen-compute"]
+
+[[layers]]
+name = "domain"
+# domain/: lucem described to kitchen's contract and run by its engine
+crates = ["lucem-model", "lucem-formats", "lucem-operations", "lucem-histology"]
+forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
+
+[[layers]]
+name = "runtime"
+# engine/, serve/: lucem's own back end, going as kitchen's runtime takes it over (M3, M4)
+crates = ["lucem-session", "lucem-view", "lucem-stream", "lucem-engine-web"]
+
+[[layers]]
+name = "app"
+# app/: the app's core and its front ends
+crates = ["lucem-app-core", "lucem-cli", "lucem-mcp"]
+
+[[layers]]
+name = "plugins"
+# plugins/: the app's domain plugins (compiled in) and tool programs (separate processes)
+crates = ["lucem-app-hist", "lucem-ml-sam", "lucem-ml-stardist", "lucem-ml-instanseg"]
+
+[[layers]]
+name = "programs"
+# The app's binaries: the core with the plugins it is built with
+crates = ["lucem-app", "lucem-app-web"]
+
+[[layers]]
+name = "bindings"
+# bindings/python/: the Python packages
+crates = ["lucem-py", "lucem-py-core", "lucem-py-hist"]
+
+[[layers]]
+name = "tools"
+# Never published
+crates = ["xtask"]
+
+[rules]
+# Upward dependencies that exist, each with why; the check fails if one is added without being
+# listed here.
+exceptions = []
