@@ -183,11 +183,13 @@ impl Runner for LucemRunner {
     fn run(&self, job: &Job, cancel: &Cancel, progress: &mut dyn FnMut(usize, usize)) -> Result<Vec<Produced>, String> {
         // Recipes are read at each run: one saved a moment ago runs at once
         let (saved, _) = recipes::recipes(&self.folder);
+        let mut recipe_channels = BTreeMap::new();
         let (catalog, _) = catalog(&self.scripts);
         let graph = match &job.target {
             Target::Pipeline { pipeline } => pipeline.clone(),
             Target::Op { op, params } if op.starts_with(&format!("{}:", recipes::NAMESPACE)) => {
                 let r = saved.iter().find(|r| &r.op_id() == op).ok_or_else(|| format!("no recipe {op} in {}", self.folder.display()))?;
+                recipe_channels = r.channels.clone();
                 r.pipeline_with(params)?
             }
             Target::Op { op, params } => one_op(&catalog, op, params)?,
@@ -210,7 +212,10 @@ impl Runner for LucemRunner {
             .sources
             .keys()
             .enumerate()
-            .map(|(i, s)| (s.clone(), given.get(s).copied().unwrap_or(i.min(pyramid.channels.len().saturating_sub(1)))))
+            .map(|(i, s)| {
+                let c = given.get(s).or_else(|| recipe_channels.get(s)).copied();
+                (s.clone(), c.unwrap_or(i).min(pyramid.channels.len().saturating_sub(1)))
+            })
             .collect();
         let mut paths = BTreeMap::new();
         for (name, e) in &graph.outputs {

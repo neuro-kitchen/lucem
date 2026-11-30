@@ -15,6 +15,8 @@ test-support = ["gpui-kit/test-support"]
 [dependencies]
 # The state and commands each screen draws
 lucem-viewmodels.workspace = true
+# A recipe's parameters (recipe.run)
+kitchen-contract.workspace = true
 # Measurement tables (Analyze): region features → Arrow / Polars
 arrow.workspace = true
 async-channel.workspace = true

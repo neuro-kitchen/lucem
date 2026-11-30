@@ -42,6 +42,10 @@ serde_json.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
 lucem-ops = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 lucem-stream = { workspace = true, features = ["native"] }
+# The project's runtime (kitchen's, with lucem's runner): recipes, runs and results in .lucem/
+lucem-runtime.workspace = true
+kitchen-client.workspace = true
+kitchen-contract.workspace = true
 
 # A browser page: no compute of its own (the server computes), the page's server over
 # WebTransport or a WebSocket

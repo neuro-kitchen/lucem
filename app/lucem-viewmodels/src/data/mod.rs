@@ -13,6 +13,8 @@ pub mod model_node;
 pub mod prefs;
 pub mod python_worker;
 pub mod recipes;
+#[cfg(not(target_family = "wasm"))]
+pub mod recipes_run;
 pub mod remote;
 pub mod results;
 pub mod script;

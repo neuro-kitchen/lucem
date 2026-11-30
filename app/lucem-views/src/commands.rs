@@ -458,6 +458,9 @@ pub fn register(registry: &Registry, c: &Ctx) {
     for p in crate::plugin::views() {
         list.extend(p.commands(s));
     }
+    // Example 03: a pipeline as a button (saved as a recipe, pinned, pressed on the shown image)
+    #[cfg(not(target_family = "wasm"))]
+    list.extend(recipe_commands(s));
     // Automate: scripts
     let (p1, p2) = (s.clone(), s.clone());
     list.extend([
@@ -562,6 +565,58 @@ struct SnapshotArgs {
     /// Its longest side in pixels (default 1024).
     #[serde(default)]
     max_side: Option<usize>,
+}
+
+/// A pipeline saved as a recipe.
+#[derive(Deserialize, JsonSchema, Default)]
+struct SaveRecipeArgs {
+    /// Its name: lowercase letters, digits and _ (`cell_detect`); its op is `recipe:<name>`.
+    #[serde(default)]
+    name: Option<String>,
+    /// For people (`Cell detect`).
+    #[serde(default)]
+    title: Option<String>,
+    /// The parameters it lets its caller set, as `node.param` (`mask.value`); the rest are fixed.
+    #[serde(default)]
+    expose: Vec<String>,
+}
+
+/// A recipe.
+#[derive(Deserialize, JsonSchema)]
+struct RecipeArgs {
+    /// Its name (`cell_detect`).
+    name: String,
+    /// Its exposed parameters to set, by name; the rest keep their saved values.
+    #[serde(default)]
+    params: std::collections::BTreeMap<String, kitchen_contract::ParamValue>,
+}
+
+/// Saving, pinning and running recipes.
+#[cfg(not(target_family = "wasm"))]
+fn recipe_commands(s: &Entity<Store>) -> Vec<CommandSpec> {
+    let (s1, s2, s3) = (s.clone(), s.clone(), s.clone());
+    vec![
+        CommandSpec::with_args::<SaveRecipeArgs>("pipeline.save_as_recipe", "Save as recipe", IconName::BookmarkPlus, move |a, _, cx| {
+            s1.update(cx, |s, cx| {
+                let name = a.name.unwrap_or_else(|| format!("recipe_{}", s.recipes().len() + 1));
+                s.save_as_recipe(&name, a.title, &a.expose, cx).map(|id| json!({ "op": id }))
+            })
+        })
+        .group("Automate")
+        .hint("The selected node's result, as one op you can pin to Explore"),
+        CommandSpec::with_args::<RecipeArgs>("recipe.pin", "Pin a recipe to Explore", IconName::Pin, move |a, _, cx| {
+            let pinned = s2.update(cx, |s, cx| s.pin_recipe(&a.name, cx));
+            Ok(json!({ "pinned": pinned }))
+        })
+        .group("Automate")
+        .hint("Show it in Explore's Analyze menu, or no longer"),
+        CommandSpec::with_args::<RecipeArgs>("recipe.run", "Run a recipe", IconName::Play, move |a, _, cx| {
+            s3.update(cx, |s, cx| s.run_recipe(&a.name, a.params, cx)).map(|()| json!({ "started": a.name }))
+        })
+        .group("Analyze")
+        .hint("On the shown image; its objects show on the image and in Analyze")
+        .enabled(needs_image(s)),
+    ]
 }
 
 /// Which shapes.
@@ -792,6 +847,33 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
         let s = store.read(cx);
         s.doc.images.iter().map(|i| MenuItem::run(i.name.clone(), "image.select", json!({"id": i.id})).icon(IconName::Image).checked(s.doc.active_image.as_deref() == Some(i.id.as_str()))).collect()
     });
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let store = s.clone();
+        registry.provide("recipes.pinned", move |cx| {
+            let s = store.read(cx);
+            let saved = s.recipes();
+            let pinned: Vec<MenuItem> = s
+                .prefs
+                .pinned_recipes
+                .iter()
+                .filter_map(|n| saved.iter().find(|r| &r.name == n))
+                .map(|r| MenuItem::run(r.title.clone(), "recipe.run", json!({ "name": r.name })).icon(IconName::Play))
+                .collect();
+            if pinned.is_empty() { vec![MenuItem::label("No pinned recipes (Pipeline › Save as recipe, then pin it)")] } else { pinned }
+        });
+        let store = s.clone();
+        registry.provide("recipes.all", move |cx| {
+            let s = store.read(cx);
+            s.recipes()
+                .into_iter()
+                .map(|r| {
+                    let on = s.prefs.pinned_recipes.contains(&r.name);
+                    MenuItem::run(r.title.clone(), "recipe.pin", json!({ "name": r.name })).checked(on)
+                })
+                .collect()
+        });
+    }
     registry.provide("view.kinds", |_| ViewKind::ALL.iter().map(|k| MenuItem::run(format!("{}: {}", k.title(), k.hint()), "view.show", json!({"kind": k.title()})).icon(k.icon())).collect());
     registry.provide("view.add_kinds", |_| {
         let mut out: Vec<MenuItem> = ViewKind::ALL.iter().map(|k| MenuItem::run(format!("Add a {} view", k.title()), "view.add", json!({"kind": k.title()})).icon(k.icon())).collect();
@@ -885,7 +967,14 @@ pub fn explore_menus() -> Vec<MenuSpec> {
         MenuSpec::new("Process", vec![c("process.gallery"), c("process.find"), MenuItem::Separator, MenuItem::label("A step on the shown channel"), MenuItem::provided("process.families")]),
         MenuSpec::new("Analyze", {
             let mut items: Vec<MenuItem> = crate::plugin::views().iter().flat_map(|p| p.menu_items("Analyze")).collect();
-            items.extend([MenuItem::label("Measure"), c("analyze.table")]);
+            items.extend([
+                MenuItem::label("Recipes"),
+                MenuItem::provided("recipes.pinned"),
+                MenuItem::submenu_with_icon("Pin a recipe", IconName::Pin, vec![MenuItem::provided("recipes.all")]),
+                MenuItem::Separator,
+                MenuItem::label("Measure"),
+                c("analyze.table"),
+            ]);
             items.extend(crate::plugin::views().iter().flat_map(|p| p.menu_items("Measure")));
             items
         }),
@@ -899,6 +988,7 @@ pub fn explore_menus() -> Vec<MenuSpec> {
                 MenuItem::label("Pipeline"),
                 c("shell.workspace.pipeline"),
                 c("view.pipeline_dock"),
+                c("pipeline.save_as_recipe"),
                 MenuItem::Separator,
                 MenuItem::label("Scripts (Python, Rust)"),
                 c("script.new_python"),

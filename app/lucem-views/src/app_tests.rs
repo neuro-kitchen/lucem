@@ -6,7 +6,7 @@ use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, TestAppContext};
 use super::LucemApp;
 use crate::data::store::{Arrangement, ViewKind};
 use crate::navigation::route::Workspace;
-use crate::test_support::{frame, open, open_sample};
+use crate::test_support::{frame, open, open_sample, wait_until};
 
 /// Closes whatever a command opened (Settings, the search, the help sheet), so the next starts
 /// from the plain app.
@@ -284,4 +284,75 @@ fn an_agent_can_see_and_point(cx: &mut TestAppContext) {
     // Arguments that do not fit are refused with the reason
     assert!(run(cx, "shapes.draw", json!({"kind": "polygon", "points": [[0.0, 0.0]]})).is_err());
 
+}
+
+/// Example 03 of kitchen's standard: a pipeline built in the app is saved as a recipe with its
+/// threshold exposed, pinned to Explore, and pressed on the shown image; the project's runtime
+/// runs it and its labels come back as the image's objects, with their measurements.
+#[cfg(not(target_family = "wasm"))]
+#[gpui_kit::test]
+fn a_pipeline_becomes_a_button(cx: &mut TestAppContext) {
+    use lucem_operations::Op;
+    use serde_json::json;
+    let folder = std::env::temp_dir().join(format!("lucem-ui-recipe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    // Round cells on a dark background, as an OME-Zarr image in the project's folder
+    let (h, w) = (200usize, 210usize);
+    let mut v = vec![0.05f32; h * w];
+    for cy in (10..h).step_by(37) {
+        for cx_ in (12..w).step_by(37) {
+            for y in cy.saturating_sub(12)..(cy + 12).min(h) {
+                for x in cx_.saturating_sub(12)..(cx_ + 12).min(w) {
+                    let d2 = (y as f32 - cy as f32).powi(2) + (x as f32 - cx_ as f32).powi(2);
+                    v[y * w + x] += (-d2 / 32.0).exp();
+                }
+            }
+        }
+    }
+    let options = lucem_io::WriterOptions { name: "cells".into(), channels: vec!["nuclei".into()], shape: [1, h, w], chunks: [1, h, w], pixel_size_um: Some(0.5), z_spacing_um: None };
+    let zw = lucem_io::ZarrWriter::create::<f32>(folder.join("cells.ome.zarr"), options).unwrap();
+    zw.write(0, [0, 0, 0], [1, h, w], &v).unwrap();
+    let image = zw.finish::<f32>().unwrap();
+
+    let (window, store, app) = open(cx);
+    cx.update(|cx| store.update(cx, |s, cx| s.open(image.clone(), cx)));
+    wait_until(cx, window, "the image", |cx| cx.update(|cx| store.read(cx).active_pyramid().is_some()));
+    cx.update(|cx| store.update(cx, |s, cx| s.save_in(folder.clone(), cx)));
+    // The pipeline: blur → threshold → label, on the shown channel
+    for op in [Op::GaussianBlur { sigma: 1.5 }, Op::Threshold { value: 0.5 }, Op::Label {}] {
+        cx.update(|cx| {
+            store.update(cx, |s, cx| {
+                let img = s.doc.active().cloned().unwrap();
+                let view = s.doc.graph.views().find(|v| s.doc.graph.images_of(&v.id).contains(&img.id)).map(|v| v.id.clone());
+                s.execute(crate::domain::command::Command::ApplyOp { op, view, image: img.id.clone(), channel: 0 }, cx).unwrap();
+            })
+        });
+    }
+    frame(cx, window);
+    let (label, threshold) = cx.update(|cx| {
+        let s = store.read(cx);
+        let id_of = |tag: &str| {
+            s.doc.graph.nodes.iter().find(|n| matches!(&n.kind, crate::domain::graph::NodeKind::Op { op, .. } if op.tag() == tag)).map(|n| n.id.clone()).unwrap()
+        };
+        (id_of("label"), id_of("threshold"))
+    });
+    cx.update(|cx| store.update(cx, |s, _| s.sel.node = Some(label.clone())));
+
+    // Save it as a recipe (its threshold exposed), pin it, press it: as an agent would
+    let registry = cx.update(|cx| app.read(cx).registry.clone());
+    let run = |cx: &mut TestAppContext, id: &str, args: serde_json::Value| cx.update_window(window, |_, window, cx| registry.run(id, args, window, cx)).unwrap();
+    let saved = run(cx, "pipeline.save_as_recipe", json!({ "name": "cell_detect", "title": "Cell detect", "expose": [format!("{threshold}.value")] })).expect("saved");
+    assert_eq!(saved["op"], "recipe:cell_detect");
+    assert!(folder.join(".lucem/recipes/cell_detect.json").is_file());
+    assert_eq!(run(cx, "recipe.pin", json!({ "name": "cell_detect" })).unwrap()["pinned"], true);
+    assert!(cx.update(|cx| store.read(cx).prefs.pinned_recipes.contains(&"cell_detect".to_string())));
+    run(cx, "recipe.run", json!({ "name": "cell_detect", "params": { "value": 0.5 } })).expect("it starts");
+    let img_id = cx.update(|cx| store.read(cx).doc.active_image.clone().unwrap());
+    wait_until(cx, window, "the recipe's objects", |cx| cx.update(|cx| store.read(cx).objects.cells.get(&img_id).is_some_and(|c| !c.is_empty())));
+    let cells = cx.update(|cx| store.read(cx).objects.cells[&img_id].clone());
+    assert!(cells.len() >= 30, "{} objects", cells.len());
+    assert!(cells.iter().all(|c| c.get("area").is_some_and(|a| a > 0.0)), "measured");
+    assert!(folder.join(".lucem/runs").is_dir(), "the run is recorded in the project");
+    let _ = std::fs::remove_dir_all(&folder);
 }

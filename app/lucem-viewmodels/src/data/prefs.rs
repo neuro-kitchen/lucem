@@ -56,6 +56,9 @@ pub struct Prefs {
     /// Interface text size (px).
     #[serde(default = "font_size")]
     pub font_size: f32,
+    /// Recipes pinned to Explore (their names), in the order pinned: each person's choice.
+    #[serde(default)]
+    pub pinned_recipes: Vec<String>,
     /// Threads reading tiles of the first view (0: the machine's cores, at most 8).
     #[serde(default)]
     pub tile_threads: usize,
@@ -106,7 +109,7 @@ fn yes() -> bool {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { recent: Vec::new(), sidebar_open: true, rulers: false, left_tab: left_tab(), right_tab: None, studio_tabs: Vec::new(), studio_collapsed: Vec::new(), pipeline_dock: false, link_views: false, left_open: true, right_open: true, theme: dark(), accent: None, tools: Default::default(), pasteboard: 0, font_size: font_size(), tile_threads: 0, runtime: None, memory: None, ml_model: None, dock_sides: None, agent: None, warm_python_worker: true, walkthrough_done: false }
+        Self { recent: Vec::new(), sidebar_open: true, rulers: false, left_tab: left_tab(), right_tab: None, studio_tabs: Vec::new(), studio_collapsed: Vec::new(), pipeline_dock: false, link_views: false, left_open: true, right_open: true, theme: dark(), accent: None, tools: Default::default(), pasteboard: 0, font_size: font_size(), tile_threads: 0, runtime: None, memory: None, ml_model: None, dock_sides: None, agent: None, warm_python_worker: true, walkthrough_done: false, pinned_recipes: Vec::new() }
     }
 }
 

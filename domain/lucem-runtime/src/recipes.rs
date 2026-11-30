@@ -41,6 +41,10 @@ pub struct Recipe {
     /// What its caller may set.
     #[serde(default)]
     pub exposed: Vec<Exposed>,
+    /// Source name → the image channel it read where it was made (a run's `channels` option
+    /// overrides it).
+    #[serde(default)]
+    pub channels: BTreeMap<String, usize>,
 }
 
 /// The folder of `folder`'s recipes: `.lucem/recipes/`.

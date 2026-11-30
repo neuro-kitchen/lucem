@@ -189,6 +189,7 @@ fn a_recipe_is_an_op_and_runs_with_its_exposed_parameter() {
         summary: "Blur, threshold, label".into(),
         pipeline: pipeline(),
         exposed: vec![Exposed { name: "threshold".into(), node: "mask".into(), param: "value".into() }],
+        channels: BTreeMap::from([("image".to_string(), 0)]),
     };
     let spec = lucem_runtime::save_recipe(&rt, &dir, &recipe).unwrap();
     assert_eq!(spec.id, "recipe:cell_detect");

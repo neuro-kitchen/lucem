@@ -268,6 +268,10 @@ pub struct Store {
     pub objects: super::objects::ObjectLayers,
     /// What the domain plugins keep (histology: the stains, classifiers, the session).
     pub plugins: crate::plugin::PluginState,
+    /// The project's runtime (its recipes, runs and results in `.lucem/`), for the folder it was
+    /// made for; made on first use.
+    #[cfg(not(target_family = "wasm"))]
+    pub runtime: Option<(PathBuf, crate::data::recipes_run::ProjectRuntime)>,
     /// What is selected: shapes, detected objects, Layers rows, the Pipeline node.
     pub sel: super::selection::Selection,
     /// The object hierarchy of the shown image, kept until its shapes or cells change (built
@@ -332,6 +336,8 @@ impl Store {
             layout_rev: 0,
             objects: Default::default(),
             plugins: crate::plugin::PluginState::new(),
+            #[cfg(not(target_family = "wasm"))]
+            runtime: None,
             hierarchy: Default::default(),
             sel: Default::default(),
         }
@@ -456,7 +462,7 @@ impl Store {
         }
     }
 
-    fn save_prefs(&self) {
+    pub(crate) fn save_prefs(&self) {
         self.prefs.save(self.prefs_path.as_deref());
     }
 
