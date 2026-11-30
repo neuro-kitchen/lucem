@@ -98,3 +98,12 @@ impl HistObject {
         self.class.as_deref().is_some_and(|c| c == class || c.split(": ").any(|p| p == class))
     }
 }
+
+/// The area of one class inside a region (a pixel classifier's map, measured).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClassArea {
+    pub class: String,
+    pub area_um2: f64,
+    /// Of the classified area inside the region (unclassified pixels left out).
+    pub percent: f64,
+}

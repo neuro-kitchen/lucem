@@ -1,0 +1,14 @@
+[package]
+name = "lucem-objects"
+description = "Objects of an image analysis for lucem: outlines, cells, tiles and their measurements, and the geometry of outlines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = true
+
+[dependencies]
+serde.workspace = true
+rayon.workspace = true

@@ -1,14 +1,7 @@
 //! Areas: of each class of a class map, and of positive staining, inside a region.
 
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ClassArea {
-    pub class: String,
-    pub area_um2: f64,
-    /// Of the classified area inside the region (unclassified pixels left out).
-    pub percent: f64,
-}
+pub use lucem_objects::ClassArea;
 
 /// The area of each class of `class_map` (0: none, `k`: `classes[k − 1]`), only where `within`
 /// is non-zero when given; `pixel_area_um2` is the area of one map pixel.
