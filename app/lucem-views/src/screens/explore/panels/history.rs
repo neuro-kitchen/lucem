@@ -42,7 +42,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
         list = list.child(row(n + j + 1, (*label).clone(), false, true));
     }
     // The session: what the analysis did, replayable headless
-    let mut steps: Vec<crate::plugin::Step> = crate::plugin::plugins().iter().flat_map(|p| p.steps(s)).collect();
+    let mut steps: Vec<crate::plugin::Step> = lucem_viewmodels::plugin::plugins().iter().flat_map(|p| p.steps(s)).collect();
     steps.sort_by_key(|st| st.at);
     let mut session = v_flex()
         .gap(px(2.))

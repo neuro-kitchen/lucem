@@ -1,22 +1,16 @@
 [package]
-name = "lucem-app-core"
-description = "Lucem app core: the workstation shell, project document and commands, image canvas and tools"
+name = "lucem-viewmodels"
+description = "The lucem app's view-models (MVVM): the project and its images, selection, tools, results, jobs and settings, each screen's state and commands; no drawing"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
 publish = false
-
-[features]
-# The headless app harness (`test_support`), for the plugins' UI tests
-test-support = ["gpui-kit/test-support"]
 
 [dependencies]
 rayon.workspace = true
-geo.workspace = true
-# Measurement tables (Analyze): region features → Arrow / Polars
-arrow.workspace = true
 async-channel.workspace = true
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
@@ -38,19 +32,13 @@ lucem-ml.workspace = true
 lucem-operations.workspace = true
 lucem-session.workspace = true
 lucem-view.workspace = true
-lucem-table.workspace = true
-schemars.workspace = true
 # The agent's snapshot of the shown image (PNG)
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
-anyhow = "1"
-lsp-types = "0.97"
 
 # A computer: every compute runtime; images on paired servers over QUIC (lucem:// paths)
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-sysinfo.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
 lucem-ops = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 lucem-stream = { workspace = true, features = ["native"] }
@@ -66,5 +54,4 @@ wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 
 [dev-dependencies]
-# Headless UI tests (`#[gpui_kit::test]`)
 gpui-kit = { workspace = true, features = ["test-support"] }

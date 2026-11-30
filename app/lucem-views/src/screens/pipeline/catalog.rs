@@ -54,7 +54,7 @@ pub struct PluginTab {
 
 /// Active domain plugin tabs contributed to the Pipeline menu bar.
 pub fn plugin_tabs() -> Vec<PluginTab> {
-    crate::plugin::plugins().iter().flat_map(|p| p.pipeline_tabs()).collect()
+    crate::plugin::views().iter().flat_map(|p| p.pipeline_tabs()).collect()
 }
 
 /// The families of operators, in menu order.

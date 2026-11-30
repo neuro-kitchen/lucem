@@ -10,7 +10,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-lucem-app-core.workspace = true
+lucem-views.workspace = true
+lucem-viewmodels.workspace = true
 lucem-hist.workspace = true
 lucem-histology.workspace = true
 lucem-objects.workspace = true
@@ -34,5 +35,5 @@ lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 lucem-stream = { workspace = true, default-features = false, features = ["web"] }
 
 [dev-dependencies]
-lucem-app-core = { workspace = true, features = ["test-support"] }
+lucem-views = { workspace = true, features = ["test-support"] }
 gpui-kit = { workspace = true, features = ["test-support"] }

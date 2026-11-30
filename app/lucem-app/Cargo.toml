@@ -24,6 +24,7 @@ tracing-subscriber = { workspace = true, optional = true }
 tracing-tracy = { workspace = true, optional = true }
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
-lucem-app-core.workspace = true
+lucem-views.workspace = true
+lucem-viewmodels.workspace = true
 # Histology, the plugin this app is built with
 lucem-app-hist.workspace = true

@@ -10,14 +10,14 @@ use std::sync::Arc;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::{App, AppContext as _, TitlebarOptions, WindowOptions};
-use lucem_app_core::app::LucemApp;
-use lucem_app_core::data::prefs::Prefs;
-use lucem_app_core::data::store::Store;
-use lucem_app_core::navigation::actions;
+use lucem_views::app::LucemApp;
+use lucem_views::data::prefs::Prefs;
+use lucem_views::data::store::Store;
+use lucem_views::navigation::actions;
 use std::rc::Rc;
 
 use futures_util::StreamExt as _;
-use lucem_app_core::screens::sign_in::SignIn;
+use lucem_views::screens::sign_in::SignIn;
 use lucem_stream::web_client::{self, Hello};
 use wasm_bindgen::prelude::*;
 
@@ -109,7 +109,7 @@ async fn sign_in(info: &lucem_stream::ServeInfo, (window, app): (gpui_kit::AnyWi
     }
     let (codes, mut typed) = futures_channel::mpsc::unbounded::<String>();
     let server = info.server.clone().unwrap_or_else(|| "the server".into());
-    let on_code: lucem_app_core::screens::sign_in::OnCode = Rc::new(move |code, _, _| {
+    let on_code: lucem_views::screens::sign_in::OnCode = Rc::new(move |code, _, _| {
         let _ = codes.unbounded_send(code);
     });
     let shell = app.read_with(cx, |a, _| a.shell.clone());
@@ -142,7 +142,7 @@ async fn sign_in(info: &lucem_stream::ServeInfo, (window, app): (gpui_kit::AnyWi
 #[wasm_bindgen(start)]
 pub fn start() {
     lucem_core::init();
-    lucem_app_core::plugin::register(vec![std::sync::Arc::new(lucem_app_hist::HistPlugin)]);
+    lucem_app_hist::register();
     // A panic in a page aborts with "unreachable": say what it was first, on the console and on
     // the loader's note
     std::panic::set_hook(Box::new(|info| {
@@ -168,9 +168,9 @@ pub fn start() {
     let platform = std::rc::Rc::new(gpui_kit::web::WebPlatform::new_with_backend(threads, backend()));
     let application = gpui_kit::Application::with_platform(platform);
     log::info!("lucem: threads in this build: {threads}, drawing: {:?}", backend());
-    application.with_assets(lucem_app_core::ui::assets::app_assets()).run(|cx: &mut App| {
+    application.with_assets(lucem_views::ui::assets::app_assets()).run(|cx: &mut App| {
         cx.text_system().add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("AdwaitaSans-Regular.ttf").as_slice())]).expect("the font");
-        lucem_app_core::ui::assets::register_brand_fonts(cx);
+        lucem_views::ui::assets::register_brand_fonts(cx);
         gpui_kit::init(cx);
         gpui_kit::component::Theme::global_mut(cx).font_family = FONT.into();
         actions::bind_keys(cx);
@@ -189,7 +189,7 @@ pub fn start() {
                         let w = link.welcome().clone();
                         let host = link.host().to_string();
                         let transport = link.transport();
-                        lucem_app_core::data::remote::set_page_link(link);
+                        lucem_views::data::remote::set_page_link(link);
                         // The work of the last visit, as it was left (its images are the server's)
                         let _ = s.update(cx, |s, cx| {
                             s.restore_session(cx);
@@ -206,7 +206,7 @@ pub fn start() {
                 // No server (the docs viewer): the page's own engine reads the files the user picks
                 Ok(None) => match web_client::start_worker(ENGINE_SCRIPT).await {
                     Ok((link, why)) => {
-                        lucem_app_core::data::remote::set_page_link(link);
+                        lucem_views::data::remote::set_page_link(link);
                         let processing = if why.is_empty() { "processing in this browser".to_string() } else { why };
                         format!("Runs in this browser: Open image… picks a folder or files (read here, never uploaded); {processing}")
                     }

@@ -1,30 +1,24 @@
-//! What a domain plugin adds to the core app (histology: `lucem-app-hist`). The core shows any
-//! image, its shapes, its pipelines and the objects found in it, by their type; a plugin brings
-//! a domain's steps and screens, as dsp-kitchen's synapse plugin does:
+//! What a domain plugin adds to the app's view-models (histology: `lucem-app-hist`). The app
+//! shows any image, its shapes, its pipelines and the objects found in it, by their type; a
+//! plugin brings a domain's state and steps, as dsp-kitchen's synapse plugin does. What it draws
+//! (its commands, menus, panel) is the views' `ViewPlugin`.
 //!
-//! | Extension | The core asks | e.g. histology |
+//! | Extension | The app asks | e.g. histology |
 //! |---|---|---|
 //! | [`AppPlugin::state`] | its state in the store, fresh for each project | stains, classifiers, the session |
 //! | [`AppPlugin::opened`], [`AppPlugin::saved`] | read or write its part of a project folder | `histology/settings.json`, `session.json` |
-//! | [`AppPlugin::commands`], [`AppPlugin::providers`] | its commands (menus, keys, search, agents) | `hist.find_cells` |
-//! | [`AppPlugin::menu_items`], [`AppPlugin::menus`] | what it adds to a menu, and its own menus | Analyze's Find, the Classify menu |
-//! | [`AppPlugin::pipeline_tabs`] | its tab in the Pipeline workspace's menu bar | Histology |
-//! | [`AppPlugin::panel`], [`AppPlugin::panel_body`] | its panel on Explore's rail | Histology |
 //! | [`AppPlugin::steps`] | the analysis steps it recorded (History) | the session's steps |
 //!
-//! Plugins are compiled in (Rust has no stable plugin ABI): the `lucem-app` binary registers the
-//! ones it is built with ([`register`]) before the app starts. The core never depends on one.
+//! Plugins are compiled in (Rust has no stable plugin ABI): the binaries register the ones they
+//! are built with ([`register`]) before the app starts. The app never depends on one.
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, Context, Entity};
-use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
+use gpui_kit::Context;
 
 use crate::data::store::Store;
-use crate::screens::pipeline::catalog::PluginTab;
 
 /// The plugins' state in the store, one value per type (each plugin downcasts its own).
 #[derive(Default)]
@@ -66,16 +60,8 @@ pub struct Step {
     pub at: u64,
 }
 
-/// A panel a plugin puts on Explore's rail.
-#[derive(Debug, Clone, Copy)]
-pub struct PanelSpec {
-    /// Its key in the preferences (`histology`).
-    pub key: &'static str,
-    pub title: &'static str,
-    pub icon: IconName,
-}
-
-/// A domain plugin. Every method has a default: a plugin implements what it adds.
+/// A domain plugin's view-model side. Every method has a default: a plugin implements what it
+/// adds.
 pub trait AppPlugin: Send + Sync + 'static {
     /// Its id (`hist`), in logs.
     fn id(&self) -> &'static str;
@@ -90,42 +76,9 @@ pub trait AppPlugin: Send + Sync + 'static {
     /// The project was saved somewhere new: write its part there.
     fn saved(&self, _store: &mut Store, _cx: &mut Context<Store>) {}
 
-    /// Its commands.
-    fn commands(&self, _store: &Entity<Store>) -> Vec<CommandSpec> {
-        Vec::new()
-    }
-
-    /// The lists its menus take from the project (`MenuItem::provided`).
-    fn providers(&self, _registry: &Registry, _store: &Entity<Store>) {}
-
-    /// What it adds at the top of the app's menu `title` (`Analyze`).
-    fn menu_items(&self, _title: &str) -> Vec<MenuItem> {
-        Vec::new()
-    }
-
-    /// Its own menus, after Analyze.
-    fn menus(&self) -> Vec<MenuSpec> {
-        Vec::new()
-    }
-
-    /// Its tabs in the Pipeline workspace's menu bar.
-    fn pipeline_tabs(&self) -> Vec<PluginTab> {
-        Vec::new()
-    }
-
     /// The analysis steps it recorded, oldest first (History's session).
     fn steps(&self, _store: &Store) -> Vec<Step> {
         Vec::new()
-    }
-
-    /// Its panel on Explore's rail.
-    fn panel(&self) -> Option<PanelSpec> {
-        None
-    }
-
-    /// The body of its panel.
-    fn panel_body(&self, _store: &Entity<Store>, _cx: &App) -> Option<AnyElement> {
-        None
     }
 }
 
@@ -141,9 +94,4 @@ pub fn register(plugins: Vec<Arc<dyn AppPlugin>>) {
 /// The registered plugins (none when [`register`] was not called: tests, a core-only build).
 pub fn plugins() -> &'static [Arc<dyn AppPlugin>] {
     PLUGINS.get().map_or(&[], Vec::as_slice)
-}
-
-/// The first plugin with a panel on Explore's rail, and the panel.
-pub fn panel() -> Option<(&'static Arc<dyn AppPlugin>, PanelSpec)> {
-    plugins().iter().find_map(|p| p.panel().map(|s| (p, s)))
 }

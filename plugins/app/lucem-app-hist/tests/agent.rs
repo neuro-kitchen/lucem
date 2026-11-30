@@ -2,11 +2,11 @@
 //! when its job ends, not `null` at once; the plugin's commands and panel are in the app.
 
 use gpui_kit::{AppContext as _, TestAppContext};
-use lucem_app_core::test_support::{frame, open, open_sample, wait_until};
+use lucem_views::test_support::{frame, open, open_sample, wait_until};
 use serde_json::Value;
 
 fn register() {
-    lucem_app_core::plugin::register(vec![std::sync::Arc::new(lucem_app_hist::HistPlugin)]);
+    lucem_app_hist::register();
 }
 
 #[gpui_kit::test]
@@ -35,6 +35,6 @@ fn an_agent_runs_a_histology_step_and_gets_its_result(cx: &mut TestAppContext) {
     assert!(found["summary"].is_string(), "a summary: {found}");
     assert!(found["steps"].is_array());
     // The step is in the session (History's list)
-    let steps = cx.update(|cx| lucem_app_core::plugin::plugins().iter().flat_map(|p| p.steps(store.read(cx))).count());
+    let steps = cx.update(|cx| lucem_viewmodels::plugin::plugins().iter().flat_map(|p| p.steps(store.read(cx))).count());
     assert!(steps >= 1);
 }

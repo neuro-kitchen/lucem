@@ -21,9 +21,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{div, px, AnyElement, App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _};
 
 use crate::state::{HistSlot as _, HistStore as _, Recipe, StainChoice};
-use lucem_app_core::data::store::Store;
-use lucem_app_core::ui::theme::{self, color};
-use lucem_app_core::ui::widgets::{group_digits, row, sig3, stepper, MenuSelect};
+use lucem_views::data::store::Store;
+use lucem_views::ui::theme::{self, color};
+use lucem_views::ui::widgets::{group_digits, row, sig3, stepper, MenuSelect};
 
 fn trim(v: f64) -> String {
     if v.abs() >= 100.0 {
@@ -81,7 +81,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
     let cells: &[lucem_objects::HistObject] = s.objects.cells.get(&img).map_or(&[], Vec::as_slice);
     let count = s.objects.cell_count(&img);
     let tiles = s.objects.tile_count(&img);
-    let selected: Vec<&lucem_app_core::domain::annotation::Annotation> = s.doc.annotations.iter().filter(|a| a.image == img && s.sel.shapes.contains(&a.id) && a.shape.is_region()).collect();
+    let selected: Vec<&lucem_views::domain::annotation::Annotation> = s.doc.annotations.iter().filter(|a| a.image == img && s.sel.shapes.contains(&a.id) && a.shape.is_region()).collect();
     let regions = selected.len();
 
     // ---- Slide --------------------------------------------------------------
@@ -98,12 +98,12 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
         let c = picks[i].clone();
         st.update(cx, |s, cx| s.hist_set_stains(c, cx));
     });
-    let tissue: Vec<&lucem_app_core::domain::annotation::Annotation> = s.doc.annotations_of(&img).filter(|a| a.class == "Tissue" && a.shape.is_region()).collect();
+    let tissue: Vec<&lucem_views::domain::annotation::Annotation> = s.doc.annotations_of(&img).filter(|a| a.class == "Tissue" && a.shape.is_region()).collect();
     let tissue_text = if tissue.is_empty() {
         "Not found yet".to_string()
     } else {
         let px2: f64 = tissue.iter().filter_map(|a| a.shape.area()).sum();
-        format!("{} region(s) · {}", tissue.len(), lucem_app_core::ui::widgets::format_area(px2, um))
+        format!("{} region(s) · {}", tissue.len(), lucem_views::ui::widgets::format_area(px2, um))
     };
     let mut slide = v_flex()
         .gap(px(theme::SM))
@@ -115,11 +115,11 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
         slide = slide.child(h_flex().child(secondary(store, "hist-fit-stains", IconName::Pipette, "Fit stains to the selected region", idle && regions > 0, Store::hist_estimate_stains)));
     }
     if count > 0 {
-        let style_labels: Vec<SharedString> = lucem_app_core::data::objects::CellStyle::ALL.iter().map(|st| SharedString::from(st.label())).collect();
-        let cur_style = lucem_app_core::data::objects::CellStyle::ALL.iter().position(|st| *st == s.objects.cell_style);
+        let style_labels: Vec<SharedString> = lucem_views::data::objects::CellStyle::ALL.iter().map(|st| SharedString::from(st.label())).collect();
+        let cur_style = lucem_views::data::objects::CellStyle::ALL.iter().position(|st| *st == s.objects.cell_style);
         let st_style = store.clone();
         let style_pick = MenuSelect::new("hist-cell-style", style_labels, cur_style, move |i, _, cx| {
-            let pick = lucem_app_core::data::objects::CellStyle::ALL[i];
+            let pick = lucem_views::data::objects::CellStyle::ALL[i];
             st_style.update(cx, |s, cx| {
                 s.objects.cell_style = pick;
                 cx.notify();
@@ -183,7 +183,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
                             .text_xs()
                             .font_family("monospace")
                             .text_color(color::text_muted())
-                            .child(format!("Area {} · Circ {:.2}", lucem_app_core::ui::widgets::format_area(area_px, um), circ)),
+                            .child(format!("Area {} · Circ {:.2}", lucem_views::ui::widgets::format_area(area_px, um), circ)),
                     );
                 for (k, v) in meas.into_iter().take(6) {
                     let frac = (v.abs() / max_val).clamp(0.02, 1.0) as f32;
@@ -303,7 +303,7 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
                 }),
             ));
             #[cfg(target_family = "wasm")]
-            if lucem_app_core::data::remote::runs_alone() {
+            if lucem_views::data::remote::runs_alone() {
                 body = body.child(
                     div()
                         .p(px(theme::SM))

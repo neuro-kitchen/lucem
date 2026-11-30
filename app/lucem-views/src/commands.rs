@@ -455,7 +455,7 @@ pub fn register(registry: &Registry, c: &Ctx) {
     // Analyze: the measurements table (a domain plugin adds what finds and measures)
     let a1 = s.clone();
     list.push(CommandSpec::new("analyze.table", "Measurements table", IconName::Table2, move |_, cx| a1.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx))).group("Analyze").hint("The Analyze workspace").read_only());
-    for p in crate::plugin::plugins() {
+    for p in crate::plugin::views() {
         list.extend(p.commands(s));
     }
     // Automate: scripts
@@ -551,7 +551,7 @@ pub fn register(registry: &Registry, c: &Ctx) {
     ]);
     registry.extend(list);
     providers(registry, s);
-    for p in crate::plugin::plugins() {
+    for p in crate::plugin::views() {
         p.providers(registry, s);
     }
 }
@@ -824,7 +824,7 @@ pub fn app_menu() -> Vec<MenuItem> {
         MenuItem::command("file.export_geojson"),
     ];
     // What the domain plugins export (histology: the cell measurements)
-    items.extend(crate::plugin::plugins().iter().flat_map(|p| p.menu_items("File")));
+    items.extend(crate::plugin::views().iter().flat_map(|p| p.menu_items("File")));
     items.extend([
         MenuItem::provided("file.recent"),
         MenuItem::Separator,
@@ -884,14 +884,14 @@ pub fn explore_menus() -> Vec<MenuSpec> {
         MenuSpec::new("Shapes", shapes),
         MenuSpec::new("Process", vec![c("process.gallery"), c("process.find"), MenuItem::Separator, MenuItem::label("A step on the shown channel"), MenuItem::provided("process.families")]),
         MenuSpec::new("Analyze", {
-            let mut items: Vec<MenuItem> = crate::plugin::plugins().iter().flat_map(|p| p.menu_items("Analyze")).collect();
+            let mut items: Vec<MenuItem> = crate::plugin::views().iter().flat_map(|p| p.menu_items("Analyze")).collect();
             items.extend([MenuItem::label("Measure"), c("analyze.table")]);
-            items.extend(crate::plugin::plugins().iter().flat_map(|p| p.menu_items("Measure")));
+            items.extend(crate::plugin::views().iter().flat_map(|p| p.menu_items("Measure")));
             items
         }),
     ]
     .into_iter()
-    .chain(crate::plugin::plugins().iter().flat_map(|p| p.menus()))
+    .chain(crate::plugin::views().iter().flat_map(|p| p.menus()))
     .chain([
         MenuSpec::new(
             "Automate",

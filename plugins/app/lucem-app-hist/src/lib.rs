@@ -8,7 +8,8 @@
 //! - [`panel`]: the Histology panel (slide, recipes, readout).
 //! - [`commands`]: `hist.*` commands, their menus and the Pipeline workspace's Histology tab.
 //!
-//! The `lucem-app` binary registers [`HistPlugin`] before the app starts.
+//! The `lucem-app` binary registers [`HistPlugin`] (its state as an `AppPlugin`, its screens as a
+//! `ViewPlugin`) before the app starts.
 
 pub mod commands;
 pub mod panel;
@@ -17,11 +18,19 @@ pub mod state;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, Context, Entity};
 use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
-use lucem_app_core::data::store::Store;
-use lucem_app_core::plugin::{AppPlugin, PanelSpec, PluginState, Step};
-use lucem_app_core::screens::pipeline::catalog::PluginTab;
+use lucem_views::data::store::Store;
+use lucem_views::plugin::{AppPlugin, PanelSpec, PluginState, Step, ViewPlugin};
+use lucem_views::screens::pipeline::catalog::PluginTab;
 
 use crate::state::{HistSlot as _, HistState, HistStore as _};
+
+/// Registers histology into the app: its state and steps with the view-models, its commands,
+/// menus and panel with the views. Once, before the app starts.
+pub fn register() {
+    let plugin = std::sync::Arc::new(HistPlugin);
+    lucem_viewmodels::plugin::register(vec![plugin.clone()]);
+    lucem_views::plugin::register(vec![plugin]);
+}
 
 /// Histology, registered into the app.
 #[derive(Default)]
@@ -48,6 +57,13 @@ impl AppPlugin for HistPlugin {
         store.hist_persist_all(cx);
     }
 
+    fn steps(&self, store: &Store) -> Vec<Step> {
+        store.plugins.hist().session.steps.iter().map(|s| Step { title: s.action.title().to_string(), image: s.image.clone(), at: s.at }).collect()
+    }
+
+}
+
+impl ViewPlugin for HistPlugin {
     fn commands(&self, store: &Entity<Store>) -> Vec<CommandSpec> {
         commands::commands(store)
     }
@@ -68,9 +84,6 @@ impl AppPlugin for HistPlugin {
         vec![PluginTab { id: "histology", title: "Histology", provider: "pipeline.histology" }]
     }
 
-    fn steps(&self, store: &Store) -> Vec<Step> {
-        store.plugins.hist().session.steps.iter().map(|s| Step { title: s.action.title().to_string(), image: s.image.clone(), at: s.at }).collect()
-    }
 
     fn panel(&self) -> Option<PanelSpec> {
         Some(PanelSpec { key: "histology", title: "Histology", icon: IconName::Microscope })

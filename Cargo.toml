@@ -42,7 +42,9 @@ members = [
     "app/lucem-cli",
     # Tools for agents (MCP): what lucem-cli serves as `lucem mcp`, and later the app
     "app/lucem-mcp",
-    "app/lucem-app-core",
+    # The app (MVVM): view-models (state and commands, no drawing) and views (drawing only)
+    "app/lucem-viewmodels",
+    "app/lucem-views",
     # Histology in the app: a plugin the lucem-app binary registers (the core never depends on it)
     "plugins/app/lucem-app-hist",
     "app/lucem-app",
@@ -91,7 +93,8 @@ lucem-view = { path = "serve/lucem-view", version = "0.0.6" }
 # cargo, as cargo-deny's, refuses a member turning off defaults the workspace turned on)
 lucem-stream = { path = "serve/lucem-stream", version = "0.0.6", default-features = false }
 lucem-mcp = { path = "app/lucem-mcp" }
-lucem-app-core = { path = "app/lucem-app-core", version = "0.0.6" }
+lucem-viewmodels = { path = "app/lucem-viewmodels", version = "0.0.6" }
+lucem-views = { path = "app/lucem-views", version = "0.0.6" }
 lucem-app-hist = { path = "plugins/app/lucem-app-hist", version = "0.0.6" }
 lucem-py-core = { path = "bindings/python/lucem-py-core", default-features = false }
 lucem-py-hist = { path = "bindings/python/lucem-py-hist", default-features = false }

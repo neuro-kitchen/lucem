@@ -49,8 +49,13 @@ crates = ["lucem-session", "lucem-view", "lucem-stream", "lucem-engine-web"]
 
 [[layers]]
 name = "app"
-# app/: the app's core and its front ends
-crates = ["lucem-app-core", "lucem-cli", "lucem-mcp"]
+# app/: the view-models (state and commands, no drawing), the command line and MCP
+crates = ["lucem-viewmodels", "lucem-cli", "lucem-mcp"]
+
+[[layers]]
+name = "views"
+# app/lucem-views: drawing only, over the view-models (decision 0010)
+crates = ["lucem-views"]
 
 [[layers]]
 name = "plugins"

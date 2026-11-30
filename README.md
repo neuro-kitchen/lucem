@@ -67,23 +67,32 @@ cargo install --path app/lucem-cli   # the `lucem` command
 | Path | Crate | What it is |
 |---|---|---|
 | `lib/lucem` | `lucem` | Umbrella crate: re-exports core, io, ops and ml |
-| `lib/lucem-core` | `lucem-core` | Run-time choice of the CubeCL runtime (wgpu, CUDA, HIP, CPU), launch geometry, device arrays and memory reuse |
+| `lib/lucem-core` | `lucem-core` | lucem's compute, on kitchen-compute (wgpu, CUDA, HIP, CPU): device arrays and memory reuse |
 | `lib/lucem-io` | `lucem-io` | Readers and writers: OME-Zarr pyramids, common image files (TIFF, PNG, JPEG, …) |
-| `lib/lucem-ops` | `lucem-ops` | GPU image operations: filters, morphology, thresholds, statistics |
+| `lib/lucem-ops` | `lucem-ops` | GPU image operations: filters, morphology, thresholds, statistics, segmentation |
 | `lib/lucem-ml` | `lucem-ml` | The contract of the model plugins: manifests, protocol, discovery, client |
 | `lib/lucem-table` | `lucem-table` | Tables (Polars data frames): the one place that depends on Polars |
-| `histology/lucem-hist` | `lucem-hist` | Histology, the domain: stains, tissue, cells, classifiers, density, phenotypes, exports |
-| `domain/lucem-operations` | `lucem-operations` | Chains operations on the device over tiles of large images |
+| `lib/lucem-objects` | `lucem-objects` | Objects (cells, tiles, regions) and the geometry of their outlines |
+| `models/` | | One crate per model family (SAM, StarDist, InstanSeg), each under its upstream's licence |
+| `histology/lucem-hist` | `lucem-hist` | Histology, the family: stains, tissue, cells, classifiers, density, phenotypes (algorithms only) |
+| `domain/lucem-model` | | What flows on a pipeline's edges (images, masks, labels, tables) and the labels' stitching |
+| `domain/lucem-formats` | | A slide walked by kitchen's engine in tiles; values handed to scripts |
+| `domain/lucem-operations` | | lucem's operations, described to kitchen's contract |
+| `domain/lucem-histology` | | Histology's steps: recorded, run, served and stored; described to the contract |
+| `domain/lucem-runtime` | | lucem on kitchen's runtime: the runner, the folder's scripts, the store in `.lucem/`, the server |
 | `engine/lucem-session` | `lucem-session` | The project document: images, the processing graph, annotations, the commands that change them |
 | `serve/lucem-view` | `lucem-view` | Multiscale pyramids and display tiles |
-| `serve/lucem-stream` | | Serving images over QUIC and TLS to enrolled clients |
+| `serve/lucem-stream` | | Serving images to the browser app over QUIC and TLS (until it moves to kitchen-web) |
 | `hub/lucem-hub` | `lucem-hub` | Verified downloads and the local cache of model weights |
-| `app/lucem-app`, `app/lucem-app-core` | | The desktop app (GPUI) |
+| `app/lucem-viewmodels` | | The app's view-models (MVVM): each screen's state and commands, no drawing |
+| `app/lucem-views` | | The app's views: the frame, the screens, the canvas, drawing only |
+| `app/lucem-app`, `app/lucem-app-web` | | The desktop app and the app in a browser tab |
 | `app/lucem-cli` | | The `lucem` command |
 | `app/lucem-mcp` | | lucem's tools for agents (Model Context Protocol) |
-| `plugins/tools/lucem-ml-sam`, `lucem-ml-stardist` | | Model plugins: Segment Anything 2, StarDist (separate programs, their own licences) |
-| `models/sam`, `models/stardist` | | The models the plugins run |
+| `plugins/app/lucem-app-hist` | | Histology in the app: its panel, commands and menus |
+| `plugins/tools/lucem-ml-*` | | Model plugins: separate programs, their own licences |
 | `bindings/python/` | | Python package `lucem` (maturin, native module `lucem._native`) |
+| `xtask` | | `cargo run -p xtask -- check-layers`: every crate in its layer (`lucem.toml`) |
 | `docs/` | | The documentation site |
 
 ## Toolchain

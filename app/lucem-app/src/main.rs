@@ -2,10 +2,10 @@
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::{px, size, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
-use lucem_app_core::app::LucemApp;
-use lucem_app_core::data::prefs::Prefs;
-use lucem_app_core::data::store::Store;
-use lucem_app_core::navigation::actions;
+use lucem_views::app::LucemApp;
+use lucem_views::data::prefs::Prefs;
+use lucem_views::data::store::Store;
+use lucem_views::navigation::actions;
 
 fn main() {
     // Profiling: every span goes to Tracy while it runs
@@ -15,14 +15,14 @@ fn main() {
         let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(tracing_tracy::TracyLayer::default()));
     }
     lucem_core::init();
-    lucem_app_core::legacy::adopt();
+    lucem_views::legacy::adopt();
     // The domain plugins this build has, registered before anything opens a project
-    lucem_app_core::plugin::register(vec![std::sync::Arc::new(lucem_app_hist::HistPlugin)]);
+    lucem_app_hist::register();
     // `lucem-app <path>` opens an image, an OME-Zarr container or a project
     let open = std::env::args().nth(1).map(std::path::PathBuf::from);
-    gpui_kit::application().with_assets(lucem_app_core::ui::assets::app_assets()).run(move |cx| {
+    gpui_kit::application().with_assets(lucem_views::ui::assets::app_assets()).run(move |cx| {
         gpui_kit::init(cx);
-        lucem_app_core::ui::assets::register_brand_fonts(cx);
+        lucem_views::ui::assets::register_brand_fonts(cx);
         actions::bind_keys(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let prefs_path = Prefs::path();

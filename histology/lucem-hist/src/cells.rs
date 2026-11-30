@@ -22,7 +22,7 @@ use lucem_ops::core::StructuringElement;
 use lucem_ops::feature::{local_peaks, LocalPeaks};
 use lucem_ops::filter::{gaussian_blur, median_filter, GaussianBlur, OrderFilter};
 use lucem_ops::restore::{rolling_ball, RollingBall};
-use lucem_ops::segment::{expand_labels, watershed, WatershedOptions};
+use lucem_ops::segment::{watershed, WatershedOptions};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{invalid, HistResult};
@@ -244,7 +244,7 @@ fn split_by_shape(client: &Client, mask: &[u32], w: usize, h: usize, min_radius_
 
 /// Cells from nucleus labels (`0`: none; any ids), from [`detect_cells`] or from a model: out
 /// of the area range they go, the rest is relabelled `1..=n`, expanded into cells and measured.
-pub fn cells_from_nuclei(client: &Client, img: &CellImage, nuclei: &[u32], s: &CellDetection) -> HistResult<DetectedCells> {
+pub fn cells_from_nuclei(_client: &Client, img: &CellImage, nuclei: &[u32], s: &CellDetection) -> HistResult<DetectedCells> {
     img.check()?;
     let (w, h, px) = (img.width, img.height, img.um_per_px());
     if nuclei.len() != w * h {

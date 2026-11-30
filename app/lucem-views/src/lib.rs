@@ -1,0 +1,20 @@
+//! The lucem app's views (MVVM, kitchen's decision 0010): drawing only, over the view-models
+//! (`lucem-viewmodels`). The workstation on kitchen-shell's frame (title bar, workspaces, menus,
+//! search, status bar, Settings), the screens, the image canvas and the widgets. The `lucem-app`
+//! and `lucem-app-web` binaries are these views and their plugins.
+//!
+//! Layout: `commands` (what the app can do, declared once for menus, keys, search and agents),
+//! `navigation` (key bindings), `screens/<feature>`, `ui` (theme tokens, widgets), `plugin` (how
+//! a domain plugin adds its commands, menus and panel). `data`, `domain` and `platform` are the
+//! view-models', re-exported so a screen's paths stay `crate::data::…`.
+
+pub mod app;
+pub mod commands;
+pub mod navigation;
+pub mod plugin;
+pub mod screens;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+pub mod ui;
+
+pub use lucem_viewmodels::{data, domain, legacy, platform};
