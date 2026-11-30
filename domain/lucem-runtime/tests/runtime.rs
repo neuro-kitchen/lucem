@@ -128,3 +128,47 @@ fn a_folders_script_is_an_op_of_its_runtime() {
     assert!(spec.params.iter().any(|p| p.name == "gain"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The same runtime served: a client pairs with a code over WebTransport, lists lucem's ops and
+/// runs the pipeline on the server's slide, as it would in process.
+#[test]
+fn a_paired_client_runs_a_pipeline_over_webtransport() {
+    use kitchen_server::{Remote, RemoteOptions};
+    let Some(target) = test_targets().into_iter().next() else { return };
+    let dir = folder("served");
+    let image = slide(&dir);
+    let options = lucem_runtime::serve::ServeOptions::loopback(&dir);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        rt.block_on(async move {
+            let (server, authority, problems) = lucem_runtime::serve::bind(&options, target).unwrap();
+            assert!(problems.is_empty(), "{problems:?}");
+            let code = lucem_runtime::serve::pairing_code(&authority).unwrap();
+            tx.send((server.url("127.0.0.1").unwrap(), server.serve_info().certificate_sha256.clone(), code)).unwrap();
+            server.run().await;
+        });
+    });
+    let (url, certificate_sha256, code) = rx.recv().unwrap();
+    let remote_options = RemoteOptions { url, certificate_sha256 };
+    let (remote, paired) = Remote::pair(&remote_options, &code, "tester").unwrap();
+    assert!(!paired.token.is_empty());
+    let me = Caller::new("anyone", "a notebook");
+    let ops = remote.ops(&me, OpsFilter::default()).unwrap();
+    assert!(ops.iter().any(|o| o.id == "lucem:label"));
+    let filling = BTreeMap::from([(
+        "image".to_string(),
+        Source::Path {
+            path: image,
+            ty: PortType::Image.contract(),
+            format: kitchen_contract::Format::parse("ome-zarr").unwrap(),
+        },
+    )]);
+    let record =
+        remote.wait(&me, &remote.run(&me, Target::Pipeline { pipeline: pipeline() }, filling).unwrap()).unwrap();
+    assert_eq!(record.status, RunStatus::Succeeded, "{record:?}");
+    assert_eq!(record.by, "tester", "the server records whom it let in");
+    let objects = String::from_utf8(remote.read(&me, &record.outputs["cells.objects"]).unwrap()).unwrap();
+    assert_eq!(objects.lines().count() - 1, 36);
+    let _ = std::fs::remove_dir_all(&dir);
+}

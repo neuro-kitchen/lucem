@@ -10,7 +10,10 @@
 //! - [`local`]: the in-process runtime of a folder: runs on compute workers, results kept by
 //!   reference with a run record each in `.lucem/` (kitchen-store), identical runs reused.
 //!
-//! The same [`kitchen_client::Local`] is what `lucem serve` serves (kitchen-server).
+//! - [`serve`]: the same runtime served by kitchen-server (WebTransport; Connect, gRPC and
+//!   gRPC-Web on TCP), clients paired with a short code.
+
+pub mod serve;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

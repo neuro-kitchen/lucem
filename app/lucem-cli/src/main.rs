@@ -33,6 +33,10 @@ USAGE
                                          Serve the images under DIR to enrolled clients
                                          (--pair: show a pairing code on the terminal at start;
                                          never in a log: with no terminal, how to get one)
+  lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME]
+                                         Serve lucem's runtime for DIR (kitchen's runtime API:
+                                         WebTransport, Connect on TCP): its ops and scripts, runs
+                                         and results kept in DIR/.lucem; shows a pairing code
   lucem clients pair [--control] [--out FILE] [--page URL]  (--auth DIR)
                                          A one-time code to pair a computer or a browser (10
                                          minutes), shown on the terminal (--out: a file only you
@@ -152,6 +156,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "samples" => samples(args),
         "bench-codecs" => bench_codecs(args),
         "serve" => serve(args),
+        "runtime" => serve_runtime(args),
         "clients" => clients(args),
         "fetch" => fetch(args),
         "pair" => pair(args),
@@ -292,6 +297,40 @@ fn sample(mut args: Args) -> Result<(), String> {
 
 fn auth_dir(args: &mut Args) -> Result<PathBuf, String> {
     Ok(args.take_value("--auth")?.map(PathBuf::from).or_else(|| std::env::var_os("LUCEM_SERVE_AUTH_DIR").map(PathBuf::from)).unwrap_or_else(|| PathBuf::from(".lucem-auth")))
+}
+
+/// Serves lucem's runtime for a folder (kitchen-server): the runtime API over WebTransport, and
+/// Connect, gRPC and gRPC-Web on TCP; a pairing code for the first client.
+fn serve_runtime(mut args: Args) -> Result<(), String> {
+    let data = PathBuf::from(args.take_value("--data")?.unwrap_or_else(|| ".".into()));
+    let bind: std::net::SocketAddr = args.take_value("--bind")?.unwrap_or_else(|| "127.0.0.1:4443".into()).parse().map_err(|e| format!("--bind: {e}"))?;
+    let names = args.take_values("--name")?;
+    let web_root = args.take_value("--web")?.map(PathBuf::from);
+    let workers = args.take_value("--workers")?.map(|w| w.parse::<usize>().map_err(|e| format!("--workers: {e}"))).transpose()?.unwrap_or(1);
+    let target = match args.take_value("--runtime")? {
+        Some(r) => ComputeTarget::parse(&r).and_then(ComputeTarget::checked).map_err(|e| e.to_string())?,
+        None => ComputeTarget::from_env().map_err(|e| e.to_string())?,
+    };
+    let options = lucem_runtime::serve::ServeOptions { folder: data.clone(), bind, names, server_name: computer_name(), web_root, workers };
+    runtime()?.block_on(async move {
+        let (server, authority, problems) = lucem_runtime::serve::bind(&options, target)?;
+        for p in problems {
+            eprintln!("left out: {p}");
+        }
+        let host = if bind.ip().is_unspecified() { "127.0.0.1".to_string() } else { bind.ip().to_string() };
+        eprintln!("lucem runtime for {} on {target:?}", data.display());
+        eprintln!("  webtransport {}", server.url(&host).map_err(|e| e.to_string())?);
+        if let Some(http) = server.http_url(&host).map_err(|e| e.to_string())? {
+            eprintln!("  connect      {http}");
+        }
+        eprintln!("  certificate  {}", server.serve_info().certificate_sha256.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        // A code is a secret: on the terminal only, never in a log
+        if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+            eprintln!("  pairing code {} (once)", lucem_runtime::serve::pairing_code(&authority)?);
+        }
+        server.run().await;
+        Ok::<_, String>(())
+    })
 }
 
 /// Serves lucem's tools to an agent over stdin/stdout (MCP). Nothing else may print to stdout.

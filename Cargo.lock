@@ -2253,7 +2253,7 @@ checksum = "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
 dependencies = [
  "serde",
  "termcolor",
- "unicode-width 0.1.14",
+ "unicode-width 0.2.3",
 ]
 
 [[package]]
@@ -2268,7 +2268,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3684,7 +3684,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4044,7 +4044,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7040,6 +7040,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-network"
+version = "0.0.10"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
+dependencies = [
+ "getrandom 0.2.17",
+ "getrandom 0.4.3",
+ "hmac 0.13.0",
+ "quinn",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.2",
+ "spake2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "kitchen-scripts"
 version = "0.0.10"
 source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
@@ -7050,6 +7070,32 @@ dependencies = [
  "serde_json",
  "sha2 0.11.2",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kitchen-server"
+version = "0.0.10"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
+dependencies = [
+ "bytes",
+ "getrandom 0.4.3",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "kitchen-client",
+ "kitchen-network",
+ "kitchen-wire",
+ "prost",
+ "prost-reflect",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "wtransport",
 ]
 
 [[package]]
@@ -7127,6 +7173,22 @@ dependencies = [
  "kitchen-ui",
  "serde",
  "smallvec",
+]
+
+[[package]]
+name = "kitchen-wire"
+version = "0.0.10"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.10#36a3db5d3e67c00d7d941ed81a1444ea46f0029c"
+dependencies = [
+ "kitchen-client",
+ "kitchen-contract",
+ "lz4_flex 0.14.2",
+ "prost",
+ "prost-build",
+ "protox",
+ "ruzstd",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -7644,6 +7706,7 @@ dependencies = [
  "lucem-objects",
  "lucem-operations",
  "lucem-ops",
+ "lucem-runtime",
  "lucem-stream",
  "lz4_flex 0.14.2",
  "pco",
@@ -7936,7 +7999,9 @@ dependencies = [
  "kitchen-client",
  "kitchen-contract",
  "kitchen-engine",
+ "kitchen-network",
  "kitchen-scripts",
+ "kitchen-server",
  "kitchen-store",
  "lucem-core",
  "lucem-formats",
@@ -7944,6 +8009,7 @@ dependencies = [
  "lucem-model",
  "lucem-operations",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -8636,7 +8702,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9351,6 +9417,15 @@ name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+
+[[package]]
+name = "ordered-float"
+version = "2.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68f19d67e5a2795c94e73e0bb1cc1a7edeb2e28efd39e2e1c9b7a40c1108b11c"
+dependencies = [
+ "num-traits",
+]
 
 [[package]]
 name = "ordered-float"
@@ -10775,10 +10850,13 @@ version = "0.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "01b80ea363c31af2de2b92e3c07ed1156628f7838c4afb4df75ee78a37fedbd1"
 dependencies = [
+ "base64 0.22.1",
  "logos",
  "miette",
  "prost",
  "prost-types",
+ "serde",
+ "serde-value",
 ]
 
 [[package]]
@@ -11020,7 +11098,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11837,7 +11915,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11904,7 +11982,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -12171,6 +12249,16 @@ dependencies = [
  "serde_core",
  "smallvec",
  "zmij",
+]
+
+[[package]]
+name = "serde-value"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3a1a3341211875ef120e117ea7fd5228530ae7e7036a779fdc9117be6b3282c"
+dependencies = [
+ "ordered-float 2.10.1",
+ "serde",
 ]
 
 [[package]]
@@ -13101,7 +13189,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -14830,7 +14918,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "once_cell",
- "ordered-float",
+ "ordered-float 5.5.1",
  "parking_lot",
  "portable-atomic",
  "portable-atomic-util",
@@ -14931,7 +15019,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -15615,7 +15703,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
