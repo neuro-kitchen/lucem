@@ -394,8 +394,11 @@ fn serve(mut args: Args) -> Result<(), String> {
                 let web_addr: std::net::SocketAddr = web_bind.parse().map_err(|e| format!("--web-bind {web_bind}: {e}"))?;
                 // Pipelines on the tiles pages ask for, on this server's device (pages only draw)
                 let target = lucem_mcp::work::target(runtime_name.as_deref())?;
-                let (processor, runtime) = match web::PipelineTiles::open(target) {
-                    Ok(p) => (Some(p.clone() as Arc<dyn lucem_stream::engine::TileProcessor>), p.runtime().to_string()),
+                let (processor, runtime) = match lucem_runtime::tiles::PipelineTiles::open(target) {
+                    Ok(p) => {
+                        let name = p.runtime().to_string();
+                        (Some(Arc::new(web::Tiles(p)) as Arc<dyn lucem_stream::engine::TileProcessor>), name)
+                    }
                     Err(e) => {
                         eprintln!("pages: no processing on this server ({e})");
                         (None, String::new())

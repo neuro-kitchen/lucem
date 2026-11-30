@@ -16,6 +16,7 @@
 
 pub mod recipes;
 pub mod serve;
+pub mod tiles;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -110,6 +111,12 @@ impl<T, F: FnOnce(&Client) -> T> ComputeTask for OnDevice<F> {
 pub struct LucemRunner {
     target: ComputeTarget,
     folder: PathBuf,
+    /// Images kept open for viewers (`source.*`, `preview`), the most recent last.
+    open: Mutex<Vec<(PathBuf, Arc<Pyramid>)>>,
+    /// lucem's tuned previews, on the device (made on the first one).
+    tiles: std::sync::OnceLock<Result<Arc<tiles::PipelineTiles>, String>>,
+    /// The histology service (`app.call` `hist.*`).
+    hist: lucem_histology::service::Service,
     scripts: Vec<Script>,
     python: Option<Arc<Mutex<PythonWorker>>>,
     rust: RustBuild,
@@ -124,7 +131,16 @@ impl LucemRunner {
             .iter()
             .any(|s| s.language == kitchen_engine::Language::Python)
             .then(|| Arc::new(Mutex::new(PythonWorker::new(&tools, &script_options()))));
-        Self { target, folder: folder.to_path_buf(), scripts, python, rust: RustBuild::new(&tools) }
+        Self {
+            target,
+            folder: folder.to_path_buf(),
+            open: Mutex::new(Vec::new()),
+            tiles: std::sync::OnceLock::new(),
+            hist: Default::default(),
+            scripts,
+            python,
+            rust: RustBuild::new(&tools),
+        }
     }
 
     /// `engine` with the usable scripts added (a Rust script compiled once per version).
@@ -135,6 +151,80 @@ impl LucemRunner {
         }
         Ok(())
     }
+}
+
+/// Images kept open for viewers, at most.
+const OPEN_IMAGES: usize = 64;
+/// How deep `sources` looks under the folder.
+const LIST_DEPTH: usize = 4;
+
+/// Whether `path` names an image a viewer may open (OME-Zarr, TIFF).
+fn is_image_name(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+    name.ends_with(".zarr") || name.ends_with(".tif") || name.ends_with(".tiff")
+}
+
+/// The images under `dir` (relative to `root`): nothing hidden, no links, `LIST_DEPTH` deep.
+fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let path = e.path();
+        if e.file_name().to_string_lossy().starts_with('.') || e.file_type().map_or(true, |t| t.is_symlink()) {
+            continue;
+        }
+        if is_image_name(&path) {
+            if let Ok(r) = path.strip_prefix(root) {
+                out.push(r.to_path_buf());
+            }
+        } else if path.is_dir() && depth < LIST_DEPTH {
+            walk(root, &path, depth + 1, out);
+        }
+    }
+}
+
+impl LucemRunner {
+    /// The image at `path` (already inside the folder), kept open.
+    fn image(&self, path: &Path) -> Result<Arc<Pyramid>, RuntimeError> {
+        if !is_image_name(path) {
+            return Err(RuntimeError::Invalid(format!("{} is not an image lucem reads", path.display())));
+        }
+        let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = open.iter().position(|(p, _)| p == path) {
+            let kept = open.remove(i);
+            let p = kept.1.clone();
+            open.push(kept);
+            return Ok(p);
+        }
+        let p = Arc::new(Pyramid::open(path).map_err(|e| RuntimeError::NotFound(format!("{}: {e}", path.display())))?);
+        open.push((path.to_path_buf(), p.clone()));
+        if open.len() > OPEN_IMAGES {
+            open.remove(0);
+        }
+        Ok(p)
+    }
+
+    fn tiles(&self) -> Result<Arc<tiles::PipelineTiles>, RuntimeError> {
+        self.tiles.get_or_init(|| tiles::PipelineTiles::open(self.target)).clone().map_err(RuntimeError::Unsupported)
+    }
+}
+
+/// `array` as lucem names a source's arrays: `<level>/<channel>`.
+fn level_channel(array: &str) -> Result<(usize, usize), RuntimeError> {
+    let bad = || RuntimeError::Invalid(format!("array {array:?}: lucem's are <level>/<channel>"));
+    let (l, c) = array.split_once('/').ok_or_else(bad)?;
+    Ok((l.parse().map_err(|_| bad())?, c.parse().map_err(|_| bad())?))
+}
+
+/// `[z, y, x]` from a region's `[z, y, x]` values.
+fn zyx(v: &[u64]) -> Result<[usize; 3], RuntimeError> {
+    match v {
+        [z, y, x] => Ok([*z as usize, *y as usize, *x as usize]),
+        _ => Err(RuntimeError::Invalid(format!("a region of {} dimensions: lucem's are [z, y, x]", v.len()))),
+    }
+}
+
+fn f32_bytes(v: &[f32]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
 /// `op` with `params` as a pipeline of one node: its inputs the sources, its outputs the
@@ -180,6 +270,121 @@ fn format(name: &str) -> Format {
 }
 
 impl Runner for LucemRunner {
+    fn sources(&self, folder: &Path) -> Result<Vec<kitchen_client::SourceEntry>, RuntimeError> {
+        let mut found = Vec::new();
+        walk(folder, folder, 0, &mut found);
+        found.sort();
+        Ok(found
+            .into_iter()
+            .map(|p| {
+                let zarr = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zarr"));
+                kitchen_client::SourceEntry {
+                    path: p.to_string_lossy().into_owned(),
+                    ty: PortType::Image.contract(),
+                    format: format(if zarr { "ome-zarr" } else { "tiff" }),
+                }
+            })
+            .collect())
+    }
+
+    fn describe(&self, path: &Path) -> Result<serde_json::Value, RuntimeError> {
+        let p = self.image(path)?;
+        serde_json::to_value(lucem_io::description::describe(&p)).map_err(|e| RuntimeError::Io(e.to_string()))
+    }
+
+    fn source_range(&self, path: &Path, array: &str, start: &[u64], size: &[u64]) -> Result<(String, Vec<u8>), RuntimeError> {
+        let (level, channel) = level_channel(array)?;
+        let ([z0, y0, x0], [d, h, w]) = (zyx(start)?, zyx(size)?);
+        let p = self.image(path)?;
+        if channel >= p.channels.len() || level >= p.levels.len() {
+            return Err(RuntimeError::NotFound(format!("no array {array} in {}", path.display())));
+        }
+        let mut data = Vec::with_capacity(d * h * w * 4);
+        for z in z0..z0 + d.max(1) {
+            let plane = p.read_region_at(level, channel, z, x0, y0, w, h).map_err(|e| RuntimeError::Invalid(e.to_string()))?;
+            data.extend(f32_bytes(&plane));
+        }
+        Ok(("f32".into(), data))
+    }
+
+    fn preview(
+        &self,
+        target: &Target,
+        inputs: &BTreeMap<String, PathBuf>,
+        start: &[u64],
+        size: &[u64],
+        options: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<Vec<kitchen_client::PreviewOutput>, RuntimeError> {
+        let path = inputs.values().next().ok_or_else(|| RuntimeError::Invalid("a preview reads an image".into()))?;
+        let p = self.image(path)?;
+        let level = options.get("level").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        let l = p.levels.get(level).ok_or_else(|| RuntimeError::Invalid(format!("no level {level}")))?.clone();
+        let ([z, y0, x0], [_, h, w]) = (zyx(start)?, zyx(size)?);
+        // lucem's tuned path: the processing the viewer built (a pipeline spec or a script node),
+        // tile by tile, its uploads and intermediate results kept on the device between calls
+        if let Some(spec) = options.get("spec") {
+            let spec = spec.as_str().map(str::to_string).unwrap_or_else(|| spec.to_string());
+            if x0 % l.tile_w != 0 || y0 % l.tile_h != 0 {
+                return Err(RuntimeError::Invalid(format!("a preview with a spec is a whole tile of {} × {}", l.tile_w, l.tile_h)));
+            }
+            let (tw, th, values) = self.tiles()?.tile(&p, &spec, level, z, x0 / l.tile_w, y0 / l.tile_h).map_err(RuntimeError::Invalid)?;
+            return Ok(vec![kitchen_client::PreviewOutput {
+                name: "tile".into(),
+                ty: PortType::Image.contract(),
+                dtype: "f32".into(),
+                shape: vec![th as u64, tw as u64],
+                data: f32_bytes(&values),
+            }]);
+        }
+        // Any client's: the engine on the piece (a pipeline, an op, a recipe)
+        let (saved, _) = recipes::recipes(&self.folder);
+        let (catalog, _) = catalog(&self.scripts);
+        let graph = match target {
+            Target::Pipeline { pipeline } => pipeline.clone(),
+            Target::Op { op, params } if op.starts_with(&format!("{}:", recipes::NAMESPACE)) => {
+                saved.iter().find(|r| &r.op_id() == op).ok_or_else(|| RuntimeError::NotFound(format!("no recipe {op}")))?.pipeline_with(params).map_err(RuntimeError::Invalid)?
+            }
+            Target::Op { op, params } => one_op(&catalog, op, params).map_err(RuntimeError::Invalid)?,
+        };
+        let sources: BTreeMap<String, usize> = graph.sources.keys().enumerate().map(|(i, s)| (s.clone(), i.min(p.channels.len().saturating_sub(1)))).collect();
+        let slide_options = SlideOptions { level, sources, normalize: true, tile: DEFAULT_TILE, output: None, paths: BTreeMap::new() };
+        let graph_ = graph.clone();
+        let out = self
+            .target
+            .run(OnDevice(move |client: &Client| -> Result<Vec<kitchen_client::PreviewOutput>, String> {
+                let mut slide = Slide::new(client.clone(), p, slide_options).map_err(|e| e.to_string())?;
+                let mut engine = contract::engine(&slide);
+                self.add_scripts(&mut engine)?;
+                let halo = contract::halo(&engine, &graph_, lucem_model::ImageDomain::downsample(&slide)).map_err(|e| e.to_string())?;
+                lucem_model::ImageDomain::set_halo(&mut slide, halo);
+                let piece = slide.piece_for([z, y0, x0], [1, h, w], kitchen_engine::Context::NONE);
+                let values = contract::preview(&engine, &graph_, &slide, &piece).map_err(|e| e.to_string())?;
+                let mut out = Vec::new();
+                for (name, v) in values {
+                    let Some((vh, vw)) = v.dims() else { continue };
+                    let host = v.to_host(client).unwrap_or_default();
+                    out.push(kitchen_client::PreviewOutput { name, ty: v.port().contract(), dtype: "f32".into(), shape: vec![vh as u64, vw as u64], data: f32_bytes(&host) });
+                }
+                Ok(out)
+            }))
+            .map_err(|e| RuntimeError::Unsupported(e.to_string()))?
+            .map_err(RuntimeError::Invalid)?;
+        Ok(out)
+    }
+
+    fn app_call(&self, folder: &Path, method: &str, body: serde_json::Value) -> Result<serde_json::Value, RuntimeError> {
+        let Some(hist) = method.strip_prefix("hist.") else {
+            return Err(RuntimeError::Unsupported(format!("lucem has no call {method} (hist.*)")));
+        };
+        let resolve = |p: &str| -> Result<PathBuf, String> {
+            let full = kitchen_client::inside(folder, Path::new(p)).map_err(|e| e.to_string())?;
+            if full.exists() { Ok(full) } else { Err(format!("no {p}")) }
+        };
+        // The server let in only callers that may control (app.call)
+        let caller = lucem_histology::service::Caller { name: "", may_write: true };
+        self.hist.call(hist, body, &resolve, caller).map_err(RuntimeError::Invalid)
+    }
+
     fn run(&self, job: &Job, cancel: &Cancel, progress: &mut dyn FnMut(usize, usize)) -> Result<Vec<Produced>, String> {
         // Recipes are read at each run: one saved a moment ago runs at once
         let (saved, _) = recipes::recipes(&self.folder);

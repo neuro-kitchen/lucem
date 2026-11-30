@@ -117,21 +117,21 @@ gpui-kit = { version = "0.11.0", features = ["syntect"] }
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command
 # registry, menus, search). Every kitchen crate from one source and one version (one `Theme`
 # global, one contract): kitchen's signed tag.
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
 # The runtime (kitchen's architecture): the engine that walks a pipeline over the domain's data,
 # with the contract's types, ops and pipelines (re-exported). kitchen-engine is not on crates.io:
 # the domain/ crates take kitchen from its tag, and so does every other crate (one source, one
 # contract)
-kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
 # kitchen's runtime (not on crates.io): the contract, the client and its in-process runtime, the
 # store, script ops, the server and its network layer
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
-kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
-kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
-kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
-kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.10" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
 # tuning; decision 0018). From its tag until 0.0.2 is on crates.io (lucem's libraries publish).
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }

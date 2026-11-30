@@ -225,3 +225,71 @@ fn a_recipe_is_an_op_and_runs_with_its_exposed_parameter() {
     assert!(problems.is_empty() && saved == vec![recipe]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What a viewer asks a server (the page, after lucem-stream): the folder's images, one's
+/// description, a tile read by region, a pipeline previewed on that tile (the engine's path and
+/// lucem's tuned one agree), histology's own calls; nothing outside the folder.
+#[test]
+fn a_viewer_reads_sources_previews_and_calls_histology() {
+    use kitchen_client::{Answer, Request, RuntimeError};
+    let Some(target) = test_targets().into_iter().next() else { return };
+    let me = Caller::new("viewer", "a page");
+    let dir = folder("viewer");
+    let _image = slide(&dir);
+    let (rt, _) = lucem_runtime::local(&dir, target, 1).unwrap();
+    let call = |r: Request| rt.call(&me, r);
+
+    let Answer::Sources { sources } = call(Request::Sources).unwrap() else { panic!() };
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].path, "cells.ome.zarr");
+    let Answer::Described { description } = call(Request::SourceDescribe { path: "cells.ome.zarr".into() }).unwrap() else { panic!() };
+    let info: lucem_io::description::ImageInfo = serde_json::from_value(description).unwrap();
+    assert_eq!(info.levels[0][1..3], [H, W]);
+
+    // A tile: 64 × 64 at (y, x) = (64, 64) of level 0, channel 0
+    let Answer::Region { dtype, data, .. } = call(Request::SourceRange {
+        path: "cells.ome.zarr".into(),
+        array: "0/0".into(),
+        start: vec![0, 64, 64],
+        size: vec![1, 64, 64],
+        compression: "".into(),
+    })
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!((dtype.as_str(), data.len()), ("f32", 64 * 64 * 4));
+
+    // The same tile, blurred: the engine's preview of a contract pipeline
+    let mut g = Graph::new("lucem");
+    g.sources.insert("image".into(), PortType::Image.contract());
+    g.nodes.insert("blur".into(), Node::new("lucem:gaussian_blur").with("sigma", ParamValue::Number(2.0)));
+    g.connect(Endpoint::source("image"), Endpoint::port("blur", "image"));
+    g.outputs.insert("smooth".into(), Endpoint::port("blur", "image"));
+    let filling = BTreeMap::from([(
+        "image".to_string(),
+        Source::Path { path: "cells.ome.zarr".into(), ty: PortType::Image.contract(), format: kitchen_contract::Format::parse("ome-zarr").unwrap() },
+    )]);
+    let Answer::Previewed { outputs } = call(Request::Preview {
+        target: Target::Pipeline { pipeline: g },
+        filling: filling.clone(),
+        start: vec![0, 64, 64],
+        size: vec![1, 64, 64],
+        options: BTreeMap::new(),
+    })
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!(outputs.len(), 1);
+    assert_eq!((outputs[0].name.as_str(), outputs[0].shape.as_slice()), ("smooth", &[64u64, 64][..]));
+
+    // Histology's own calls
+    let Answer::AppAnswer { body } = call(Request::AppCall { method: "hist.summary".into(), body: serde_json::json!({ "path": "cells.ome.zarr" }) }).unwrap() else { panic!() };
+    assert_eq!(body["cells"], 0, "{body}");
+    assert!(matches!(call(Request::AppCall { method: "other.thing".into(), body: serde_json::Value::Null }), Err(RuntimeError::Unsupported(_))));
+
+    // Nothing outside the folder
+    for bad in ["../x.ome.zarr", "/etc/passwd"] {
+        assert!(matches!(call(Request::SourceDescribe { path: bad.into() }), Err(RuntimeError::Forbidden(_))), "{bad}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

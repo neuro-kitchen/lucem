@@ -1,5 +1,6 @@
 //! Image readers, writers, procedural phantoms, and project manifest I/O for `lucem`.
 
+pub mod description;
 pub mod error;
 pub mod image_io;
 pub mod loader;
