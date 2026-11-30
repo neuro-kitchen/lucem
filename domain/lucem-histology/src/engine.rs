@@ -14,14 +14,14 @@ use lucem_core::cubecl::prelude::Client;
 use lucem_io::Pyramid;
 use serde::{Deserialize, Serialize};
 
-use crate::area::ClassArea;
-use crate::classify::ObjectClassifier;
-use crate::density::{DensityMap, DensityValue};
-use crate::error::{invalid, HistResult};
-use crate::objects::Polygon;
+use lucem_hist::area::ClassArea;
+use lucem_hist::classify::ObjectClassifier;
+use lucem_hist::density::{DensityMap, DensityValue};
+use lucem_hist::error::{invalid, HistResult};
+use lucem_hist::objects::Polygon;
 use crate::session::{Action, Within};
-use crate::slide::{auto_threshold, cells_in_region, SlideRegion, Staining, Tiling};
-use crate::HistObject;
+use lucem_hist::slide::{auto_threshold, cells_in_region, SlideRegion, Staining, Tiling};
+use lucem_hist::HistObject;
 
 /// What the steps so far left on one image.
 #[derive(Debug, Default, Clone)]
@@ -212,7 +212,7 @@ pub fn read_channels(p: &Pyramid, level: usize, z: usize, b: (f64, f64, f64, f64
 }
 
 fn union_bounds(outlines: &[Polygon]) -> Option<(f64, f64, f64, f64)> {
-    outlines.iter().map(|o| crate::polygon::bounds(o)).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+    outlines.iter().map(|o| lucem_hist::polygon::bounds(o)).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
 }
 
 fn renumber(objects: &mut [HistObject]) {
@@ -244,7 +244,7 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             let planes: Vec<Vec<f32>> = (0..n_ch).map(|c| p.read_region_at(level, c, ctx.z, 0, 0, l.width, l.height).map_err(|e| invalid(e.to_string()))).collect::<HistResult<_>>()?;
             let scale: Vec<f32> = (0..n_ch).map(|c| if settings.brightfield { 255.0 / p.channels[c].range.1.max(1e-6) } else { 1.0 }).collect();
             let img: Vec<f32> = (0..l.width * l.height).flat_map(|i| (0..n_ch).map(move |c| (i, c))).map(|(i, c)| planes[c][i] * scale[c]).collect();
-            let t = crate::tissue::detect(&img, n_ch, crate::raster::Grid::new(l.width, l.height, [0.0, 0.0], l.downsample), um, settings);
+            let t = lucem_hist::tissue::detect(&img, n_ch, lucem_hist::raster::Grid::new(l.width, l.height, [0.0, 0.0], l.downsample), um, settings);
             let area_mm2 = t.regions.iter().filter_map(|r| r.get("Area µm^2")).sum::<f64>() / 1e6;
             a.tissue = t.regions.into_iter().map(|r| r.roi).collect();
             Ok(Outcome::Tissue { regions: a.tissue.len(), area_mm2, threshold: t.threshold })
@@ -266,7 +266,7 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             let mut threshold = None;
             for outline in &regions {
                 cancelled(cancel)?;
-                let (x0, y0, x1, y1) = crate::polygon::bounds(outline);
+                let (x0, y0, x1, y1) = lucem_hist::polygon::bounds(outline);
                 let mut settings = detection.clone();
                 if let (true, Staining::Fluorescence { nuclear }, None) = (*auto, staining, model) {
                     let cl = (0..p.levels.len()).find(|&k| (x1 - x0).max(y1 - y0) / p.levels[k].downsample <= 2048.0).unwrap_or(p.coarsest());
@@ -305,7 +305,7 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             }
             let n = found_all.len();
             // The new cells replace those inside the regions looked in
-            a.cells.retain(|c| !regions.iter().any(|o| crate::polygon::contains(o, c.centroid)));
+            a.cells.retain(|c| !regions.iter().any(|o| lucem_hist::polygon::contains(o, c.centroid)));
             a.cells.extend(found_all);
             renumber(&mut a.cells);
             Ok(Outcome::Cells { found: n, total: a.cells.len(), threshold })
@@ -328,8 +328,8 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             if thresholds.measurement.is_empty() || !a.cells.iter().any(|c| c.get(&thresholds.measurement).is_some()) {
                 return Err(invalid(format!("the cells have no measurement {:?}", thresholds.measurement)));
             }
-            crate::intensity::classify(&mut a.cells, thresholds);
-            let s = crate::intensity::summarize(a.cells.iter());
+            lucem_hist::intensity::classify(&mut a.cells, thresholds);
+            let s = lucem_hist::intensity::summarize(a.cells.iter());
             Ok(Outcome::Intensity { total: s.total, positive_percent: s.positive_percent, one_plus: s.one_plus, two_plus: s.two_plus, three_plus: s.three_plus, h_score: s.h_score })
         }
         Action::Superpixels { within, settings, pixel_um } => {
@@ -338,19 +338,19 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             for (i, outline) in regions.iter().enumerate() {
                 cancelled(ctx.cancel)?;
                 (ctx.progress)(&format!("Superpixels: region {} of {}", i + 1, regions.len()), Some(i as f32 / regions.len().max(1) as f32));
-                let b = crate::polygon::bounds(outline);
+                let b = lucem_hist::polygon::bounds(outline);
                 let level = level_for(p, um, *pixel_um, b.2 - b.0, b.3 - b.1, 4096.0);
                 let (channels, [x, y, w, h], ds) = read_channels(p, level, ctx.z, b)?;
                 let refs: Vec<(String, &[f32])> = channels.iter().map(|(n, v)| (n.clone(), v.as_slice())).collect();
-                let grid = crate::raster::Grid::new(w, h, [x as f64 * ds, y as f64 * ds], ds);
-                let (_, objects) = crate::superpixel::superpixels(ctx.client, &refs, grid, um, settings)?;
-                found_all.extend(objects.into_iter().filter(|o| crate::polygon::contains(outline, o.centroid)));
+                let grid = lucem_hist::raster::Grid::new(w, h, [x as f64 * ds, y as f64 * ds], ds);
+                let (_, objects) = lucem_hist::superpixel::superpixels(ctx.client, &refs, grid, um, settings)?;
+                found_all.extend(objects.into_iter().filter(|o| lucem_hist::polygon::contains(outline, o.centroid)));
             }
             if let Some(c) = &a.tile_classifier {
                 c.apply(&mut found_all);
             }
             let n = found_all.len();
-            a.tiles.retain(|c| !regions.iter().any(|o| crate::polygon::contains(o, c.centroid)));
+            a.tiles.retain(|c| !regions.iter().any(|o| lucem_hist::polygon::contains(o, c.centroid)));
             a.tiles.extend(found_all);
             renumber(&mut a.tiles);
             Ok(Outcome::Superpixels { found: n, total: a.tiles.len() })
@@ -362,13 +362,13 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             let (channels, [x, y, w, h], ds) = read_channels(p, level, ctx.z, b)?;
             cancelled(ctx.cancel)?;
             let refs: Vec<(String, &[f32])> = channels.iter().map(|(n, v)| (n.clone(), v.as_slice())).collect();
-            let mut map = crate::pixel::classify(ctx.client, classifier, &refs, w, h)?;
+            let mut map = lucem_hist::pixel::classify(ctx.client, classifier, &refs, w, h)?;
             let origin = [x as f64 * ds, y as f64 * ds];
             // Only inside the regions (the whole image needs no mask)
             let inside: Option<Vec<u8>> = (!matches!(within, Within::Image)).then(|| {
                 let mut m = vec![0u32; w * h];
                 for o in &regions {
-                    crate::polygon::fill(o, &mut m, w, h, origin, ds, 1);
+                    lucem_hist::polygon::fill(o, &mut m, w, h, origin, ds, 1);
                 }
                 m.into_iter().map(|v| u8::from(v != 0)).collect()
             });
@@ -380,7 +380,7 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
                 }
             }
             let px_um2 = (ds * um) * (ds * um);
-            let areas = crate::area::class_areas(&map, &classifier.classes, inside.as_deref(), px_um2);
+            let areas = lucem_hist::area::class_areas(&map, &classifier.classes, inside.as_deref(), px_um2);
             a.class_map = Some(ClassMap { origin, ds, width: w, height: h, map, classes: classifier.classes.clone(), areas: areas.clone() });
             Ok(Outcome::PixelClasses { areas })
         }
@@ -390,7 +390,7 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             }
             let b = a.cells.iter().map(|c| c.centroid).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, q| (b.0.min(q[0]), b.1.min(q[1]), b.2.max(q[0]), b.3.max(q[1])));
             let pad = s.radius_um / um;
-            let map = crate::density::density_map(&a.cells, (b.0 - pad, b.1 - pad, b.2 + pad + 1.0, b.3 + pad + 1.0), um, s);
+            let map = lucem_hist::density::density_map(&a.cells, (b.0 - pad, b.1 - pad, b.2 + pad + 1.0, b.3 + pad + 1.0), um, s);
             let max = map.values.iter().copied().fold(0.0f32, f32::max);
             if max <= 0.0 {
                 return Err(invalid("no cell counted (check the class chosen)"));

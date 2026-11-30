@@ -7,7 +7,7 @@
 //!
 //! - [`lucem_ml::Request::Instances`] (nucleus and cell segmentation): a label raster, and the
 //!   class of each label when the model classifies (tumour, inflammatory, …). lucem turns the
-//!   labels into cells with [`crate::cells::cells_from_nuclei`] — the same measurements,
+//!   labels into cells with [`lucem_hist::cells::cells_from_nuclei`] — the same measurements,
 //!   expansion and classifiers as its own detection — with [`labels_from_result`] and
 //!   [`apply_instance_classes`].
 //! - `Segment` (interactive: SAM) and, for patch encoders, an embedding per tile that object
@@ -18,8 +18,8 @@
 //! weights are for non-commercial research only, or gated behind an agreement, and the plugin
 //! must say so in its manifest.
 
-use crate::error::{invalid, HistResult};
-use crate::objects::HistObject;
+use lucem_hist::error::{invalid, HistResult};
+use lucem_hist::objects::HistObject;
 
 /// A model family to bring in as a plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,22 +94,13 @@ pub const FAMILIES: &[Family] = &[
     },
 ];
 
-/// The label raster a plugin wrote (`u32` little-endian, `width × height`).
+/// The label raster a plugin wrote (`u32` little-endian, `width × height`): `lucem-ml`'s.
 pub fn labels_from_result(r: &lucem_ml::InstancesResult) -> HistResult<(Vec<u32>, usize, usize)> {
-    let (w, h) = (r.labels.width as usize, r.labels.height as usize);
-    let bytes = std::fs::read(&r.labels.path).map_err(|e| invalid(format!("{}: {e}", r.labels.path)))?;
-    if bytes.len() != w * h * 4 {
-        return Err(invalid(format!("the labels hold {} bytes, not {w} × {h} × 4", bytes.len())));
-    }
-    let labels: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
-    if !labels.iter().any(|&l| l != 0) {
-        return Err(invalid("the model found nothing (an empty label image is not taken as an answer)"));
-    }
-    Ok((labels, w, h))
+    r.read_labels().map_err(invalid)
 }
 
 /// Gives cells the class the model gave their nucleus. `original` maps each object's id (its
-/// label after [`crate::cells::cells_from_nuclei`] renumbered them) back to the model's label:
+/// label after [`lucem_hist::cells::cells_from_nuclei`] renumbered them) back to the model's label:
 /// the model's label of a pixel inside the object's nucleus.
 pub fn apply_instance_classes(objects: &mut [HistObject], model_labels: &[u32], kept: &[u32], classes: &[lucem_ml::InstanceClass]) {
     let class_of: std::collections::HashMap<u32, &str> = classes.iter().map(|c| (c.label, c.class.as_str())).collect();
@@ -200,7 +191,7 @@ pub fn model_level(downsamples: &[f64], pixel_um: f64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::objects::ObjectKind;
+    use lucem_hist::objects::ObjectKind;
 
     #[test]
     fn model_labels_read_and_classes_follow() {

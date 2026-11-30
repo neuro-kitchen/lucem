@@ -13,7 +13,7 @@ use lucem_hist::raster::Grid;
 use lucem_hist::slide::{detect_cells_in_region, SlideRegion, Staining, Tiling};
 use lucem_hist::stains::{estimate_background, estimate_macenko, StainVectors};
 use lucem_hist::tissue::{detect as detect_tissue, TissueSettings};
-use lucem_hist::{HistObject, Polygon};
+use lucem_objects::{HistObject, Polygon};
 use lucem_io::Pyramid;
 
 use crate::Args;
@@ -215,7 +215,7 @@ fn cells(mut args: Args) -> Result<(), String> {
     let p = Pyramid::open(Path::new(&a[0])).map_err(|e| e.to_string())?;
     let um = pixel_um(&p)?;
     // A model reads at about its own scale unless a level is given
-    let level = level_given.unwrap_or_else(|| if model.is_some() { lucem_hist::models::model_level(&p.levels.iter().map(|l| l.downsample).collect::<Vec<_>>(), um) } else { 0 });
+    let level = level_given.unwrap_or_else(|| if model.is_some() { lucem_histology::models::model_level(&p.levels.iter().map(|l| l.downsample).collect::<Vec<_>>(), um) } else { 0 });
     let l = p.levels.get(level).ok_or(format!("--level {level}: the image has {} levels", p.levels.len()))?.clone();
     // The model's plugin, started once for the whole run
     let mut plugin = match &model {
@@ -237,7 +237,7 @@ fn cells(mut args: Args) -> Result<(), String> {
     let r0 = match (&region, &within) {
         (Some(r), _) => *r,
         (None, Some(outlines)) => {
-            let b = outlines.iter().map(|o| lucem_hist::polygon::bounds(o)).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
+            let b = outlines.iter().map(|o| lucem_objects::polygon::bounds(o)).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
             [b.0.max(0.0) as usize, b.1.max(0.0) as usize, (b.2 - b.0.max(0.0)).ceil() as usize, (b.3 - b.1.max(0.0)).ceil() as usize]
         }
         (None, None) => [0, 0, p.width(), p.height()],
@@ -266,7 +266,7 @@ fn cells(mut args: Args) -> Result<(), String> {
         .run(Job(|client: &Client| -> Result<(), String> {
             let mut all: Vec<HistObject> = Vec::new();
             for (k, outline) in outlines.iter().enumerate() {
-                let b = lucem_hist::polygon::bounds(outline);
+                let b = lucem_objects::polygon::bounds(outline);
                 let (x0, y0) = ((b.0.max(0.0) / ds) as usize, (b.1.max(0.0) / ds) as usize);
                 let (x1, y1) = (((b.2 / ds).ceil() as usize).min(l.width), ((b.3 / ds).ceil() as usize).min(l.height));
                 let region = SlideRegion { x0, y0, width: x1.saturating_sub(x0), height: y1.saturating_sub(y0), downsample: ds, pixel_um: um, within: within.as_ref().map(|_| outline.clone()) };
@@ -283,7 +283,7 @@ fn cells(mut args: Args) -> Result<(), String> {
                             Staining::Fluorescence { nuclear } => (*nuclear, 1),
                             Staining::Brightfield { .. } => (0, 3),
                         };
-                        let mut labeller = |raw: &[Vec<f32>], w: usize, h: usize| lucem_hist::models::model_nuclei(&mut send, id, channels, nuclear, raw, &ranges, w, h, um * ds);
+                        let mut labeller = |raw: &[Vec<f32>], w: usize, h: usize| lucem_histology::models::model_nuclei(&mut send, id, channels, nuclear, raw, &ranges, w, h, um * ds);
                         lucem_hist::slide::cells_in_region(client, &mut read, &names, &ranges, &staining, &region, &s, Tiling { tile: tile.max(2048), overlap: 64 }, Some(&mut labeller), &mut progress)
                     }
                     _ => detect_cells_in_region(client, &mut read, &names, &ranges, &staining, &region, &s, Tiling { tile, overlap: 64 }, &mut progress),
@@ -344,9 +344,9 @@ fn write_preview(path: &str, p: &Pyramid, level: usize, channel: usize, r0: [usi
     let origin = [x as f64 * ds, y as f64 * ds];
     let (mut nuc, mut cell) = (vec![0u32; w * h], vec![0u32; w * h]);
     for (k, c) in cells.iter().enumerate() {
-        lucem_hist::polygon::fill(&c.roi, &mut cell, w, h, origin, ds, k as u32 + 1);
+        lucem_objects::polygon::fill(&c.roi, &mut cell, w, h, origin, ds, k as u32 + 1);
         if let Some(n) = &c.nucleus {
-            lucem_hist::polygon::fill(n, &mut nuc, w, h, origin, ds, k as u32 + 1);
+            lucem_objects::polygon::fill(n, &mut nuc, w, h, origin, ds, k as u32 + 1);
         }
     }
     let edge = |m: &[u32], i: usize| {

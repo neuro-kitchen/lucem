@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 
 use lucem_table::polars::prelude::*;
 
-use crate::error::{invalid, HistResult};
-use crate::objects::{HistObject, Polygon};
+use lucem_hist::error::{invalid, HistResult};
+use lucem_hist::objects::{HistObject, Polygon};
 
 /// The store of an image: its own OME-Zarr when writable, else under `fallback`.
 pub fn store_for(image: &Path, name: &str, fallback: &Path) -> PathBuf {
@@ -31,7 +31,7 @@ pub fn store_for(image: &Path, name: &str, fallback: &Path) -> PathBuf {
     fallback.join(format!("{safe}.lucem.zarr"))
 }
 
-fn io(e: impl std::fmt::Display) -> crate::HistError {
+fn io(e: impl std::fmt::Display) -> lucem_hist::HistError {
     invalid(e.to_string())
 }
 
@@ -145,7 +145,7 @@ pub fn write_labels(store: &Path, name: &str, objects: &[HistObject], nucleus: b
         .iter()
         .filter_map(|o| {
             let p = if nucleus { o.nucleus.as_ref()? } else { &o.roi };
-            Some((o.id, p, crate::polygon::bounds(p)))
+            Some((o.id, p, lucem_hist::polygon::bounds(p)))
         })
         .collect();
     let (nx, ny) = (width.div_ceil(CHUNK), height.div_ceil(CHUNK));
@@ -164,7 +164,7 @@ pub fn write_labels(store: &Path, name: &str, objects: &[HistObject], nucleus: b
                     if *bx1 < fx0 || *by1 < fy0 || *bx0 > fx1 || *by0 > fy1 {
                         continue;
                     }
-                    crate::polygon::fill(p, &mut raster, w, h, [fx0, fy0], 1.0, *id);
+                    lucem_hist::polygon::fill(p, &mut raster, w, h, [fx0, fy0], 1.0, *id);
                     any = true;
                 }
                 // Empty chunks are not stored (a missing chunk reads as zeros)
@@ -313,11 +313,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lucem-output-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         ensure_group(&dir).unwrap();
-        let mut a = HistObject::new(1, crate::ObjectKind::Cell, vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]]);
+        let mut a = HistObject::new(1, lucem_hist::ObjectKind::Cell, vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]]);
         a.nucleus = Some(vec![[15.0, 15.0], [25.0, 15.0], [25.0, 25.0], [15.0, 25.0]]);
         a.class = Some("Tumor".into());
         a.measurements.insert("Nucleus: Area µm^2".into(), 100.0);
-        let b = HistObject::new(2, crate::ObjectKind::Cell, vec![[1500.0, 1500.0], [1520.0, 1500.0], [1520.0, 1520.0], [1500.0, 1520.0]]);
+        let b = HistObject::new(2, lucem_hist::ObjectKind::Cell, vec![[1500.0, 1500.0], [1520.0, 1500.0], [1520.0, 1520.0], [1500.0, 1520.0]]);
         let p = write_objects(&dir, "cells", &[a.clone(), b.clone()], &[Some("r1".into()), None], 0.5).unwrap();
         let df = ParquetReader::new(std::fs::File::open(&p).unwrap()).finish().unwrap();
         assert_eq!(df.height(), 2);

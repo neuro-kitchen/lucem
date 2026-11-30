@@ -87,6 +87,23 @@ pub struct InstancesResult {
     pub ms: f64,
 }
 
+impl InstancesResult {
+    /// The label raster the plugin wrote (`u32` little-endian, `width × height`), and its size.
+    /// An empty label image is not taken as an answer.
+    pub fn read_labels(&self) -> Result<(Vec<u32>, usize, usize), String> {
+        let (w, h) = (self.labels.width as usize, self.labels.height as usize);
+        let bytes = std::fs::read(&self.labels.path).map_err(|e| format!("{}: {e}", self.labels.path))?;
+        if bytes.len() != w * h * 4 {
+            return Err(format!("the labels hold {} bytes, not {w} × {h} × 4", bytes.len()));
+        }
+        let labels: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+        if !labels.iter().any(|&l| l != 0) {
+            return Err("the model found nothing (an empty label image is not taken as an answer)".into());
+        }
+        Ok((labels, w, h))
+    }
+}
+
 /// A mask the plugin wrote, and how sure it is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MaskOut {

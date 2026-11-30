@@ -1,5 +1,7 @@
-//! `lucem-hist`: the histology workflows of lucem, as a library the app, the command line and
-//! scripts share. Each module is one step of a whole-slide analysis:
+//! `lucem-hist`: the histology family of lucem, algorithms only (on device buffers and host
+//! rasters, no app, no kitchen). Each module is one step of a whole-slide analysis; lucem's
+//! domain (`lucem-histology`) runs them as steps and describes them to kitchen's contract, and the
+//! app's plugin (`lucem-app-hist`) shows them:
 //!
 //! | module | what it does |
 //! |---|---|
@@ -16,8 +18,7 @@
 //! | [`slide`] | whole regions tile by tile (overlap; each cell once, by the tile whose core holds it), inside a drawn region; brightfield or fluorescence input |
 //! | [`superpixel`] | SLIC superpixels as tile objects with their measurements |
 //! | [`export`] | measurement tables (TSV / CSV), region summaries, GeoJSON |
-//! | [`service`] | the steps and their results by method, as JSON: what a server answers its pages with (its `hist` plugin) |
-//! | [`models`] | histology models as plugins (`plugins/tools/lucem-ml-<family>`): the families, their tasks and licences |
+//! | [`objects`], [`polygon`] | the objects and their outlines (from `lucem-objects`) |
 //!
 //! Coordinates of objects are level-0 pixels of the slide; lengths and areas in measurements are
 //! micrometres (from the image's pixel size), as the measurement names say.
@@ -26,26 +27,20 @@ pub mod area;
 pub mod cells;
 pub mod classify;
 pub mod density;
-pub mod engine;
 pub mod error;
 pub mod export;
 pub mod features;
 pub mod forest;
 pub mod intensity;
-pub mod models;
 pub mod multiplex;
-pub mod objects;
-#[cfg(not(target_family = "wasm"))]
-pub mod output;
 pub mod pixel;
-pub mod polygon;
 pub mod raster;
-pub mod service;
-pub mod session;
 pub mod slide;
 pub mod stains;
 pub mod superpixel;
 pub mod tissue;
+
+pub use lucem_objects::{objects, polygon};
 
 pub use error::{HistError, HistResult};
 pub use objects::{HistObject, IntensityClass, Measurements, ObjectKind, Point, Polygon};

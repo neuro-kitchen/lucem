@@ -602,18 +602,18 @@ fn fetch(mut args: Args) -> Result<(), String> {
     })
 }
 
-/// Histology computed by the server for its clients (pages): `lucem_hist::service` as the
+/// Histology computed by the server for its clients (pages): `lucem_histology::service` as the
 /// server's `hist` plugin.
 #[derive(Default)]
-struct HistPlugin(lucem_hist::service::Service);
+struct HistPlugin(lucem_histology::service::Service);
 
 impl lucem_stream::plugin::ServerPlugin for HistPlugin {
     fn id(&self) -> &'static str {
-        lucem_hist::service::PLUGIN
+        lucem_histology::service::PLUGIN
     }
 
     fn call(&self, method: &str, body: serde_json::Value, context: &lucem_stream::plugin::PluginContext) -> Result<serde_json::Value, String> {
-        let caller = lucem_hist::service::Caller { name: &context.peer, may_write: context.may_write };
+        let caller = lucem_histology::service::Caller { name: &context.peer, may_write: context.may_write };
         self.0.call(method, body, &|p| context.resolve(p), caller)
     }
 }

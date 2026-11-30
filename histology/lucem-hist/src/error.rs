@@ -15,6 +15,7 @@ pub enum HistError {
     Invalid(String),
 }
 
-pub(crate) fn invalid(msg: impl Into<String>) -> HistError {
+/// A setting or an input that cannot work.
+pub fn invalid(msg: impl Into<String>) -> HistError {
     HistError::Invalid(msg.into())
 }

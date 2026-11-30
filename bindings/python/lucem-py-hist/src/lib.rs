@@ -7,10 +7,10 @@
 use lucem_hist::cells::{cells_from_nuclei, detect_cells, CellDetection, CellImage, DetectedCells};
 use lucem_hist::export::{geojson, measurements_table, region_summary};
 use lucem_hist::raster::Grid;
-use lucem_hist::session::{self, Action, Session};
+use lucem_histology::session::{self, Action, Session};
 use lucem_hist::stains::{deconvolve, estimate_background, estimate_macenko, StainVectors};
 use lucem_hist::tissue::{detect as detect_tissue_raster, TissueSettings};
-use lucem_hist::{HistObject, Polygon};
+use lucem_objects::{HistObject, Polygon};
 use lucem_py_core::io::Image;
 use lucem_py_core::{array_of, client, float_input, py_err, uint_input, value_err};
 use numpy::{PyArrayDyn, PyReadonlyArrayDyn, PyUntypedArrayMethods};

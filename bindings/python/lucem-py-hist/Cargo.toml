@@ -16,6 +16,8 @@ hip = ["lucem-py-core/hip"]
 
 [dependencies]
 lucem-hist.workspace = true
+lucem-histology.workspace = true
+lucem-objects.workspace = true
 lucem-py-core.workspace = true
 pyo3.workspace = true
 numpy.workspace = true

@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use lucem_core::ComputeTarget;
-use lucem_hist::session::{self, Session};
+use lucem_histology::session::{self, Session};
 
 use crate::Args;
 

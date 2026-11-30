@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use lucem_hist::HistObject;
+use lucem_objects::HistObject;
 
 use super::annotation::Annotation;
 
@@ -22,7 +22,7 @@ pub struct Region {
 impl Region {
     fn holds(&self, p: [f64; 2]) -> bool {
         let (x0, y0, x1, y1) = self.bounds;
-        p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 && lucem_hist::polygon::contains(&self.outline, p)
+        p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 && lucem_objects::polygon::contains(&self.outline, p)
     }
 }
 
@@ -46,7 +46,7 @@ impl Hierarchy {
             .filter(|a| a.shape.is_region())
             .map(|a| {
                 let outline = a.shape.outline();
-                let bounds = lucem_hist::polygon::bounds(&outline);
+                let bounds = lucem_objects::polygon::bounds(&outline);
                 Region { id: a.id.clone(), class: a.class.clone(), area: a.shape.area().unwrap_or(0.0), outline, bounds }
             })
             .collect();
@@ -57,7 +57,7 @@ impl Hierarchy {
         for (i, r) in regions.iter().enumerate() {
             // A region is inside another when its centre and every corner of its bounds are,
             // and the other is larger
-            let c = lucem_hist::polygon::centroid(&r.outline);
+            let c = lucem_objects::polygon::centroid(&r.outline);
             let parent = regions.iter().enumerate().take(i).filter(|(_, o)| o.area > r.area && o.holds(c) && r.outline.iter().all(|p| o.holds(*p))).last().map(|(_, o)| o.id.clone());
             region_parent.insert(r.id.clone(), parent);
         }
@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn regions_nest_and_cells_belong_to_the_smallest() {
         let anns = [rect("tissue", 0.0, 0.0, 100.0, 100.0), rect("tumor", 10.0, 10.0, 30.0, 30.0), rect("apart", 200.0, 0.0, 10.0, 10.0)];
-        let cell = |x: f64, y: f64| HistObject::new(0, lucem_hist::ObjectKind::Cell, vec![[x - 1.0, y - 1.0], [x + 1.0, y - 1.0], [x + 1.0, y + 1.0], [x - 1.0, y + 1.0]]);
+        let cell = |x: f64, y: f64| HistObject::new(0, lucem_objects::ObjectKind::Cell, vec![[x - 1.0, y - 1.0], [x + 1.0, y - 1.0], [x + 1.0, y + 1.0], [x - 1.0, y + 1.0]]);
         let objects = [cell(20.0, 20.0), cell(80.0, 80.0), cell(500.0, 500.0)];
         let h = Hierarchy::build(anns.iter(), &objects);
         assert_eq!(h.region_parent["tumor"].as_deref(), Some("tissue"));

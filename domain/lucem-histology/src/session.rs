@@ -10,16 +10,16 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::cells::CellDetection;
-use crate::classify::ObjectClassifier;
-use crate::density::DensitySettings;
-use crate::error::{invalid, HistResult};
-use crate::intensity::IntensityThresholds;
-use crate::objects::Polygon;
-use crate::pixel::PixelClassifier;
-use crate::slide::Staining;
-use crate::superpixel::SuperpixelSettings;
-use crate::tissue::TissueSettings;
+use lucem_hist::cells::CellDetection;
+use lucem_hist::classify::ObjectClassifier;
+use lucem_hist::density::DensitySettings;
+use lucem_hist::error::{invalid, HistResult};
+use lucem_hist::intensity::IntensityThresholds;
+use lucem_hist::objects::Polygon;
+use lucem_hist::pixel::PixelClassifier;
+use lucem_hist::slide::Staining;
+use lucem_hist::superpixel::SuperpixelSettings;
+use lucem_hist::tissue::TissueSettings;
 
 /// The format this crate reads and writes (`lucem_session` field).
 pub const SESSION_VERSION: u32 = 1;
@@ -161,8 +161,8 @@ impl Session {
 #[derive(Debug, Default)]
 pub struct RunResult {
     pub tissue: Vec<Polygon>,
-    pub cells: Vec<crate::HistObject>,
-    pub tiles: Vec<crate::HistObject>,
+    pub cells: Vec<lucem_hist::HistObject>,
+    pub tiles: Vec<lucem_hist::HistObject>,
     /// What each step did (one line each).
     pub notes: Vec<String>,
 }

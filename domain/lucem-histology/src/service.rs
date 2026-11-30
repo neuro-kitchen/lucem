@@ -44,7 +44,7 @@ struct ApplyCall {
     /// The caller's tissue regions (level-0 outlines), when it keeps them (the app's `Tissue`
     /// annotations, edited by people): they replace what the server kept.
     #[serde(default)]
-    tissue: Option<Vec<crate::objects::Polygon>>,
+    tissue: Option<Vec<lucem_hist::objects::Polygon>>,
 }
 
 #[derive(Deserialize)]
@@ -119,12 +119,12 @@ fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
-fn object_color(c: &crate::HistObject) -> [u8; 3] {
+fn object_color(c: &lucem_hist::HistObject) -> [u8; 3] {
     match (c.intensity, &c.class) {
-        (Some(crate::IntensityClass::Negative), _) => [80, 120, 235],
-        (Some(crate::IntensityClass::OnePlus), _) => [250, 210, 60],
-        (Some(crate::IntensityClass::TwoPlus), _) => [245, 140, 40],
-        (Some(crate::IntensityClass::Positive | crate::IntensityClass::ThreePlus), _) => [225, 50, 50],
+        (Some(lucem_hist::IntensityClass::Negative), _) => [80, 120, 235],
+        (Some(lucem_hist::IntensityClass::OnePlus), _) => [250, 210, 60],
+        (Some(lucem_hist::IntensityClass::TwoPlus), _) => [245, 140, 40],
+        (Some(lucem_hist::IntensityClass::Positive | lucem_hist::IntensityClass::ThreePlus), _) => [225, 50, 50],
         (None, Some(name)) => {
             let mut h = 0x811c9dc5u32;
             for b in name.bytes() {
@@ -156,15 +156,15 @@ fn raster_viewport_png(analysis: &Analysis, call: &RasterCall) -> Result<Value, 
     let sel: std::collections::HashSet<&str> = call.selected.iter().map(String::as_str).collect();
 
     // Gather pointers to visible objects (zero cloning)
-    let mut visible: Vec<(bool, &crate::HistObject, [f64; 4])> = Vec::new();
+    let mut visible: Vec<(bool, &lucem_hist::HistObject, [f64; 4])> = Vec::new();
     for o in &analysis.cells {
-        let (x0, y0, x1, y1) = crate::polygon::bounds(&o.roi);
+        let (x0, y0, x1, y1) = lucem_hist::polygon::bounds(&o.roi);
         if x1 >= rect[0] && y1 >= rect[1] && x0 <= rx1 && y0 <= ry1 {
             visible.push((true, o, [x0, y0, x1, y1]));
         }
     }
     for o in &analysis.tiles {
-        let (x0, y0, x1, y1) = crate::polygon::bounds(&o.roi);
+        let (x0, y0, x1, y1) = lucem_hist::polygon::bounds(&o.roi);
         if x1 >= rect[0] && y1 >= rect[1] && x0 <= rx1 && y0 <= ry1 {
             visible.push((false, o, [x0, y0, x1, y1]));
         }
@@ -199,10 +199,10 @@ fn raster_viewport_png(analysis: &Analysis, call: &RasterCall) -> Result<Value, 
             }
             continue;
         }
-        crate::polygon::fill(&o.roi, &mut cell, w, h, origin, ds, id);
+        lucem_hist::polygon::fill(&o.roi, &mut cell, w, h, origin, ds, id);
         match &o.nucleus {
-            Some(n) => crate::polygon::fill(n, &mut nuc, w, h, origin, ds, id),
-            None if o.class.is_some() || o.intensity.is_some() => crate::polygon::fill(&o.roi, &mut nuc, w, h, origin, ds, id),
+            Some(n) => lucem_hist::polygon::fill(n, &mut nuc, w, h, origin, ds, id),
+            None if o.class.is_some() || o.intensity.is_some() => lucem_hist::polygon::fill(&o.roi, &mut nuc, w, h, origin, ds, id),
             None => {}
         }
     }
@@ -332,7 +332,7 @@ impl Service {
                 let all = analyses.get(&path).map_or(&[][..], |a| if call.kind == Kind::Cells { &a.cells[..] } else { &a.tiles[..] });
                 let page = all.iter().skip(call.offset).take(call.limit.min(OBJECTS_MAX));
                 if call.simplify {
-                    let slim: Vec<crate::HistObject> = page
+                    let slim: Vec<lucem_hist::HistObject> = page
                         .map(|o| {
                             let mut c = o.clone();
                             c.roi = simplify_poly(&o.roi, 10);

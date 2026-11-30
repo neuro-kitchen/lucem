@@ -12,6 +12,8 @@ publish = false
 lucem-core = { workspace = true, features = ["compute"] }
 lucem-io.workspace = true
 lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
+lucem-histology.workspace = true
+lucem-objects.workspace = true
 lucem-operations.workspace = true
 lucem-formats.workspace = true
 kitchen-engine.workspace = true

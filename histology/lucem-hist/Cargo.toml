@@ -1,6 +1,6 @@
 [package]
 name = "lucem-hist"
-description = "Histology workflows for lucem: stain separation, tissue detection, areas, cell detection and measurement, object and pixel classifiers, intensity scores, density maps, multiplexed phenotypes, superpixels and measurement export"
+description = "Histology algorithms for lucem: stain separation, tissue detection, areas, cell detection and measurement, object and pixel classifiers, intensity scores, density maps, multiplexed phenotypes, superpixels and measurement tables"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,19 +17,10 @@ cuda = ["lucem-core/cuda", "lucem-ops/cuda"]
 
 [dependencies]
 rayon.workspace = true
-lucem-table.workspace = true
-lucem-io.workspace = true
+lucem-objects.workspace = true
 cubecl.workspace = true
 lucem-core = { workspace = true, features = ["compute"] }
 lucem-ops.workspace = true
-lucem-ml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-image = { workspace = true, features = ["png"] }
-# Provenance names an image far from its results by a hash, not its path
-sha2.workspace = true
 thiserror.workspace = true
-
-# Polars on computers; a browser build has none (see lucem-table)
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
-lucem-table = { workspace = true, features = ["polars"] }
