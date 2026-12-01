@@ -12,3 +12,9 @@ publish = true
 [dependencies]
 serde.workspace = true
 rayon.workspace = true
+# GeoParquet files of objects (`parquet`): Polars through lucem-table; a browser build has none
+lucem-table = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+[features]
+parquet = ["dep:lucem-table", "lucem-table/polars", "dep:serde_json"]

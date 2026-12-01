@@ -284,7 +284,9 @@ fn find_library() -> Option<PathBuf> {
 static CUDA: OnceLock<bool> = OnceLock::new();
 
 fn has_cuda(lib: &std::path::Path) -> bool {
-    if std::env::var("LUCEM_ML_EP").is_ok_and(|v| v.eq_ignore_ascii_case("cpu")) {
+    // The host on the CPU (`LUCEM_BACKEND=cpu`, set for a plugin it starts) keeps SAM there too
+    let cpu = |name: &str| std::env::var(name).is_ok_and(|v| v.eq_ignore_ascii_case("cpu"));
+    if cpu("LUCEM_ML_EP") || cpu("LUCEM_BACKEND") {
         return false;
     }
     let Some(dir) = lib.parent() else { return false };
