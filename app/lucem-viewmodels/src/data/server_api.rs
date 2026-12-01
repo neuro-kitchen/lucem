@@ -1,13 +1,10 @@
-//! Browser-side client for `lucem serve --web`'s same-origin `/api/*` endpoints.
+//! Browser-side client for lucem's own server calls (what `lucem runtime --web` answered at
+//! `/api/*`), now `app.call server.*` through the page's link to `lucem runtime --web`.
 //!
-//! Only used on `wasm32` when connected to a `lucem serve` host (`!crate::data::remote::runs_alone()`).
+//! Only used on `wasm32` when connected to a `lucem runtime` host (`!crate::data::remote::runs_alone()`).
 
 #[cfg(target_family = "wasm")]
 use serde::{Deserialize, Serialize};
-#[cfg(target_family = "wasm")]
-use wasm_bindgen::JsCast as _;
-#[cfg(target_family = "wasm")]
-use wasm_bindgen_futures::JsFuture;
 
 #[cfg(target_family = "wasm")]
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -62,31 +59,27 @@ pub struct ServerTableData {
     pub total_rows: usize,
 }
 
+/// Calls lucem's runtime for `url` (`/api/<a>/<b>?k=v`, the names `lucem runtime --web` used): the
+/// page's link, `app.call server.<a>.<b>`, the query and `body` as the call's JSON.
 #[cfg(target_family = "wasm")]
-async fn fetch_json(url: &str, method: &str, body: Option<String>) -> Result<serde_json::Value, String> {
+async fn fetch_json(url: &str, _method: &str, body: Option<String>) -> Result<serde_json::Value, String> {
     if crate::data::remote::runs_alone() {
-        return Err("standalone browser mode (no lucem serve backend)".into());
+        return Err("standalone browser mode (no lucem runtime behind the page)".into());
     }
-    let win = web_sys::window().ok_or("no browser window")?;
-    let opts = web_sys::RequestInit::new();
-    opts.set_method(method);
-    if let Some(body_str) = body {
-        let headers = web_sys::Headers::new().map_err(|e| format!("{e:?}"))?;
-        headers.set("content-type", "application/json").map_err(|e| format!("{e:?}"))?;
-        opts.set_headers(&headers);
-        opts.set_body(&wasm_bindgen::JsValue::from_str(&body_str));
+    let link = crate::data::remote::page_link().ok_or("the page is not connected to its runtime")?;
+    let (path, query) = url.split_once('?').unwrap_or((url, ""));
+    let method = path.trim_start_matches("/api/").replace('/', ".");
+    let mut args: serde_json::Map<String, serde_json::Value> = match body {
+        Some(b) => serde_json::from_str(&b).map_err(|e| e.to_string())?,
+        None => serde_json::Map::new(),
+    };
+    for pair in query.split('&').filter(|p| !p.is_empty()) {
+        if let Some((k, v)) = pair.split_once('=') {
+            let v = js_sys::decode_uri_component(v).ok().and_then(|v| v.as_string()).unwrap_or_else(|| v.to_string());
+            args.insert(k.to_string(), serde_json::Value::String(v));
+        }
     }
-    let req = web_sys::Request::new_with_str_and_init(url, &opts).map_err(|e| format!("{e:?}"))?;
-    let resp_val = JsFuture::from(win.fetch_with_request(&req)).await.map_err(|e| format!("fetch failed: {e:?}"))?;
-    let resp: web_sys::Response = resp_val.dyn_into().map_err(|_| "invalid Response")?;
-    let text_val = JsFuture::from(resp.text().map_err(|e| format!("{e:?}"))?).await.map_err(|e| format!("{e:?}"))?;
-    let text = text_val.as_string().unwrap_or_default();
-    let val: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("invalid JSON: {e}"))?;
-    if !resp.ok() {
-        let msg = val.get("error").and_then(|v| v.as_str()).unwrap_or("server request failed");
-        return Err(msg.to_string());
-    }
-    Ok(val)
+    link.plugin_call("server", &method, &serde_json::Value::Object(args)).await
 }
 
 #[cfg(target_family = "wasm")]
@@ -173,4 +166,38 @@ pub async fn save_server_recipe(recipe: &crate::data::recipes::Recipe) -> Result
     let body = serde_json::to_string(recipe).map_err(|e| e.to_string())?;
     let v = fetch_json("/api/recipes/save", "POST", Some(body)).await?;
     Ok(v.get("path").and_then(|s| s.as_str()).unwrap_or("saved").to_string())
+}
+
+/// A compute backend of the server's build (`app.call server.compute`).
+#[cfg(target_family = "wasm")]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct ServerBackend {
+    pub name: String,
+    pub label: String,
+    pub usable: bool,
+    pub reason: Option<String>,
+}
+
+/// The server's compute: the backend in use and those of its build.
+#[cfg(target_family = "wasm")]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct ServerCompute {
+    pub current: String,
+    pub label: String,
+    pub backends: Vec<ServerBackend>,
+}
+
+#[cfg(target_family = "wasm")]
+pub async fn fetch_server_compute() -> Result<ServerCompute, String> {
+    let v = fetch_json("/api/compute", "GET", None).await?;
+    serde_json::from_value(v).map_err(|e| e.to_string())
+}
+
+/// Switches the server to backend `name` (its runs, previews and model plugins from the next
+/// one on); what it computes on after.
+#[cfg(target_family = "wasm")]
+pub async fn set_server_compute(name: &str) -> Result<ServerCompute, String> {
+    let body = serde_json::json!({ "backend": name }).to_string();
+    let v = fetch_json("/api/compute/set", "POST", Some(body)).await?;
+    serde_json::from_value(v).map_err(|e| e.to_string())
 }

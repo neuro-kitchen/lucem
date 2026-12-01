@@ -50,7 +50,14 @@ impl Store {
         {
             return Ok(rt.clone());
         }
-        let target = lucem_core::ComputeTarget::from_env().map_err(|e| e.to_string())?;
+        // The app's device (Settings → Compute), not the environment's: a recipe and a model
+        // run on the backend the rest of the app uses (the one chosen, while it starts)
+        let chosen = self.prefs.runtime.as_deref().and_then(|r| lucem_core::ComputeTarget::parse(r).ok()).filter(|t| t.is_usable());
+        let target = match (&self.device, chosen) {
+            (Some(d), _) => d.target,
+            (None, Some(t)) => t,
+            (None, None) => lucem_core::ComputeTarget::from_env().map_err(|e| e.to_string())?,
+        };
         let (rt, problems) = lucem_runtime::local(&folder, target, 1).map_err(|e| e.to_string())?;
         for p in problems {
             tracing::warn!("left out of the project's ops: {p}");
@@ -142,7 +149,7 @@ impl Store {
                 match result {
                     Ok((objects, run)) => {
                         let n = objects.len();
-                        s.objects.cells.insert(image.clone(), objects);
+                        s.objects.cells.insert(image.clone(), std::sync::Arc::new(objects));
                         s.objects.rev = s.objects.rev.wrapping_add(1);
                         s.objects_persist(vec![image], cx);
                         s.set_status(format!("{n} object(s) from {name} (run {run})"), cx);

@@ -3,7 +3,9 @@
 //! class maps and density maps as layers. Whatever finds them (the histology plugin, a model, a
 //! pipeline) puts them here; the canvas, Layers, Selection and Analyze show them by their type.
 //!
-//! Saved with the project in `<folder>/objects/<image>.objects.json.gz`.
+//! Saved with the project in `<folder>/objects/<image>.objects.parquet` (GeoParquet: see
+//! `lucem_objects::parquet`); a project saved before as `<image>.objects.json.gz` is converted
+//! when it opens.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,11 +13,12 @@ use std::sync::Arc;
 
 use gpui_kit::{AppContext as _, Context, RenderImage};
 use lucem_objects::{ClassArea, HistObject, IntensityClass};
-use serde::{Deserialize, Serialize};
+#[cfg(not(target_family = "wasm"))]
+use serde::Deserialize;
 
 use crate::data::store::Store;
 
-/// The server plugin that answers for objects kept on a server (`lucem serve`).
+/// The server plugin that answers for objects kept on a server (`lucem runtime`).
 #[cfg(target_family = "wasm")]
 pub const SERVER_OBJECTS: &str = "hist";
 
@@ -46,15 +49,16 @@ impl CellStyle {
 
 /// The objects and maps of every image, and how they are drawn.
 pub struct ObjectLayers {
-    /// Cells by image (local or lightweight preview sample when backed by `lucem serve`).
-    pub cells: HashMap<String, Vec<HistObject>>,
-    /// True server-side cell count by image when backed by `lucem serve` (rendered via server
+    /// Cells by image (local or lightweight preview sample when backed by a server); shared, so
+    /// a snapshot for work off the UI thread (Analyze's tables) is a pointer, not a copy.
+    pub cells: HashMap<String, Arc<Vec<HistObject>>>,
+    /// True server-side cell count by image when backed by `lucem runtime` (rendered via server
     /// viewport tiles without downloading 100k+ JSON polygons to the browser).
     pub remote_cells: HashMap<String, usize>,
-    /// True server-side tile count by image when backed by `lucem serve`.
+    /// True server-side tile count by image when backed by `lucem runtime`.
     pub remote_tiles: HashMap<String, usize>,
-    /// Superpixel tiles by image.
-    pub tiles: HashMap<String, Vec<HistObject>>,
+    /// Superpixel tiles by image (shared, as `cells`).
+    pub tiles: HashMap<String, Arc<Vec<HistObject>>>,
     /// Bumped when objects change (the canvas redraws them).
     pub rev: u64,
     pub show: bool,
@@ -91,12 +95,12 @@ impl Default for ObjectLayers {
 impl ObjectLayers {
     /// Total detected cells for `img` (server-side authoritative count if larger than local sample).
     pub fn cell_count(&self, img: &str) -> usize {
-        self.cells.get(img).map_or(0, Vec::len).max(self.remote_cells.get(img).copied().unwrap_or(0))
+        self.cells.get(img).map_or(0, |c| c.len()).max(self.remote_cells.get(img).copied().unwrap_or(0))
     }
 
     /// Total superpixel tiles for `img`.
     pub fn tile_count(&self, img: &str) -> usize {
-        self.tiles.get(img).map_or(0, Vec::len).max(self.remote_tiles.get(img).copied().unwrap_or(0))
+        self.tiles.get(img).map_or(0, |t| t.len()).max(self.remote_tiles.get(img).copied().unwrap_or(0))
     }
 }
 
@@ -130,49 +134,86 @@ pub struct DensityLayer {
     pub image: Arc<RenderImage>,
 }
 
-/// What `<image>.objects.json.gz` holds.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
+/// An image's objects: its cells and its tiles (shared with the layers, never copied to save).
+#[derive(Default)]
 struct ObjectsDoc {
-    cells: Vec<HistObject>,
-    tiles: Vec<HistObject>,
+    cells: Arc<Vec<HistObject>>,
+    tiles: Arc<Vec<HistObject>>,
 }
 
 fn objects_dir(folder: &Path) -> PathBuf {
     folder.join("objects")
 }
 
+fn safe_name(image: &str) -> String {
+    image.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+}
+
+/// `<folder>/objects/<image>.objects.parquet`.
 fn objects_file(folder: &Path, image: &str) -> PathBuf {
-    let safe: String = image.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
-    objects_dir(folder).join(format!("{safe}.objects.json.gz"))
+    objects_dir(folder).join(format!("{}.objects.parquet", safe_name(image)))
 }
 
-fn write_gz(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write as _;
-    let tmp = path.with_extension("tmp");
-    let mut e = flate2::write::GzEncoder::new(std::fs::File::create(&tmp)?, flate2::Compression::fast());
-    e.write_all(bytes)?;
-    e.finish()?;
-    std::fs::rename(tmp, path)
+/// Where a project saved before kept them (`<image>.objects.json.gz`): converted on open.
+fn old_objects_file(folder: &Path, image: &str) -> PathBuf {
+    objects_dir(folder).join(format!("{}.objects.json.gz", safe_name(image)))
 }
 
-fn read_gz(path: &Path) -> std::io::Result<Vec<u8>> {
+#[cfg(not(target_family = "wasm"))]
+fn write_objects(path: &Path, o: &ObjectsDoc) -> Result<(), String> {
+    lucem_objects::parquet::write(path, &[("cells", o.cells.as_slice()), ("tiles", o.tiles.as_slice())])
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn read_objects(path: &Path) -> Result<ObjectsDoc, String> {
+    let mut doc = ObjectsDoc::default();
+    for (layer, objects) in lucem_objects::parquet::read(path)? {
+        match layer.as_str() {
+            "tiles" => doc.tiles = Arc::new(objects),
+            _ => doc.cells = Arc::new(objects),
+        }
+    }
+    Ok(doc)
+}
+
+/// An old `.objects.json.gz`, read to be converted.
+#[cfg(not(target_family = "wasm"))]
+fn read_old(path: &Path) -> Result<ObjectsDoc, String> {
     use std::io::Read as _;
-    let mut out = Vec::new();
-    flate2::read::GzDecoder::new(std::fs::File::open(path)?).read_to_end(&mut out)?;
-    Ok(out)
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(std::fs::File::open(path).map_err(|e| e.to_string())?).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    /// What `<image>.objects.json.gz` held.
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Old {
+        cells: Vec<HistObject>,
+        tiles: Vec<HistObject>,
+    }
+    let old: Old = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    Ok(ObjectsDoc { cells: Arc::new(old.cells), tiles: Arc::new(old.tiles) })
 }
 
-/// The objects of `images` saved in a project folder, and what could not be read.
+/// The objects of `images` saved in a project folder, and what could not be read. An image's old
+/// `.objects.json.gz` is written again as GeoParquet and removed.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn load_folder(folder: &Path, images: &[String]) -> (ObjectLayers, Vec<String>) {
     let mut st = ObjectLayers::default();
     let mut errors = Vec::new();
     for img in images {
-        let f = objects_file(folder, img);
-        if !f.is_file() {
+        let (f, old) = (objects_file(folder, img), old_objects_file(folder, img));
+        let read = if f.is_file() {
+            read_objects(&f).map_err(|e| format!("{}: {e}", crate::domain::paths::short_path(&f)))
+        } else if old.is_file() {
+            read_old(&old)
+                .and_then(|o| write_objects(&f, &o).map(|()| o))
+                .inspect(|_| {
+                    let _ = std::fs::remove_file(&old);
+                })
+                .map_err(|e| format!("{}: {e}", crate::domain::paths::short_path(&old)))
+        } else {
             continue;
-        }
-        match read_gz(&f).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<ObjectsDoc>(&b).map_err(|e| e.to_string())) {
+        };
+        match read {
             Ok(o) => {
                 if !o.cells.is_empty() {
                     st.cells.insert(img.clone(), o.cells);
@@ -181,10 +222,16 @@ pub(crate) fn load_folder(folder: &Path, images: &[String]) -> (ObjectLayers, Ve
                     st.tiles.insert(img.clone(), o.tiles);
                 }
             }
-            Err(e) => errors.push(format!("{}: {e}", crate::domain::paths::short_path(&f))),
+            Err(e) => errors.push(e),
         }
     }
     (st, errors)
+}
+
+/// A page keeps no project folder.
+#[cfg(target_family = "wasm")]
+pub(crate) fn load_folder(_: &Path, _: &[String]) -> (ObjectLayers, Vec<String>) {
+    (ObjectLayers::default(), Vec::new())
 }
 
 /// The colour of an intensity class.
@@ -497,12 +544,12 @@ impl Store {
         }
         let sel: std::collections::HashSet<&str> = self.sel.objects.iter().map(String::as_str).collect();
         let mut removed = 0usize;
-        if let Some(cells) = self.objects.cells.get_mut(&img) {
+        if let Some(cells) = self.objects.cells.get_mut(&img).map(Arc::make_mut) {
             let before = cells.len();
             cells.retain(|o| !sel.contains(format!("c{}", o.id).as_str()));
             removed += before - cells.len();
         }
-        if let Some(tiles) = self.objects.tiles.get_mut(&img) {
+        if let Some(tiles) = self.objects.tiles.get_mut(&img).map(Arc::make_mut) {
             let before = tiles.len();
             tiles.retain(|o| !sel.contains(format!("t{}", o.id).as_str()));
             removed += before - tiles.len();
@@ -519,7 +566,7 @@ impl Store {
     pub fn merge_selected_objects(&mut self, cx: &mut Context<Self>) {
         let Some(img) = self.doc.active_image.clone() else { return };
         let sel: std::collections::HashSet<&str> = self.sel.objects.iter().map(String::as_str).collect();
-        let Some(cells) = self.objects.cells.get_mut(&img) else { return };
+        let Some(cells) = self.objects.cells.get_mut(&img).map(Arc::make_mut) else { return };
         let picked: Vec<usize> = cells.iter().enumerate().filter_map(|(i, o)| sel.contains(format!("c{}", o.id).as_str()).then_some(i)).collect();
         if picked.len() < 2 {
             return;
@@ -580,6 +627,7 @@ impl Store {
     /// until the project is saved somewhere.
     pub fn objects_persist(&mut self, images: Vec<String>, cx: &mut Context<Self>) {
         let Some(folder) = self.folder() else { return };
+        // The lists are shared, not copied: the UI thread only takes their handles
         let objects: Vec<(String, ObjectsDoc)> = images
             .into_iter()
             .map(|i| {
@@ -587,16 +635,21 @@ impl Store {
                 (i, d)
             })
             .collect();
+        #[cfg(target_family = "wasm")]
+        let _ = (folder, objects);
+        #[cfg(target_family = "wasm")]
+        let task = cx.background_spawn(async move { Ok::<_, String>(()) });
+        #[cfg(not(target_family = "wasm"))]
         let task = cx.background_spawn(async move {
             std::fs::create_dir_all(objects_dir(&folder)).map_err(|e| e.to_string())?;
             for (img, o) in objects {
                 let f = objects_file(&folder, &img);
+                let _ = std::fs::remove_file(old_objects_file(&folder, &img));
                 if o.cells.is_empty() && o.tiles.is_empty() {
                     let _ = std::fs::remove_file(&f);
                     continue;
                 }
-                let bytes = serde_json::to_vec(&o).map_err(|e| e.to_string())?;
-                write_gz(&f, &bytes).map_err(|e| format!("{}: {e}", crate::domain::paths::short_path(&f)))?;
+                write_objects(&f, &o).map_err(|e| format!("{}: {e}", crate::domain::paths::short_path(&f)))?;
             }
             Ok::<_, String>(())
         });
@@ -617,7 +670,7 @@ impl Store {
         cx.spawn(async move |this, cx| {
             let (st, errors) = task.await;
             let _ = this.update(cx, |s, cx| {
-                let n: usize = st.cells.values().map(Vec::len).sum();
+                let n: usize = st.cells.values().map(|c| c.len()).sum();
                 // Keep the drawing choices made before the objects were read
                 let (show, style, stroke, rev) = (s.objects.show, s.objects.cell_style, s.objects.cell_stroke_px, s.objects.rev);
                 s.objects = ObjectLayers { show, cell_style: style, cell_stroke_px: stroke, rev: rev + 1, ..st };
@@ -637,20 +690,45 @@ impl Store {
 mod tests {
     use super::*;
 
+    fn cell() -> HistObject {
+        let mut cell = HistObject::new(1, lucem_objects::ObjectKind::Cell, vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]]);
+        cell.class = Some("Tumor".into());
+        cell.measurements.insert("Nucleus: Area µm^2".into(), 12.5);
+        cell
+    }
+
     #[test]
     fn objects_are_read_back_from_the_project_folder() {
         let folder = std::env::temp_dir().join(format!("lucem-objects-roundtrip-{}", std::process::id()));
         std::fs::create_dir_all(objects_dir(&folder)).unwrap();
-        let mut cell = HistObject::new(1, lucem_objects::ObjectKind::Cell, vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]]);
-        cell.class = Some("Tumor".into());
-        cell.measurements.insert("Nucleus: Area µm^2".into(), 12.5);
-        let objects = ObjectsDoc { cells: vec![cell.clone()], tiles: Vec::new() };
-        write_gz(&objects_file(&folder, "img1"), &serde_json::to_vec(&objects).unwrap()).unwrap();
+        let tile = HistObject::new(1, lucem_objects::ObjectKind::Tile, vec![[0.0, 0.0], [9.0, 0.0], [9.0, 9.0]]);
+        let objects = ObjectsDoc { cells: Arc::new(vec![cell()]), tiles: Arc::new(vec![tile.clone()]) };
+        write_objects(&objects_file(&folder, "img1"), &objects).unwrap();
         let (st, errors) = load_folder(&folder, &["img1".to_string(), "img2".to_string()]);
         std::fs::remove_dir_all(&folder).ok();
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(st.cells.get("img1"), Some(&vec![cell]));
+        assert_eq!(st.cells.get("img1").map(|c| c.as_slice()), Some(&[cell()][..]));
+        assert_eq!(st.tiles.get("img1").map(|c| c.as_slice()), Some(&[tile][..]));
         assert!(!st.cells.contains_key("img2"));
+    }
+
+    /// A project saved before (`.objects.json.gz`) opens with its objects, written again as
+    /// GeoParquet; the old file is gone.
+    #[test]
+    fn old_object_files_are_converted_on_open() {
+        use std::io::Write as _;
+        let folder = std::env::temp_dir().join(format!("lucem-objects-convert-{}", std::process::id()));
+        std::fs::create_dir_all(objects_dir(&folder)).unwrap();
+        let json = serde_json::to_vec(&serde_json::json!({"cells": [cell()], "tiles": []})).unwrap();
+        let mut gz = flate2::write::GzEncoder::new(std::fs::File::create(old_objects_file(&folder, "img1")).unwrap(), flate2::Compression::fast());
+        gz.write_all(&json).unwrap();
+        gz.finish().unwrap();
+        let (st, errors) = load_folder(&folder, &["img1".to_string()]);
+        let (converted, old_left) = (objects_file(&folder, "img1").is_file(), old_objects_file(&folder, "img1").exists());
+        std::fs::remove_dir_all(&folder).ok();
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(st.cells.get("img1").map(|c| c.as_slice()), Some(&[cell()][..]));
+        assert!(converted && !old_left, "written as GeoParquet, the old file removed");
     }
 }
 
@@ -683,7 +761,7 @@ pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
 /// (QuPath / Cytomine server-tile architecture: zero client polygon work, instant even for 1M cells).
 #[cfg(target_family = "wasm")]
 pub async fn server_cells_raster(
-    link: &lucem_stream::web_client::PageLink,
+    link: &crate::data::remote::PageLink,
     path: &str,
     rect: [f64; 4],
     ds: f64,

@@ -124,7 +124,7 @@ impl Store {
         let mut objects: Vec<String> = if add { self.sel.objects.clone() } else { Vec::new() };
         let known: HashSet<String> = objects.iter().cloned().collect();
         for (prefix, list) in [("c", self.objects.cells.get(&image)), ("t", self.objects.tiles.get(&image))] {
-            for o in list.into_iter().flatten() {
+            for o in list.into_iter().flat_map(|l| l.iter()) {
                 let key = format!("{prefix}{}", o.id);
                 if inside(o.centroid[0], o.centroid[1]) && !known.contains(&key) {
                     objects.push(key);

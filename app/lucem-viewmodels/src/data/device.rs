@@ -7,6 +7,8 @@ use lucem_core::ComputeTarget;
 pub struct Device {
     pub client: Client,
     pub label: String,
+    /// The backend it runs on (the project's runtime and the model plugins use the same).
+    pub target: ComputeTarget,
 }
 
 impl Device {
@@ -31,7 +33,7 @@ impl Device {
             ComputeTarget::Hip => "GPU · ROCm",
             ComputeTarget::Cpu => "CPU",
         };
-        Ok(Self { label: format!("{what}{}", fallback.unwrap_or_default()), client })
+        Ok(Self { label: format!("{what}{}", fallback.unwrap_or_default()), client, target })
     }
 }
 

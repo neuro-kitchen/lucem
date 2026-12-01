@@ -1,7 +1,7 @@
 //! A browser page's side of [`crate::platform`].
 
 /// Where images come from, for the title bar: the server that sent the page, or "This browser"
-/// for a page that runs alone (the loader found no `lucem serve` behind it).
+/// for a page that runs alone (the loader found no `lucem runtime` behind it).
 pub fn host_label() -> String {
     let window = web_sys::window();
     let served = window

@@ -207,7 +207,7 @@ pub struct Store {
     pub hovered_op: Option<Op>,
     /// Whether the Instagram Edits-style non-blocking bottom Visual Effect Strip is open.
     pub visual_strip_open: bool,
-    /// Server-discovered plugin script ops (populated on wasm32 when connected to `lucem serve`).
+    /// Server-discovered plugin script ops (populated on wasm32 when connected to `lucem runtime`).
     #[cfg(target_family = "wasm")]
     pub server_plugin_ops: Vec<crate::data::server_api::ServerPluginOp>,
     /// Names of images being opened.
@@ -277,6 +277,8 @@ pub struct Store {
     /// The object hierarchy of the shown image, kept until its shapes or cells change (built
     /// once per change, never per frame).
     hierarchy: std::cell::RefCell<Option<(String, u64, u64, Arc<crate::domain::hierarchy::Hierarchy>)>>,
+    /// The hierarchy being built off the UI thread: its image and revisions.
+    hierarchy_building: std::cell::RefCell<Option<(String, u64, u64)>>,
 }
 
 impl EventEmitter<AppEvent> for Store {}
@@ -339,6 +341,7 @@ impl Store {
             #[cfg(not(target_family = "wasm"))]
             runtime: None,
             hierarchy: Default::default(),
+            hierarchy_building: Default::default(),
             sel: Default::default(),
         }
     }
@@ -757,6 +760,8 @@ impl Store {
         self.prefs.runtime = runtime;
         self.save_prefs();
         self.device = None;
+        // The project's runtime ran on the old device: made again on the new one
+        self.runtime = None;
         self.device_pending = false;
         // Another runtime: try again (a page still has none)
         if cfg!(not(target_family = "wasm")) {
@@ -871,6 +876,55 @@ impl Store {
     }
 
     /// The object hierarchy of `image` (regions and cells), from the cache when nothing changed.
+    /// The hierarchy of `image` when the cached one is current; `None` instead of building it
+    /// (a view asks for it to be built off the UI thread and kept: [`Store::keep_hierarchy`]).
+    pub fn hierarchy_if_current(&self, image: &str) -> Option<Arc<crate::domain::hierarchy::Hierarchy>> {
+        let cached = self.hierarchy.borrow();
+        let (i, a, h, hier) = cached.as_ref()?;
+        (i == image && *a == self.annotations_rev && *h == self.objects.rev).then(|| hier.clone())
+    }
+
+    /// Keeps `hier`, built off the UI thread for `image` at revisions `(annotations, objects)`,
+    /// when they are still the current ones.
+    pub fn keep_hierarchy(&self, image: &str, revisions: (u64, u64), hier: Arc<crate::domain::hierarchy::Hierarchy>) {
+        if revisions == (self.annotations_rev, self.objects.rev) {
+            *self.hierarchy.borrow_mut() = Some((image.to_string(), revisions.0, revisions.1, hier));
+        }
+    }
+
+    /// The hierarchy of `image` for a view drawing it: the cached one when current, else empty
+    /// while it is built in the background (the store notifies its views once it is kept). Never
+    /// built on the UI thread: a slide's cells number in the hundreds of thousands.
+    pub fn hierarchy_or_build(store: &gpui_kit::Entity<Self>, image: &str, cx: &gpui_kit::App) -> Arc<crate::domain::hierarchy::Hierarchy> {
+        let s = store.read(cx);
+        if let Some(h) = s.hierarchy_if_current(image) {
+            return h;
+        }
+        let revisions = (s.annotations_rev, s.objects.rev);
+        let key = (image.to_string(), revisions.0, revisions.1);
+        if s.hierarchy_building.borrow().as_ref() != Some(&key) {
+            *s.hierarchy_building.borrow_mut() = Some(key);
+            let annotations: Vec<Annotation> = s.doc.annotations_of(image).cloned().collect();
+            let cells = s.objects.cells.get(image).cloned().unwrap_or_default();
+            let work = cx.background_spawn(async move { Arc::new(crate::domain::hierarchy::Hierarchy::build(annotations.iter(), &cells)) });
+            let (weak, image) = (store.downgrade(), image.to_string());
+            cx.spawn(async move |cx| {
+                let h = work.await;
+                let _ = weak.update(cx, |s, cx| {
+                    if s.hierarchy_building.borrow().as_ref().is_some_and(|(i, a, o)| *i == image && (*a, *o) == revisions) {
+                        *s.hierarchy_building.borrow_mut() = None;
+                    }
+                    s.keep_hierarchy(&image, revisions, h);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        Arc::default()
+    }
+
+    /// The hierarchy of `image`, built here when the cached one is not current: for work already
+    /// off the UI thread or run once (an export), never for drawing ([`Store::hierarchy_or_build`]).
     pub fn hierarchy(&self, image: &str) -> Arc<crate::domain::hierarchy::Hierarchy> {
         if let Some((i, a, h, hier)) = self.hierarchy.borrow().as_ref()
             && i == image
@@ -879,8 +933,7 @@ impl Store {
         {
             return hier.clone();
         }
-        let empty = Vec::new();
-        let cells = self.objects.cells.get(image).unwrap_or(&empty);
+        let cells: &[lucem_objects::HistObject] = self.objects.cells.get(image).map_or(&[], |c| c.as_slice());
         let hier = Arc::new(crate::domain::hierarchy::Hierarchy::build(self.doc.annotations_of(image), cells));
         *self.hierarchy.borrow_mut() = Some((image.to_string(), self.annotations_rev, self.objects.rev, hier.clone()));
         hier
@@ -948,6 +1001,26 @@ impl Store {
     // Machine-learning plugins
     // ------------------------------------------------------------------------
 
+    /// The page signed in to its runtime: what the server has (its model plugins, its script
+    /// ops for Pipeline › Script), asked now.
+    #[cfg(target_family = "wasm")]
+    pub fn server_connected(&mut self, cx: &mut Context<Self>) {
+        self.ml.scanned = false;
+        self.scan_plugins(cx);
+        if crate::data::remote::runs_alone() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            if let Ok(info) = crate::data::server_api::fetch_env().await {
+                let _ = this.update(cx, |s, cx| {
+                    s.server_plugin_ops = info.plugin_ops;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
     /// Looks for the plugin programs again (in the background) and reads their manifests.
     pub fn scan_plugins(&mut self, cx: &mut Context<Self>) {
         if self.ml.scanning {
@@ -961,6 +1034,11 @@ impl Store {
                 self.ml.scanning = false;
                 self.ml.scanned = true;
                 cx.notify();
+                return;
+            }
+            // Not signed in yet: asked again once it is (lucem-app-web)
+            if crate::data::remote::page_link().is_none() {
+                self.ml.scanning = false;
                 return;
             }
             cx.spawn(async move |this, cx| {
@@ -1185,7 +1263,7 @@ impl Store {
         {
             if crate::data::remote::runs_alone() {
                 let _ = lang;
-                self.set_status("Standalone viewer has no server: connect to lucem serve --web or use the desktop app for scripts", cx);
+                self.set_status("Standalone viewer has no server: connect to lucem runtime --web or use the desktop app for scripts", cx);
                 return;
             }
             let ext = lang.extension();
@@ -1239,7 +1317,7 @@ impl Store {
         {
             if crate::data::remote::runs_alone() {
                 let _ = path;
-                self.set_status("Standalone viewer has no server: connect to lucem serve --web or use the desktop app for scripts", cx);
+                self.set_status("Standalone viewer has no server: connect to lucem runtime --web or use the desktop app for scripts", cx);
                 return;
             }
             let path_str = path.to_string_lossy().into_owned();
@@ -1483,7 +1561,7 @@ impl Store {
             }
             return;
         }
-        // In a browser page (both `lucem serve --web` and the standalone GitHub Pages engine
+        // In a browser page (both `lucem runtime --web` and the standalone GitHub Pages engine
         // worker), pipeline compute runs through the page's link (server or engine worker) rather
         // than blocking the main thread on `web_client::PageLink::request`.
         #[cfg(target_family = "wasm")]
@@ -1581,7 +1659,7 @@ impl Store {
         .detach();
     }
 
-    /// [`Self::recompute`] in a page `lucem serve` served: each view's chain runs on the server,
+    /// [`Self::recompute`] in a page `lucem runtime` served: each view's chain runs on the server,
     /// over the tiles of the visible region; what is asked meanwhile runs next.
     #[cfg(target_family = "wasm")]
     /// Opens what was picked or dropped in a page that runs alone: up to [`OPEN_AT_ONCE`] images
@@ -2073,12 +2151,12 @@ impl ChannelHistogram {
 pub fn open_pyramid(path: &Path) -> Result<Pyramid, String> {
     let s = path.to_string_lossy();
     // A page does not generate samples (seconds of CPU there): it opens them as files, from its
-    // server (`lucem serve --samples`) or from the site (the docs viewer)
+    // server (`lucem runtime --samples`) or from the site (the docs viewer)
     #[cfg(target_family = "wasm")]
     if let Some(id) = s.strip_prefix("sample:") {
         let id = if id == "volume" { SAMPLE_VOLUME_ID } else { id };
         let link = super::remote::page_link().ok_or("the page is not connected yet")?;
-        let mut py = super::remote::open(&lucem_stream::remote_name(link.host(), &format!("samples/{id}.ome.zarr")))?;
+        let mut py = super::remote::open(&crate::data::remote::remote_name(link.host(), &format!("samples/{id}.ome.zarr")))?;
         py.path = Some(path.to_path_buf());
         return Ok(py);
     }

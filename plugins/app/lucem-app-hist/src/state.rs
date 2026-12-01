@@ -16,7 +16,7 @@
 //! - Density map: cells (of a class, or positive ones) within a radius, as a layer.
 //!
 //! Saved with the project in `<folder>/histology/`: `settings.json` (stains, settings,
-//! classifiers) and `<image>.objects.json.gz` (cells and tiles).
+//! classifiers) and `<image>.objects.parquet` (cells and tiles, GeoParquet).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -361,6 +361,7 @@ pub trait HistStore {
     /// the version).
     fn hist_export(&mut self, cx: &mut Context<Store>);
 
+    #[cfg(not(target_family = "wasm"))]
     fn hist_export_native(&mut self, cx: &mut Context<Store>);
 
     fn hist_clear(&mut self, cx: &mut Context<Store>);
@@ -503,8 +504,8 @@ impl HistStore for Store {
     fn hist_analysis(&self, image: &str) -> Analysis {
         Analysis {
             tissue: self.doc.annotations_of(image).filter(|a| a.class == "Tissue" && a.shape.is_region()).map(|a| a.shape.outline()).collect(),
-            cells: self.objects.cells.get(image).cloned().unwrap_or_default(),
-            tiles: self.objects.tiles.get(image).cloned().unwrap_or_default(),
+            cells: self.objects.cells.get(image).map(|c| c.to_vec()).unwrap_or_default(),
+            tiles: self.objects.tiles.get(image).map(|t| t.to_vec()).unwrap_or_default(),
             classifier: self.plugins.hist().classifier.clone(),
             tile_classifier: self.plugins.hist().tile_classifier.clone(),
             ..Default::default()
@@ -515,7 +516,7 @@ impl HistStore for Store {
     /// as `lucem session run` and an agent), in the background as one job; the results come
     /// back into the project and each step done is recorded in the session.
     fn hist_run(&mut self, actions: Vec<Action>, what: &str, cx: &mut Context<Self>) {
-        // In a browser page (both `lucem serve --web` and the standalone GitHub Pages engine
+        // In a browser page (both `lucem runtime --web` and the standalone GitHub Pages engine
         // worker), histology runs through the page's link (server or engine worker) so it never
         // blocks the browser main thread on `Atomics.wait`.
         #[cfg(target_family = "wasm")]
@@ -578,7 +579,7 @@ impl HistStore for Store {
         let z = self.hist_selected_regions().first().map_or(0, |r| r.1);
         let Some(image) = self.doc.active_image.clone() else { return };
         let Some(link) = lucem_views::data::remote::page_link() else { return };
-        let served = self.pyramids.get(&image).and_then(|p| p.path.as_ref()).map(|p| p.to_string_lossy().into_owned()).and_then(|p| lucem_stream::split_remote(&p).map(|(_, s)| s.to_string()));
+        let served = self.pyramids.get(&image).and_then(|p| p.path.as_ref()).map(|p| p.to_string_lossy().into_owned()).and_then(|p| lucem_views::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
         let Some(path) = served else {
             return self.hist_report(false, "Histology in the page runs on the server's images: open one from the server", cx);
         };
@@ -713,7 +714,7 @@ impl HistStore for Store {
                 if list.is_empty() {
                     map.remove(&image);
                 } else {
-                    map.insert(image.clone(), list);
+                    map.insert(image.clone(), std::sync::Arc::new(list));
                 }
             }
             self.plugins.hist_mut().classifier = a.classifier;
@@ -960,7 +961,7 @@ impl HistStore for Store {
                 output::write_objects(&store, "tiles", &tiles, &tile_regions, um).map_err(|e| e.to_string())?;
             }
             let shapes: Vec<output::RegionShape> = regions.iter().map(|(id, class, o)| output::RegionShape { id, class, outline: o }).collect();
-            output::write_shapes(&store, &[cells.clone(), tiles.clone()].concat(), &shapes).map_err(|e| e.to_string())?;
+            output::write_shapes(&store, &[cells.as_slice(), tiles.as_slice()].concat(), &shapes).map_err(|e| e.to_string())?;
             output::write_provenance(&store, &image_path, &provenance).map_err(|e| e.to_string())?;
             Ok::<_, String>((store, cells.len(), tiles.len()))
         });
@@ -1163,7 +1164,7 @@ fn union_bounds(outlines: impl Iterator<Item = Vec<[f64; 2]>>) -> Option<(f64, f
 /// Analyze Region LOD summaries without downloading 10k–1M full polygons to the browser.
 #[cfg(target_family = "wasm")]
 async fn server_objects_sample(
-    link: &lucem_stream::web_client::PageLink,
+    link: &lucem_views::data::remote::PageLink,
     path: &str,
     kind: &str,
     limit: usize,

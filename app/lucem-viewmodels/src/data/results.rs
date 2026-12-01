@@ -411,7 +411,7 @@ pub fn analyze_remote(doc: &ProjectDoc, py: &Pyramid, image: &str, z: usize) -> 
     }
     let plane = ((z as f64 / l.z_downsample) as usize).min(l.depth.saturating_sub(1));
     let link = crate::data::remote::page_link();
-    let served = py.path.as_ref().map(|p| p.to_string_lossy().into_owned()).and_then(|p| lucem_stream::split_remote(&p).map(|(_, s)| s.to_string()));
+    let served = py.path.as_ref().map(|p| p.to_string_lossy().into_owned()).and_then(|p| crate::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
     for id in &ids {
         let Some(node) = doc.graph.node(id) else { continue };
         match &node.kind {
@@ -646,7 +646,7 @@ pub fn spec_for(doc: &ProjectDoc, image: &str, target: &str) -> Result<lucem_ope
 }
 
 /// If `target` is a `NodeKind::Script` fed by a channel source of `image`, encodes a
-/// `{"script_node": ...}` tile spec for `lucem serve --web` to execute on the server.
+/// `{"script_node": ...}` tile spec for `lucem runtime --web` to execute on the server.
 #[cfg(target_family = "wasm")]
 fn remote_script_spec(doc: &ProjectDoc, image: &str, target: &str) -> Option<Result<String, String>> {
     let node = doc.graph.node(target)?;
@@ -688,7 +688,7 @@ pub fn compute_remote(
     let mut out = Vec::new();
     let Some(link) = crate::data::remote::page_link() else { return out };
     let Some(path) = pyramid.path.as_ref().map(|p| p.to_string_lossy().into_owned()) else { return out };
-    let Some((_, served)) = lucem_stream::split_remote(&path).map(|(a, p)| (a.to_string(), p.to_string())) else { return out };
+    let Some((_, served)) = crate::data::remote::split_remote(&path).map(|(a, p)| (a.to_string(), p.to_string())) else { return out };
     let n_channels = doc.image(&req.image).map_or(0, |i| i.channels.len());
     let processed = doc.graph.processed_channels(&req.image, n_channels);
     // Skip channel views whose steps are all off (or hidden channel), so disabling an op shows

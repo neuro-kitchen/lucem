@@ -32,7 +32,6 @@ lucem-view.workspace = true
 lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-lucem-stream = { workspace = true, default-features = false, features = ["web"] }
 
 [dev-dependencies]
 lucem-views = { workspace = true, features = ["test-support"] }

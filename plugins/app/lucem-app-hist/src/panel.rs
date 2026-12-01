@@ -78,7 +78,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
     let idle = job.is_none();
     let stains = s.hist_stains(&img);
     let brightfield = !matches!(stains, StainChoice::Fluorescence(_));
-    let cells: &[lucem_objects::HistObject] = s.objects.cells.get(&img).map_or(&[], Vec::as_slice);
+    let cells: &[lucem_objects::HistObject] = s.objects.cells.get(&img).map_or(&[], |c| c.as_slice());
     let count = s.objects.cell_count(&img);
     let tiles = s.objects.tile_count(&img);
     let selected: Vec<&lucem_views::domain::annotation::Annotation> = s.doc.annotations.iter().filter(|a| a.image == img && s.sel.shapes.contains(&a.id) && a.shape.is_region()).collect();
@@ -311,7 +311,7 @@ fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[
                         .bg(color::control())
                         .text_xs()
                         .text_color(color::text_muted())
-                        .child("Browser-only viewer: classical threshold/watershed detection runs locally here. Deep-learning detectors (StarDist, InstanSeg, SAM 2) require the desktop app or `lucem serve --web` (`lucem plugins install all`)."),
+                        .child("Browser-only viewer: classical threshold/watershed detection runs locally here. Deep-learning detectors (StarDist, InstanSeg, SAM 2) require the desktop app or `lucem runtime --web` (`lucem plugins install all`)."),
                 );
             }
             if s.plugins.hist().detector.is_some() && cur.is_none() {

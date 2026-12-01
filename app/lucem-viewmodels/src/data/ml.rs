@@ -109,13 +109,11 @@ impl MlState {
     }
 }
 
-/// Runs `req` on `program`'s server (starting it if needed); `progress` sees its progress.
+/// Runs `req` on `program`'s server (starting it if needed, or again on the app's runtime when it
+/// runs on another); `progress` sees its progress.
 pub fn request(server: &Server, program: &str, req: &Request, progress: &mut dyn FnMut(&str, Option<f32>)) -> Result<serde_json::Value, String> {
     let mut slot = crate::platform::lock(server);
-    if !slot.as_mut().is_some_and(PluginProcess::alive) {
-        *slot = Some(PluginProcess::start(program)?);
-    }
-    let p = slot.as_mut().ok_or("the plugin did not start")?;
+    let p = PluginProcess::ensure(&mut slot, program)?;
     let r = p.request(req, progress);
     if r.is_err() && !p.alive() {
         *slot = None;
