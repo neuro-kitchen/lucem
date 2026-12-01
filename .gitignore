@@ -85,7 +85,7 @@ eggs/
 sdist/
 wheels/
 # ...but the Python packages' wheel projects are source
-!bindings/python/wheels/
+!packages/python/wheels/
 share/python-wheels/
 *.egg-info/
 .installed.cfg

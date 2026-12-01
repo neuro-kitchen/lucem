@@ -1,0 +1,23 @@
+[package]
+name = "lucem-data"
+description = "lucem's data: what flows on an edge of a pipeline (images, masks, labels on the device; tables), the labels joined across tiles, and the domain the operations run in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+# The app's own layer (kitchen's architecture): built from kitchen's tag, not published
+publish = false
+
+[dependencies]
+kitchen-engine.workspace = true
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+lucem-ops = { workspace = true, default-features = false }
+lucem-table.workspace = true
+schemars.workspace = true
+serde.workspace = true
+
+# Polars on computers; a browser build has none (see lucem-table)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+lucem-table = { workspace = true, features = ["polars"] }

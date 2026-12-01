@@ -75,7 +75,7 @@ cargo install --path app/lucem-cli   # the `lucem` command
 | `lib/lucem-objects` | `lucem-objects` | Objects (cells, tiles, regions) and the geometry of their outlines |
 | `models/` | | One crate per model family (SAM, StarDist, InstanSeg), each under its upstream's licence |
 | `histology/lucem-hist` | `lucem-hist` | Histology, the family: stains, tissue, cells, classifiers, density, phenotypes (algorithms only) |
-| `domain/lucem-model` | | What flows on a pipeline's edges (images, masks, labels, tables) and the labels' stitching |
+| `domain/lucem-data` | | What flows on a pipeline's edges (images, masks, labels, tables) and the labels' stitching |
 | `domain/lucem-formats` | | A slide walked by kitchen's engine in tiles; values handed to scripts |
 | `domain/lucem-operations` | | lucem's operations, described to kitchen's contract |
 | `domain/lucem-histology` | | Histology's steps: recorded, run, served and stored; described to the contract |

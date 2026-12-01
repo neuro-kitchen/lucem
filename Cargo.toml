@@ -1,66 +1,50 @@
 [workspace]
 resolver = "2"
 members = [
-    # Image-processing library
-    "lib/lucem",
-    "lib/lucem-core",
-    "lib/lucem-io",
-    "lib/lucem-ops",
-    "lib/lucem-ml",
-    # Tables (Polars data frames) for every crate: the one place that depends on Polars
-    "lib/lucem-table",
-    # Objects (cells, tiles, regions) and outline geometry: what histology finds and the app shows
-    "lib/lucem-objects",
-    # Histology, the domain (stains, tissue, cells, classifiers, densities, export), with its
-    # services: what the app computes, called alike in the app and by a server for its pages
-    "histology/lucem-hist",
-    # Verified downloads of published artifacts (model weights); all network access of the models
-    "hub/lucem-hub",
-    # Models, one crate per upstream family, each under its upstream's licence (as dsp-kitchen's
-    # sorters); the app never links them: plugins/tools programs run them
-    "models/sam",
-    "models/stardist",
-    "models/instanseg",
-    # The domain (kitchen's architecture): lucem's own part, on kitchen's contract and engine.
-    # model: what flows on an edge (images, masks, labels, tables), the labels' stitching;
-    # formats: slides read and written as the engine walks them; operations: the ops, described
-    # to the contract, and the interactive preview
-    "domain/lucem-model",
-    "domain/lucem-formats",
-    "domain/lucem-operations",
-    # histology: the family's steps recorded, run and served, described to the contract
-    "domain/lucem-histology",
-    # lucem on kitchen's runtime: the runner, the folder's scripts, the store in .lucem/
-    "domain/lucem-runtime",
-    # The project document (images, graph, annotations, commands): what the app, the command
-    # line and an agent read and change
-    "engine/lucem-session",
-    # Serving
-    "serve/lucem-view",
-    # Front ends
-    "app/lucem-cli",
-    # Tools for agents (MCP): what lucem-cli serves as `lucem mcp`, and later the app
-    "app/lucem-mcp",
-    # The app (MVVM): view-models (state and commands, no drawing) and views (drawing only)
-    "app/lucem-viewmodels",
-    "app/lucem-views",
-    # Histology in the app: a plugin the lucem-app binary registers (the core never depends on it)
-    "plugins/app/lucem-app-hist",
-    "app/lucem-app",
-    # The app in a browser tab (a client of `lucem runtime --web`)
-    "app/lucem-app-web",
-    # The engine in a browser worker, for a page that runs alone (the docs viewer)
-    "engine/lucem-engine-web",
-    # Plugins: ml/ programs the app and the command line run (one per model family, never
-    # linked, so ONNX Runtime and model licences stay out of lucem itself)
-    "plugins/tools/lucem-ml-sam",
-    "plugins/tools/lucem-ml-stardist",
-    "plugins/tools/lucem-ml-instanseg",
-    # Bindings: lucem-py is the one extension; the binding crates register into it
-    "bindings/python/lucem-py",
-    "bindings/python/lucem-py-core",
-    "bindings/python/lucem-py-hist",
-    # The layer check (cargo xtask check-layers)
+    # packages/: libraries, lowest first (lucem.toml [layout]); never a screen or a main()
+    "packages/hub/lib/lucem-hub",
+    "packages/lucem/lib/lucem",
+    "packages/lucem/lib/lucem-core",
+    "packages/lucem/lib/lucem-io",
+    "packages/lucem/lib/lucem-ops",
+    "packages/lucem/lib/lucem-table",
+    "packages/lucem/lib/lucem-objects",
+    "packages/lucem/domain/lucem-data",
+    "packages/lucem/domain/lucem-formats",
+    "packages/lucem/domain/lucem-operations",
+    "packages/lucem/domain/lucem-session",
+    # Models: the contract (lib), one crate per upstream family under its licence (families),
+    # the programs' shared main (domain)
+    "packages/models/lib/lucem-ml",
+    "packages/models/families/sam",
+    "packages/models/families/stardist",
+    "packages/models/families/instanseg",
+    # Histology: the family's algorithms and its domain
+    "packages/histology/lib/lucem-hist",
+    "packages/histology/domain/lucem-histology",
+    # The runtime: lucem on kitchen's runtime, with histology's ops and the models; what the
+    # command line serves and the desktop runs in-process
+    "packages/runtime/domain/lucem-runtime",
+    # Python: lucem-py is the one extension; the binding crates register into it
+    "packages/python/bindings/lucem-py",
+    "packages/python/bindings/lucem-py-core",
+    "packages/python/bindings/lucem-py-hist",
+    # apps/: the desktop (view-models → views, the binaries, the browser builds, the histology
+    # plugin) and the command line (with its MCP server)
+    "apps/desktop/view",
+    "apps/desktop/viewmodels",
+    "apps/desktop/views",
+    "apps/desktop/app",
+    "apps/desktop/web",
+    "apps/desktop/engine-web",
+    "apps/desktop/plugins/histology",
+    "apps/cli/cli",
+    "apps/cli/mcp",
+    # tools/: the model programs the app and the command line run (never linked)
+    "tools/model-sam",
+    "tools/model-stardist",
+    "tools/model-instanseg",
+    # The layout check and the one build (cargo xtask)
     "xtask",
 ]
 
@@ -74,28 +58,28 @@ repository = "https://github.com/neuro-kitchen/lucem"
 
 [workspace.dependencies]
 # Workspace crates
-lucem-core = { path = "lib/lucem-core", version = "0.0.6", default-features = false }
-lucem-io = { path = "lib/lucem-io", version = "0.0.6" }
-lucem-ops = { path = "lib/lucem-ops", version = "0.0.6", default-features = false }
-lucem-ml = { path = "lib/lucem-ml", version = "0.0.6" }
-lucem-hist = { path = "histology/lucem-hist", version = "0.0.6", default-features = false }
-lucem-session = { path = "engine/lucem-session", version = "0.0.6" }
-lucem-histology = { path = "domain/lucem-histology", version = "0.0.6" }
-lucem-runtime = { path = "domain/lucem-runtime", version = "0.0.6" }
-lucem-objects = { path = "lib/lucem-objects", version = "0.0.6" }
-lucem-table = { path = "lib/lucem-table", version = "0.0.6", default-features = false }
-lucem-model = { path = "domain/lucem-model", version = "0.0.6" }
-lucem-formats = { path = "domain/lucem-formats", version = "0.0.6" }
-lucem-operations = { path = "domain/lucem-operations", version = "0.0.6" }
-lucem-view = { path = "serve/lucem-view", version = "0.0.6" }
+lucem-core = { path = "packages/lucem/lib/lucem-core", version = "0.0.6", default-features = false }
+lucem-io = { path = "packages/lucem/lib/lucem-io", version = "0.0.6" }
+lucem-ops = { path = "packages/lucem/lib/lucem-ops", version = "0.0.6", default-features = false }
+lucem-ml = { path = "packages/models/lib/lucem-ml", version = "0.0.6" }
+lucem-hist = { path = "packages/histology/lib/lucem-hist", version = "0.0.6", default-features = false }
+lucem-session = { path = "packages/lucem/domain/lucem-session", version = "0.0.6" }
+lucem-histology = { path = "packages/histology/domain/lucem-histology", version = "0.0.6" }
+lucem-runtime = { path = "packages/runtime/domain/lucem-runtime", version = "0.0.6" }
+lucem-objects = { path = "packages/lucem/lib/lucem-objects", version = "0.0.6" }
+lucem-table = { path = "packages/lucem/lib/lucem-table", version = "0.0.6", default-features = false }
+lucem-data = { path = "packages/lucem/domain/lucem-data", version = "0.0.6" }
+lucem-formats = { path = "packages/lucem/domain/lucem-formats", version = "0.0.6" }
+lucem-operations = { path = "packages/lucem/domain/lucem-operations", version = "0.0.6" }
+lucem-view = { path = "apps/desktop/view", version = "0.0.6" }
 # No default features here: a browser build asks for `web`, a computer for `native` (an older
 # cargo, as cargo-deny's, refuses a member turning off defaults the workspace turned on)
-lucem-mcp = { path = "app/lucem-mcp" }
-lucem-viewmodels = { path = "app/lucem-viewmodels", version = "0.0.6" }
-lucem-views = { path = "app/lucem-views", version = "0.0.6" }
-lucem-app-hist = { path = "plugins/app/lucem-app-hist", version = "0.0.6" }
-lucem-py-core = { path = "bindings/python/lucem-py-core", default-features = false }
-lucem-py-hist = { path = "bindings/python/lucem-py-hist", default-features = false }
+lucem-mcp = { path = "apps/cli/mcp" }
+lucem-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.6" }
+lucem-views = { path = "apps/desktop/views", version = "0.0.6" }
+lucem-app-hist = { path = "apps/desktop/plugins/histology", version = "0.0.6" }
+lucem-py-core = { path = "packages/python/bindings/lucem-py-core", default-features = false }
+lucem-py-hist = { path = "packages/python/bindings/lucem-py-hist", default-features = false }
 
 # Latest stable versions on crates.io 2026-11-08 (cubecl 0.12 / burn 0.23 are pre-releases only);
 # add each to a crate with `<name>.workspace = true`.
@@ -172,10 +156,10 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dy
 ureq = "3.5.2"
 flate2 = "1.1.11"
 tar = "0.4.46"
-lucem-hub = { path = "hub/lucem-hub", version = "0.0.6" }
-lucem-model-sam = { path = "models/sam", version = "0.0.6" }
-lucem-model-stardist = { path = "models/stardist", version = "0.0.6", default-features = false }
-lucem-model-instanseg = { path = "models/instanseg", version = "0.0.6", default-features = false }
+lucem-hub = { path = "packages/hub/lib/lucem-hub", version = "0.0.6" }
+lucem-model-sam = { path = "packages/models/families/sam", version = "0.0.6" }
+lucem-model-stardist = { path = "packages/models/families/stardist", version = "0.0.6", default-features = false }
+lucem-model-instanseg = { path = "packages/models/families/instanseg", version = "0.0.6", default-features = false }
 # InstanSeg's published models: a bioimage.io zip holding a TorchScript archive (also a zip)
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 # Keras weights (HDF5) read without the C library, written as safetensors

@@ -1,0 +1,33 @@
+[package]
+name = "lucem-operations"
+description = "lucem's operations: the image ops as typed nodes, described to the neuro-kitchen contract and run by its engine over tiles of large images, and the interactive preview"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+# The app's own layer (kitchen's architecture): built from kitchen's tag, not published
+publish = false
+
+[dependencies]
+arrow.workspace = true
+kitchen-engine.workspace = true
+lucem-data.workspace = true
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+lucem-io.workspace = true
+lucem-ops = { workspace = true, default-features = false }
+lucem-table.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+web-time.workspace = true
+
+[dev-dependencies]
+lucem-formats.workspace = true
+lucem-core = { workspace = true, features = ["compute", "wgpu", "cuda", "cpu"] }
+
+# Polars on computers; a browser build has none (see lucem-table)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+lucem-table = { workspace = true, features = ["polars"] }

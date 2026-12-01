@@ -78,11 +78,11 @@ jobs:
           code=$(echo "$files" | grep -vE '\.md$' || true)
           rust=false
           python=false
-          if echo "$code" | grep -qE '^(lib|engine|serve|histology|hub|app|models|plugins)/|^bindings/python/lucem-py|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
+          if echo "$code" | grep -qE '^(packages|apps|tools|xtask)/|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
             rust=true
             python=true
           fi
-          if echo "$code" | grep -qE '^bindings/python/|^pyproject\.toml$|^uv\.lock$'; then
+          if echo "$code" | grep -qE '^packages/python/|^pyproject\.toml$|^uv\.lock$'; then
             python=true
           fi
           echo "rust=$rust python=$python"
@@ -155,4 +155,4 @@ jobs:
       - name: Development environment and package
         run: uv sync
       - name: Tests
-        run: uv run python -m pytest bindings/python/tests -q
+        run: uv run python -m pytest packages/python/tests -q

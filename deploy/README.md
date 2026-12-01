@@ -49,7 +49,7 @@ podman run --rm --name lucem-runtime -p 4443:4443/udp -p 4443:4443/tcp \
 
 On start it prints its WebTransport URL, its Connect URL and its certificate's SHA-256.
 
-A pipeline over a whole image (`spec.json` is described in `domain/lucem-operations/src/spec.rs`; it is
+A pipeline over a whole image (`spec.json` is described in `packages/lucem/domain/lucem-operations/src/spec.rs`; it is
 written next to the output as a record). When the runtime is running on the same folder, mount it
 with `:z` in both (shared SELinux label): `:Z` gives the folder to one container only.
 

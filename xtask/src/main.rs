@@ -2,11 +2,17 @@
 //!
 //! | Command | Does |
 //! |---|---|
-//! | `check-layers` | every crate in its layer, dependencies pointing down only (lucem.toml) |
+//! | `build [args]` | the one build: the workspace with the profile and features of `lucem.toml`'s `[build]` |
+//! | `test [args] [-- filters]` | the tests of that build (narrow by test name after `--`, never with `-p`) |
+//! | `check-layers` | every crate in its place, dependencies by the layout's rules (`lucem.toml`) |
 //!
-//! Kitchen's check (its xtask), with lucem's folders as layers (kitchen's decision 0018: a layer
-//! may be a folder) and one rule more: the libraries, models and the histology family never
-//! reach kitchen.
+//! The layout check (dsp-kitchen's, from its plan 52): where a crate sits follows from its
+//! folder (`packages/<package>/<part>/`, `apps/<app>/`, `apps/<app>/plugins/`, `tools/`), and the
+//! folder says what it may depend on: packages on packages (earlier packages, earlier parts),
+//! apps on packages and their own crates, a plugin on its own app's `api/` only, tools on packages
+//! only. Every crate declares the project's licence or the one `lucem.toml` names for it; a
+//! dependency against the rules that exists is listed as an exception, with why, and an exception
+//! that no longer happens fails the check too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -18,8 +24,10 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask sits in the workspace root").to_path_buf();
     let result = match args.first().map(String::as_str) {
+        Some("build") => cargo(&root, "build", &args[1..]),
+        Some("test") => cargo(&root, "test", &args[1..]),
         Some("check-layers") => check(&root),
-        _ => Err("usage: cargo xtask check-layers".into()),
+        _ => Err("usage: cargo xtask <build | test [-- <filters>] | check-layers>".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -34,7 +42,10 @@ fn main() -> ExitCode {
 struct Config {
     project: Project,
     #[serde(default)]
-    layers: Vec<Layer>,
+    build: Build,
+    layout: Layout,
+    #[serde(default)]
+    places: BTreeMap<String, Place>,
     #[serde(default)]
     rules: Rules,
 }
@@ -47,21 +58,71 @@ struct Project {
     licenses: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Deserialize)]
-struct Layer {
-    name: String,
-    crates: Vec<String>,
-    /// Crates from outside the workspace this layer may not depend on (by name prefix).
+/// The one build: what `cargo xtask build` and `test` pass, so neither rebuilds what the other
+/// built.
+#[derive(Debug, Default, Deserialize)]
+struct Build {
+    /// The profile (`validate`).
+    #[serde(default)]
+    profile: Option<String>,
+    /// Crates left out of both (the Python extension: built by maturin).
+    #[serde(default)]
+    exclude: Vec<String>,
+    /// Crates left out of the tests only (a binary with no tests of its own).
+    #[serde(default)]
+    exclude_tests: Vec<String>,
+    /// Features of both (`crate/feature`).
+    #[serde(default)]
+    features: Vec<String>,
+}
+
+fn config(root: &Path) -> Result<Config, String> {
+    let path: PathBuf = root.join("lucem.toml");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// `cargo <verb> --workspace` with the build's profile, exclusions and features, then `extra`.
+fn cargo(root: &Path, verb: &str, extra: &[String]) -> Result<(), String> {
+    let build = config(root)?.build;
+    let mut args = vec![verb.to_string(), "--workspace".to_string()];
+    let excluded = build.exclude.iter().chain(if verb == "test" { build.exclude_tests.iter() } else { [].iter() });
+    for e in excluded {
+        args.extend(["--exclude".to_string(), e.clone()]);
+    }
+    if let Some(p) = &build.profile {
+        args.extend(["--profile".to_string(), p.clone()]);
+    }
+    if !build.features.is_empty() {
+        args.extend(["--features".to_string(), build.features.join(",")]);
+    }
+    args.extend(extra.iter().cloned());
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    eprintln!("xtask: cargo {}", args.join(" "));
+    let status = Command::new(cargo).args(&args).current_dir(root).status().map_err(|e| format!("cargo: {e}"))?;
+    if status.success() { Ok(()) } else { Err(format!("cargo {verb} failed")) }
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Layout {
+    /// The packages, lowest first: a package sees itself and the ones before it.
+    packages: Vec<String>,
+    /// The parts of a package, lowest first: a part sees itself and the ones before it.
+    parts: Vec<String>,
+}
+
+/// Outside crates a place may not depend on (by name prefix), unless allowed.
+#[derive(Debug, Default, Deserialize)]
+struct Place {
     #[serde(default)]
     forbid: Vec<String>,
-    /// Outside crates allowed although a `forbid` prefix matches them.
     #[serde(default)]
     allow: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 struct Rules {
-    /// Upward dependencies known and scheduled to go: each names why.
+    /// Dependencies against the rules, known and scheduled to go: each names why.
     #[serde(default)]
     exceptions: Vec<Exception>,
 }
@@ -83,6 +144,7 @@ struct Metadata {
 struct Package {
     name: String,
     license: Option<String>,
+    manifest_path: PathBuf,
     dependencies: Vec<Dependency>,
 }
 
@@ -92,12 +154,70 @@ struct Dependency {
     kind: Option<String>,
 }
 
-fn check(root: &Path) -> Result<(), String> {
-    let path: PathBuf = root.join("lucem.toml");
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let config: Config = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    let layer_of = |name: &str| config.layers.iter().position(|l| l.crates.iter().any(|c| c == name));
+/// Where a crate sits, read from its folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Home {
+    /// `packages/<package>/<part>/…`, as indices into `[layout]`.
+    Package { package: usize, part: usize },
+    /// `apps/<app>/…`; `plugin` under `apps/<app>/plugins/`, `api` under `apps/<app>/api/`.
+    App { app: String, plugin: bool, api: bool },
+    /// `tools/…`
+    Tool,
+    /// `benches/…`, `xtask/`: never published, no rule.
+    Free,
+}
 
+impl Home {
+    fn place<'a>(&self, layout: &'a Layout) -> &'a str {
+        match self {
+            Home::Package { part, .. } => &layout.parts[*part],
+            Home::App { .. } => "apps",
+            Home::Tool => "tools",
+            Home::Free => "free",
+        }
+    }
+}
+
+fn home_of(layout: &Layout, root: &Path, package: &Package) -> Result<Home, String> {
+    let dir = package.manifest_path.parent().unwrap_or(root);
+    let rel = dir.strip_prefix(root).map_err(|_| format!("`{}` is outside the workspace", package.name))?;
+    let parts: Vec<&str> = rel.iter().filter_map(|p| p.to_str()).collect();
+    let bad =
+        || format!("`{}` sits in `{}`, which is no place of lucem.toml's [layout]", package.name, rel.display());
+    match parts.as_slice() {
+        ["packages", pkg, part, ..] => {
+            let package = layout.packages.iter().position(|p| p == pkg).ok_or_else(bad)?;
+            let part = layout.parts.iter().position(|p| p == part).ok_or_else(bad)?;
+            Ok(Home::Package { package, part })
+        }
+        ["apps", app, rest @ ..] => Ok(Home::App {
+            app: app.to_string(),
+            plugin: rest.first() == Some(&"plugins"),
+            api: rest.first() == Some(&"api"),
+        }),
+        ["tools", ..] => Ok(Home::Tool),
+        ["benches", ..] | ["xtask"] => Ok(Home::Free),
+        _ => Err(bad()),
+    }
+}
+
+/// Whether a crate at `from` may depend on one at `to` (rules 1–4 of lucem.toml).
+fn may_depend(from: &Home, to: &Home) -> bool {
+    match (from, to) {
+        (Home::Free, _) => true,
+        (_, Home::Free) => false,
+        (Home::Package { package: a, part: p }, Home::Package { package: b, part: q }) => b < a || (a == b && q <= p),
+        (Home::Package { .. }, _) => false,
+        (Home::App { app: a, plugin, .. }, Home::App { app: b, api, .. }) => a == b && (!plugin || *api),
+        (Home::App { .. }, Home::Package { .. }) => true,
+        (Home::App { .. }, Home::Tool) => false,
+        (Home::Tool, Home::Package { .. }) => true,
+        (Home::Tool, _) => false,
+    }
+}
+
+fn check(root: &Path) -> Result<(), String> {
+    let config = config(root)?;
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let output = Command::new(cargo)
         .args(["metadata", "--format-version", "1", "--no-deps"])
@@ -108,46 +228,47 @@ fn check(root: &Path) -> Result<(), String> {
         return Err(format!("cargo metadata failed: {}", String::from_utf8_lossy(&output.stderr)));
     }
     let metadata: Metadata = serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata: {e}"))?;
-    let workspace: BTreeMap<&str, &Package> = metadata.packages.iter().map(|p| (p.name.as_str(), p)).collect();
+    let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
 
     let mut problems = Vec::new();
-    let mut used = BTreeSet::new();
-    for layer in &config.layers {
-        for name in &layer.crates {
-            if !workspace.contains_key(name.as_str()) {
-                problems
-                    .push(format!("lucem.toml: layer `{}` names `{name}`, which is not a workspace crate", layer.name));
+    let mut homes: BTreeMap<&str, Home> = BTreeMap::new();
+    for package in &metadata.packages {
+        match home_of(&config.layout, &root, package) {
+            Ok(home) => {
+                homes.insert(package.name.as_str(), home);
             }
+            Err(e) => problems.push(e),
         }
     }
-    for package in workspace.values() {
-        let Some(own) = layer_of(&package.name) else {
-            problems.push(format!("`{}` is in no layer of lucem.toml: place it", package.name));
-            continue;
-        };
+
+    let mut used = BTreeSet::new();
+    for package in &metadata.packages {
+        let Some(home) = homes.get(package.name.as_str()) else { continue };
         let expected = config.project.licenses.get(&package.name).unwrap_or(&config.project.license);
         let declared = package.license.as_deref().unwrap_or("(none)");
         if declared != expected {
-            problems.push(format!("`{}` declares licence `{declared}`, lucem.toml expects `{expected}`", package.name));
+            problems
+                .push(format!("`{}` declares licence `{declared}`, lucem.toml expects `{expected}`", package.name));
         }
-        let layer = &config.layers[own];
+        let place = home.place(&config.layout);
         for dependency in &package.dependencies {
             if dependency.kind.as_deref() == Some("dev") {
                 continue;
             }
-            if !workspace.contains_key(dependency.name.as_str()) {
-                let forbidden = layer.forbid.iter().any(|p| dependency.name.starts_with(p.as_str()))
-                    && !layer.allow.contains(&dependency.name);
-                if forbidden {
-                    problems.push(format!(
-                        "`{}` (layer `{}`) depends on `{}`, which its layer may not reach",
-                        package.name, layer.name, dependency.name
-                    ));
+            let Some(theirs) = homes.get(dependency.name.as_str()) else {
+                if let Some(rules) = config.places.get(place) {
+                    let forbidden = rules.forbid.iter().any(|p| dependency.name.starts_with(p.as_str()))
+                        && !rules.allow.contains(&dependency.name);
+                    if forbidden {
+                        problems.push(format!(
+                            "`{}` ({place}) depends on `{}`, which {place} may not reach",
+                            package.name, dependency.name
+                        ));
+                    }
                 }
                 continue;
-            }
-            let Some(theirs) = layer_of(&dependency.name) else { continue };
-            if theirs <= own {
+            };
+            if may_depend(home, theirs) {
                 continue;
             }
             if config.rules.exceptions.iter().any(|e| e.name == package.name && e.depends_on == dependency.name) {
@@ -155,8 +276,10 @@ fn check(root: &Path) -> Result<(), String> {
                 continue;
             }
             problems.push(format!(
-                "`{}` (layer `{}`) depends on `{}` (layer `{}`), a higher layer",
-                package.name, layer.name, dependency.name, config.layers[theirs].name
+                "`{}` ({place}) depends on `{}` ({}), against the layout's rules",
+                package.name,
+                dependency.name,
+                theirs.place(&config.layout)
             ));
         }
     }
@@ -169,7 +292,7 @@ fn check(root: &Path) -> Result<(), String> {
         }
     }
     if problems.is_empty() {
-        eprintln!("xtask: {} crates, every one in its layer", workspace.len());
+        eprintln!("xtask: {} crates, every one in its place", homes.len());
         for e in &config.rules.exceptions {
             eprintln!("  known exception: `{}` → `{}` ({})", e.name, e.depends_on, e.why);
         }
@@ -178,6 +301,41 @@ fn check(root: &Path) -> Result<(), String> {
         for p in &problems {
             eprintln!("  {p}");
         }
-        Err(format!("{} layer rule(s) broken (lucem.toml)", problems.len()))
+        Err(format!("{} layout rule(s) broken (lucem.toml)", problems.len()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pkg(package: usize, part: usize) -> Home {
+        Home::Package { package, part }
+    }
+    fn app(name: &str, plugin: bool, api: bool) -> Home {
+        Home::App { app: name.into(), plugin, api }
+    }
+
+    #[test]
+    fn layout_rules() {
+        // packages: earlier packages, earlier or same parts
+        assert!(may_depend(&pkg(3, 0), &pkg(1, 0)), "histology lib sees lucem lib");
+        assert!(!may_depend(&pkg(1, 0), &pkg(3, 0)), "lucem never sees histology");
+        assert!(may_depend(&pkg(0, 2), &pkg(0, 0)), "domain sees lib");
+        assert!(!may_depend(&pkg(0, 0), &pkg(0, 2)), "lib never sees domain");
+        assert!(!may_depend(&pkg(0, 0), &app("desktop", false, false)), "a package never knows an app");
+        // apps
+        assert!(may_depend(&app("desktop", false, false), &pkg(1, 0)));
+        assert!(
+            may_depend(&app("desktop", false, false), &app("desktop", true, false)),
+            "the app's main links its plugins"
+        );
+        assert!(!may_depend(&app("desktop", false, false), &app("live", false, false)), "an app never sees another");
+        assert!(may_depend(&app("desktop", true, false), &app("desktop", false, true)), "a plugin sees its app's api");
+        assert!(!may_depend(&app("desktop", true, false), &app("desktop", false, false)), "and nothing else of it");
+        // tools
+        assert!(may_depend(&Home::Tool, &pkg(1, 1)));
+        assert!(!may_depend(&Home::Tool, &app("cli", false, false)));
+        assert!(!may_depend(&app("desktop", false, false), &Home::Tool), "tools are programs, never linked");
     }
 }

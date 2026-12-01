@@ -17,7 +17,7 @@
 #
 # Build from the repository root (the build context is the whole workspace):
 #   podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target nvidia -t lucem-runtime:nvidia .
-# The page must be built first (it goes into every target): app/lucem-app-web/build.sh
+# The page must be built first (it goes into every target): apps/desktop/web/build.sh
 # Run (images under ./data; a pairing code for a computer or a page:
 # podman exec <container> lucem runtime-pair --data /data):
 #   podman run --rm -p 4443:4443/udp -p 4443:4443/tcp -v ./data:/data:Z --device nvidia.com/gpu=all lucem-runtime:nvidia
@@ -58,10 +58,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=binaries /out/lucem /usr/local/bin/
 # The page (the threaded browser build, its loader and service worker), built before the image
-# with app/lucem-app-web/build.sh (nightly Rust; the release workflow does it): served by
+# with apps/desktop/web/build.sh (nightly Rust; the release workflow does it): served by
 # `lucem runtime --web`, it views the images under /data and the runtime computes for it
-COPY app/lucem-app-web/dist/index.html app/lucem-app-web/dist/loader.js app/lucem-app-web/dist/isolate-sw.js /usr/share/lucem/web/
-COPY app/lucem-app-web/dist/mt /usr/share/lucem/web/mt
+COPY apps/desktop/web/dist/index.html apps/desktop/web/dist/loader.js apps/desktop/web/dist/isolate-sw.js /usr/share/lucem/web/
+COPY apps/desktop/web/dist/mt /usr/share/lucem/web/mt
 # Not root (uid 10001); /data holds the images, and the runtime's store and authority (.lucem/)
 RUN useradd --create-home --uid 10001 lucem && install -d -o lucem -g lucem /data
 WORKDIR /data

@@ -1,0 +1,18 @@
+[package]
+name = "lucem-formats"
+description = "lucem's formats: a slide (OME-Zarr, OME-TIFF, any pyramid lucem-io reads) walked by kitchen's engine in tiles at a level, its outputs written as OME-Zarr and tables, labels joined across tiles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+# The app's own layer (kitchen's architecture): built from kitchen's tag, not published
+publish = false
+
+[dependencies]
+kitchen-engine.workspace = true
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+lucem-io.workspace = true
+lucem-data.workspace = true
+lucem-ops = { workspace = true, default-features = false }

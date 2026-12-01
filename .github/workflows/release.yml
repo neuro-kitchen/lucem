@@ -55,9 +55,9 @@ jobs:
       - name: lucem's extras and lucem-web pin this version
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "lucem-core") | .version')
-          wrong=$(grep -oE '"lucem-[a-z-]+==[^"]+"' bindings/python/pyproject.toml | grep -v "==${version}\"" || true)
-          test -z "$wrong" || { echo "bindings/python/pyproject.toml pins $wrong, the workspace is ${version}"; exit 1; }
-          grep -q "^version = \"${version}\"$" bindings/python/wheels/lucem-web/pyproject.toml || { echo "bindings/python/wheels/lucem-web/pyproject.toml version != ${version}"; exit 1; }
+          wrong=$(grep -oE '"lucem-[a-z-]+==[^"]+"' packages/python/pyproject.toml | grep -v "==${version}\"" || true)
+          test -z "$wrong" || { echo "packages/python/pyproject.toml pins $wrong, the workspace is ${version}"; exit 1; }
+          grep -q "^version = \"${version}\"$" packages/python/wheels/lucem-web/pyproject.toml || { echo "packages/python/wheels/lucem-web/pyproject.toml version != ${version}"; exit 1; }
       - name: Package and verify the publishable crates
         run: cargo publish --dry-run --workspace
       # Nothing is published with a known vulnerability, a yanked crate or a licence not allowed
@@ -65,7 +65,7 @@ jobs:
         with:
           command: check
 
-  # The Python packages (`bindings/python`): `lucem` (core) and `lucem-hist` (histology). abi3,
+  # The Python packages (`packages/python`): `lucem` (core) and `lucem-hist` (histology). abi3,
   # so one wheel per platform serves every CPython >= 3.12. ML model plugins (`lucem-ml-*`) ship
   # as Rust binaries rather than PyPI wheels.
   wheels:
@@ -78,13 +78,13 @@ jobs:
       matrix:
         include:
           # HIP (AMD): Linux only in cubecl-hip; compiled in, not run (no AMD GPU to test on)
-          - { os: ubuntu-latest, target: x86_64, project: bindings/python, wheel: lucem, features: "extension-module,wgpu,cuda,hip,cpu" }
-          - { os: ubuntu-latest, target: x86_64, project: bindings/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cuda,hip,cpu" }
-          - { os: windows-latest, target: x64, project: bindings/python, wheel: lucem, features: "extension-module,wgpu,cuda,cpu" }
-          - { os: windows-latest, target: x64, project: bindings/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cuda,cpu" }
+          - { os: ubuntu-latest, target: x86_64, project: packages/python, wheel: lucem, features: "extension-module,wgpu,cuda,hip,cpu" }
+          - { os: ubuntu-latest, target: x86_64, project: packages/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cuda,hip,cpu" }
+          - { os: windows-latest, target: x64, project: packages/python, wheel: lucem, features: "extension-module,wgpu,cuda,cpu" }
+          - { os: windows-latest, target: x64, project: packages/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cuda,cpu" }
           # No CUDA on macOS
-          - { os: macos-latest, target: aarch64, project: bindings/python, wheel: lucem, features: "extension-module,wgpu,cpu" }
-          - { os: macos-latest, target: aarch64, project: bindings/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cpu" }
+          - { os: macos-latest, target: aarch64, project: packages/python, wheel: lucem, features: "extension-module,wgpu,cpu" }
+          - { os: macos-latest, target: aarch64, project: packages/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cpu" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -137,7 +137,7 @@ jobs:
           esac
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
-          working-directory: bindings/python/wheels/${{ matrix.wheel }}
+          working-directory: packages/python/wheels/${{ matrix.wheel }}
           target: ${{ steps.platform.outputs.target }}
           manylinux: ${{ steps.platform.outputs.manylinux }}
           container: "off"
@@ -145,7 +145,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: program-${{ matrix.wheel }}-${{ matrix.os }}
-          path: bindings/python/wheels/${{ matrix.wheel }}/dist
+          path: packages/python/wheels/${{ matrix.wheel }}/dist
 
   sdist:
     name: Source distribution
@@ -156,13 +156,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
-          working-directory: bindings/python
+          working-directory: packages/python
           command: sdist
           args: --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sdist
-          path: bindings/python/dist
+          path: packages/python/dist
 
   # The platform-independent `lucem-web` wheel (`py3-none-any`), bundling the static browser WASM
   # build from `web` (`index.html`, `loader.js`, `isolate-sw.js`, `mt/`) for `pip install "lucem[web]"`.
@@ -176,12 +176,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-app
-          path: bindings/python/wheels/lucem-web/src/lucem_web/dist
+          path: packages/python/wheels/lucem-web/src/lucem_web/dist
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Build lucem-web wheel
-        working-directory: bindings/python/wheels/lucem-web
+        working-directory: packages/python/wheels/lucem-web
         run: |
           rm -rf src/lucem_web/dist/engine src/lucem_web/dist/samples
           find src/lucem_web/dist -name "*.br" -delete
@@ -190,7 +190,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: program-lucem-web-any
-          path: bindings/python/wheels/lucem-web/dist
+          path: packages/python/wheels/lucem-web/dist
 
   publish-crates:
     name: Publish to crates.io
@@ -421,7 +421,7 @@ jobs:
           fi
 
   # The page (the threaded browser build), for the container image: built with the nightly that
-  # app/lucem-app-web/build.sh pins, and wasm-bindgen of Cargo.lock's version (as dsp-kitchen's).
+  # apps/desktop/web/build.sh pins, and wasm-bindgen of Cargo.lock's version (as dsp-kitchen's).
   web:
     name: Web app (threaded build)
     needs: check
@@ -432,7 +432,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tools (nightly, wasm-bindgen of Cargo.lock's version, binaryen, brotli)
         run: |
-          toolchain=$(sed -n 's/^TOOLCHAIN="${LUCEM_WEB_TOOLCHAIN:-\(nightly-[0-9-]*\)}"$/\1/p' app/lucem-app-web/build.sh)
+          toolchain=$(sed -n 's/^TOOLCHAIN="${LUCEM_WEB_TOOLCHAIN:-\(nightly-[0-9-]*\)}"$/\1/p' apps/desktop/web/build.sh)
           rustup toolchain install "$toolchain" --profile minimal --component rust-src --target wasm32-unknown-unknown
           bindgen=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
           cargo install wasm-bindgen-cli --version "$bindgen" --locked
@@ -449,11 +449,11 @@ jobs:
       - name: Build
         env:
           LUCEM_BROTLI_Q: "11"
-        run: app/lucem-app-web/build.sh
+        run: apps/desktop/web/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-app
-          path: app/lucem-app-web/dist
+          path: apps/desktop/web/dist
           if-no-files-found: error
 
   # The container image on GitHub's registry: ghcr.io/neuro-kitchen/lucem:<version> and :latest.
@@ -510,7 +510,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-app
-          path: app/lucem-app-web/dist
+          path: apps/desktop/web/dist
       - name: Build
         run: |
           version="${GITHUB_REF_NAME#v}"

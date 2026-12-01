@@ -1,0 +1,28 @@
+[package]
+name = "lucem-view"
+description = "The desktop's viewing: viewport camera, colormaps, tiles tonemapped into GPUI images"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+async-channel.workspace = true
+cubecl.workspace = true
+gpui-kit.workspace = true
+image.workspace = true
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+lucem-io.workspace = true
+serde.workspace = true
+smallvec.workspace = true
+tracing.workspace = true
+
+# A browser page starts its tile workers as web workers (std cannot spawn threads there)
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm_thread.workspace = true
+
+[dev-dependencies]
+lucem-core = { workspace = true, features = ["compute", "wgpu", "cuda", "cpu"] }
