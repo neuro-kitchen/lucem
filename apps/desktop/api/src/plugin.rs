@@ -20,7 +20,7 @@ use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
 
 use crate::data::store::Store;
 
-pub use lucem_viewmodels::plugin::{AppPlugin, PluginState, Step, register as register_app};
+pub use lucem_viewmodels::plugin::{AppPlugin, PluginState, Step, plugins, register as register_app};
 
 /// A domain plugin tab contributed to the Pipeline menu bar (placed right after `Process`).
 #[derive(Debug, Clone, Copy)]

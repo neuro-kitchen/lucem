@@ -299,12 +299,12 @@ mod tests {
         a.measurements.insert("Nucleus: Area µm^2".into(), 100.0);
         let b = HistObject::new(2, lucem_hist::ObjectKind::Cell, vec![[1500.0, 1500.0], [1520.0, 1500.0], [1520.0, 1520.0], [1500.0, 1520.0]]);
         let p = write_objects(&dir, "cells", &[a.clone(), b.clone()], &[Some("r1".into()), None], 0.5).unwrap();
-        let df = ParquetReader::new(std::fs::File::open(&p).unwrap()).finish().unwrap();
+        let df = kitchen_table::parquet::read_parquet_file(&p).unwrap();
         assert_eq!(df.height(), 2);
-        assert!(df.column("Nucleus: Area µm^2").is_ok());
+        assert!(df.has("Nucleus: Area µm^2"));
         let region = RegionShape { id: "r1", class: "Region", outline: &[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]] };
         let s = write_shapes(&dir, &[a.clone(), b.clone()], &[region]).unwrap();
-        let shapes = ParquetReader::new(std::fs::File::open(&s).unwrap()).finish().unwrap();
+        let shapes = kitchen_table::parquet::read_parquet_file(&s).unwrap();
         assert_eq!(shapes.height(), 4, "two cells, one nucleus, one region");
         let l = write_labels(&dir, "cells", &[a, b], false, (2048, 2048), Some(0.5)).unwrap();
         let py = lucem::io::Pyramid::open(&l).unwrap();

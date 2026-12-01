@@ -504,11 +504,11 @@ impl AnalyzeView {
     /// The shape a row's preview outlines: its annotation, or a detected object's outline.
     fn row_shape(&self, m: &Model, r: usize, cx: &Context<Self>) -> Option<(Annotation, [u8; 3])> {
         let s = self.store.read(cx);
-        if let Some(id) = m.ids.as_ref().map(|ids| &ids[r]) {
+        if let Some(id) = m.text_of("id").map(|ids| &ids[r]) {
             let a = s.doc.annotations.iter().find(|a| &a.id == id)?;
             return Some((a.clone(), s.doc.class(&a.class).map_or([255, 255, 0], |c| c.color)));
         }
-        let key = m.objects.as_ref()?.get(r)?;
+        let key = m.text_of("object")?.get(r)?;
         let img = s.doc.active_image.clone()?;
         let (list, n) = match key.split_at(1) {
             ("c", n) => (s.objects.cells.get(&img)?, n),
@@ -711,8 +711,8 @@ impl AnalyzeView {
         let mut out = Vec::new();
         for i in range {
             let Some(&r) = order.get(i) else { break };
-            let id = m.ids.as_ref().map(|ids| ids[r].clone());
-            let object = m.objects.as_ref().map(|o| o[r].clone());
+            let id = m.text_of("id").map(|ids| ids[r].clone());
+            let object = m.text_of("object").map(|o| o[r].clone());
             let thumb = with_previews.then(|| {
                 let p = self.row_shape(&m, r, cx).and_then(|(a, _)| self.previews.get(&Self::preview_key(&a)).cloned());
                 div().flex_none().w(px(pw)).p(px(4.)).child(match p {
@@ -1579,7 +1579,7 @@ impl Render for AnalyzeView {
         };
         let order: &[usize] = order_arc.as_slice();
         let total = model.as_ref().map_or(0, |m| m.rows());
-        let with_previews = !self.show_result && model.as_ref().is_some_and(|m| m.ids.is_some() || m.objects.is_some());
+        let with_previews = !self.show_result && model.as_ref().is_some_and(|m| m.text_of("id").is_some() || m.text_of("object").is_some());
         self.shown = model.as_ref().map(|m| (m.clone(), order_arc.clone(), with_previews));
         self.note = note;
         let _ = (order, window);

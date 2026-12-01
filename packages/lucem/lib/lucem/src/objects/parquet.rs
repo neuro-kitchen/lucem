@@ -66,7 +66,8 @@ pub fn from_wkb(b: &[u8]) -> Result<Polygon, String> {
         return Ok(Vec::new());
     }
     let n = u32_at(9)? as usize;
-    let mut ring: Polygon = (0..n).map(|i| Ok([f64_at(13 + i * 16)?, f64_at(21 + i * 16)?])).collect::<Result<_, String>>()?;
+    let mut ring: Polygon =
+        (0..n).map(|i| Ok([f64_at(13 + i * 16)?, f64_at(21 + i * 16)?])).collect::<Result<_, String>>()?;
     if ring.len() > 1 && ring.first() == ring.last() {
         ring.pop();
     }
@@ -85,9 +86,10 @@ fn parse_name<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, String> {
 /// Writes `layers` (each a name, `cells` or `tiles`, and its objects) to `path` as one
 /// GeoParquet file (through a temporary file: a reader never sees half of it).
 pub fn write(path: &Path, layers: &[(&str, &[HistObject])]) -> Result<(), String> {
-    let all: Vec<(&str, &HistObject)> = layers.iter().flat_map(|(l, objects)| objects.iter().map(move |o| (*l, o))).collect();
-    let n = all.len();
-    let keys: Vec<String> = all.iter().flat_map(|(_, o)| o.measurements.keys().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let all: Vec<(&str, &HistObject)> =
+        layers.iter().flat_map(|(l, objects)| objects.iter().map(move |o| (*l, o))).collect();
+    let keys: Vec<String> =
+        all.iter().flat_map(|(_, o)| o.measurements.keys().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
     let text = |f: &dyn Fn(&HistObject, &str) -> Option<String>| -> ArrayRef {
         Arc::new(all.iter().map(|(l, o)| f(o, l)).collect::<StringArray>())
     };
@@ -103,7 +105,8 @@ pub fn write(path: &Path, layers: &[(&str, &[HistObject])]) -> Result<(), String
         ("nucleus".into(), Arc::new(all.iter().map(|(_, o)| o.nucleus.as_ref().map(wkb)).collect::<BinaryArray>())),
     ];
     for k in &keys {
-        let name = if FIXED.contains(&k.as_str()) || k.starts_with(CLASHING) { format!("{CLASHING}{k}") } else { k.clone() };
+        let name =
+            if FIXED.contains(&k.as_str()) || k.starts_with(CLASHING) { format!("{CLASHING}{k}") } else { k.clone() };
         cols.push((name, Arc::new(all.iter().map(|(_, o)| o.measurements.get(k).copied()).collect::<Float64Array>())));
     }
     write_geo(path, cols, &["geometry", "nucleus"])
@@ -135,8 +138,9 @@ pub fn write_geo(path: &Path, columns: Vec<(String, ArrayRef)>, geometry: &[&str
 /// The objects of a file [`write`] wrote, by layer (`cells`, `tiles`), in the order written.
 pub fn read(path: &Path) -> Result<Vec<(String, Vec<HistObject>)>, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let reader = ParquetRecordBatchReaderBuilder::try_new(file).map_err(err)?.build().map_err(err)?;
-    let schema = reader.schema();
+    let builder = ParquetRecordBatchReaderBuilder::try_new(file).map_err(err)?;
+    let schema = builder.schema().clone();
+    let reader = builder.build().map_err(err)?;
     let batches = reader.collect::<Result<Vec<_>, _>>().map_err(err)?;
     let df = concat_batches(&schema, &batches).map_err(err)?;
     fn typed<'a, T: 'static>(df: &'a RecordBatch, name: &str) -> Result<&'a T, String> {
@@ -167,7 +171,9 @@ pub fn read(path: &Path) -> Result<Vec<(String, Vec<HistObject>)>, String> {
             typed::<Float64Array>(&df, &c).map(|v| (name, v))
         })
         .collect::<Result<_, _>>()?;
-    let str_at = |a: &StringArray, i: usize| opt(a, i).then(|| a.value(i));
+    fn str_at(a: &StringArray, i: usize) -> Option<&str> {
+        (!a.is_null(i)).then(|| a.value(i))
+    }
     let mut out: Vec<(String, Vec<HistObject>)> = Vec::new();
     for i in 0..df.num_rows() {
         if !opt(geometry, i) {

@@ -35,6 +35,6 @@ fn an_agent_runs_a_histology_step_and_gets_its_result(cx: &mut TestAppContext) {
     assert!(found["summary"].is_string(), "a summary: {found}");
     assert!(found["steps"].is_array());
     // The step is in the session (History's list)
-    let steps = cx.update(|cx| lucem_viewmodels::plugin::plugins().iter().flat_map(|p| p.steps(store.read(cx))).count());
+    let steps = cx.update(|cx| lucem_app_api::plugin::plugins().iter().flat_map(|p| p.steps(store.read(cx))).count());
     assert!(steps >= 1);
 }
