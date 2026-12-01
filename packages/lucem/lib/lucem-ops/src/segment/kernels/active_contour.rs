@@ -17,11 +17,7 @@ pub fn checkerboard_level_set_2d_kernel<F: lucem_core::element::ImageFloat>(
         let r = (idx / w) / square_size;
         let c = (idx % w) / square_size;
         let parity = (r + c) % 2u32;
-        output[i] = if parity == 0u32 {
-            F::new(1.0f32)
-        } else {
-            F::new(0.0f32)
-        };
+        output[i] = if parity == 0u32 { F::new(1.0f32) } else { F::new(0.0f32) };
     }
 }
 
@@ -40,11 +36,7 @@ pub fn disk_level_set_2d_kernel<F: lucem_core::element::ImageFloat>(
         let idx = i as u32;
         let dy = F::cast_from(idx / w) - cy;
         let dx = F::cast_from(idx % w) - cx;
-        output[i] = if dy * dy + dx * dx <= radius_sq {
-            F::new(1.0f32)
-        } else {
-            F::new(0.0f32)
-        };
+        output[i] = if dy * dy + dx * dx <= radius_sq { F::new(1.0f32) } else { F::new(0.0f32) };
     }
 }
 
@@ -173,10 +165,6 @@ pub fn morph_smooth_curv_2d_kernel<F: lucem_core::element::ImageFloat>(
         sum += u_in[(r_up * w + c_rt) as usize];
         sum += u_in[(r_dn * w + c_lt) as usize];
         sum += u_in[(r_dn * w + c_rt) as usize];
-        u_out[i] = if sum >= F::new(4.5f32) {
-            F::new(1.0f32)
-        } else {
-            F::new(0.0f32)
-        };
+        u_out[i] = if sum >= F::new(4.5f32) { F::new(1.0f32) } else { F::new(0.0f32) };
     }
 }

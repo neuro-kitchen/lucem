@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use lucem_core::Shape;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
 
 use crate::io::error::{IoError, IoResult};
 use crate::io::ome_zarr::OmeZarrContainerInfo;
@@ -33,11 +33,7 @@ impl LoadedImage {
     /// Creates a new uniform blank canvas of `width x height` filled with `fill_intensity` in `[0.0, 1.0]`.
     pub fn blank_canvas(name: impl Into<String>, width: usize, height: usize, fill_intensity: f32) -> IoResult<Self> {
         if width == 0 || height == 0 {
-            return Err(IoError::InvalidDimensions {
-                width,
-                height,
-                reason: "canvas dimensions must be >= 1",
-            });
+            return Err(IoError::InvalidDimensions { width, height, reason: "canvas dimensions must be >= 1" });
         }
         let v = fill_intensity.clamp(0.0, 1.0);
         let n = width * height;
@@ -61,11 +57,7 @@ impl LoadedImage {
 
     /// Uploads the `[height, width]` normalized luminance plane to the active CubeCL [`Client`].
     pub fn to_device_luminance(&self, client: &Client) -> IoResult<DeviceArray<f32>> {
-        Ok(DeviceArray::from_host(
-            client,
-            Shape::new([self.height, self.width]),
-            self.luminance_f32.clone(),
-        )?)
+        Ok(DeviceArray::from_host(client, Shape::new([self.height, self.width]), self.luminance_f32.clone())?)
     }
 
     /// Uploads the `[height, width, 3]` RGB tensor to the active CubeCL [`Client`].
@@ -76,11 +68,7 @@ impl LoadedImage {
             rgb.push(px[1]);
             rgb.push(px[2]);
         }
-        Ok(DeviceArray::from_host(
-            client,
-            Shape::new([self.height, self.width, 3]),
-            rgb,
-        )?)
+        Ok(DeviceArray::from_host(client, Shape::new([self.height, self.width, 3]), rgb)?)
     }
 }
 
@@ -91,9 +79,7 @@ pub fn load_image_file(path: impl AsRef<Path>) -> IoResult<LoadedImage> {
     if crate::io::ome_zarr::is_ome_zarr_path(path_ref) {
         return crate::io::ome_zarr::load_ome_zarr(path_ref);
     }
-    let dyn_img = image::ImageReader::open(path_ref)?
-        .with_guessed_format()?
-        .decode()?;
+    let dyn_img = image::ImageReader::open(path_ref)?.with_guessed_format()?.decode()?;
     let name = path_ref.file_name().and_then(|s| s.to_str()).unwrap_or("image").to_string();
     loaded_from(dyn_img, name, Some(path_ref.to_path_buf()))
 }
@@ -108,11 +94,7 @@ fn loaded_from(dyn_img: image::DynamicImage, name: String, path: Option<std::pat
     let width = dyn_img.width() as usize;
     let height = dyn_img.height() as usize;
     if width == 0 || height == 0 {
-        return Err(IoError::InvalidDimensions {
-            width,
-            height,
-            reason: "decoded image has zero width or height",
-        });
+        return Err(IoError::InvalidDimensions { width, height, reason: "decoded image has zero width or height" });
     }
 
     let (channels, dtype_label) = match &dyn_img {
@@ -160,12 +142,7 @@ fn loaded_from(dyn_img: image::DynamicImage, name: String, path: Option<std::pat
 }
 
 /// Saves a `[height, width]` normalized `f32` buffer to disk as an 8-bit grayscale PNG/TIFF/JPEG.
-pub fn save_image_file(
-    path: impl AsRef<Path>,
-    width: usize,
-    height: usize,
-    luminance_f32: &[f32],
-) -> IoResult<()> {
+pub fn save_image_file(path: impl AsRef<Path>, width: usize, height: usize, luminance_f32: &[f32]) -> IoResult<()> {
     if width * height != luminance_f32.len() {
         return Err(IoError::InvalidDimensions {
             width,
@@ -173,16 +150,7 @@ pub fn save_image_file(
             reason: "buffer length does not match width * height",
         });
     }
-    let bytes: Vec<u8> = luminance_f32
-        .iter()
-        .map(|&v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
-        .collect();
-    image::save_buffer(
-        path,
-        &bytes,
-        width as u32,
-        height as u32,
-        image::ExtendedColorType::L8,
-    )?;
+    let bytes: Vec<u8> = luminance_f32.iter().map(|&v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect();
+    image::save_buffer(path, &bytes, width as u32, height as u32, image::ExtendedColorType::L8)?;
     Ok(())
 }

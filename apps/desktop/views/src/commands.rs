@@ -17,14 +17,14 @@ use gpui_kit::{App, Entity, PathPromptOptions, SharedString, WeakEntity, Window}
 use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry, Shell};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::data::store::{AppEvent, Arrangement, MaskOperation, Store, ViewKind, ViewRequest};
 use crate::domain::boolean::ShapeOp;
 use crate::domain::command::Command;
 use crate::domain::tool::{Tool, ToolState};
 use crate::navigation::route::Workspace;
-use crate::screens::pipeline::catalog::{operations, Template};
+use crate::screens::pipeline::catalog::{Template, operations};
 
 /// What the commands act on.
 #[derive(Clone)]
@@ -76,7 +76,12 @@ fn prompt(store: Entity<Store>, directories: bool, files: bool, prompt: &'static
     if !crate::platform::LOCAL_FILES {
         let _ = (files, prompt);
         if save_folder {
-            store.update(cx, |s, cx| s.set_status("Saving a project is done by the desktop app for now (the page keeps the session itself)", cx));
+            store.update(cx, |s, cx| {
+                s.set_status(
+                    "Saving a project is done by the desktop app for now (the page keeps the session itself)",
+                    cx,
+                )
+            });
             return;
         }
         #[cfg(target_family = "wasm")]
@@ -94,7 +99,8 @@ fn prompt(store: Entity<Store>, directories: bool, files: bool, prompt: &'static
         store.update(cx, |_, cx| cx.emit(AppEvent::ServerImages));
         return;
     }
-    let rx = cx.prompt_for_paths(PathPromptOptions { files, directories, multiple: false, prompt: Some(prompt.into()) });
+    let rx =
+        cx.prompt_for_paths(PathPromptOptions { files, directories, multiple: false, prompt: Some(prompt.into()) });
     cx.spawn(async move |cx| match rx.await {
         Ok(Ok(Some(paths))) => {
             if let Some(path) = paths.into_iter().next() {
@@ -186,7 +192,10 @@ struct OpArgs {
 }
 
 fn kind_named(name: &str) -> Result<ViewKind, String> {
-    ViewKind::ALL.into_iter().find(|k| k.title().eq_ignore_ascii_case(name)).ok_or_else(|| format!("no view kind {name:?}"))
+    ViewKind::ALL
+        .into_iter()
+        .find(|k| k.title().eq_ignore_ascii_case(name))
+        .ok_or_else(|| format!("no view kind {name:?}"))
 }
 
 // ----------------------------------------------------------------------------
@@ -215,10 +224,28 @@ pub fn register(registry: &Registry, c: &Ctx) {
     let (s1, s2, s3, s4, s5) = (s.clone(), s.clone(), s.clone(), s.clone(), s.clone());
     let mut list = vec![
         // File
-        CommandSpec::new("file.new", "New project", IconName::FilePlus, st(|s, cx| s.new_project(cx))).group("File").hint("Close the project and start an empty one").key("secondary-n"),
-        CommandSpec::new("file.open_image", "Open image file…", IconName::ImagePlus, move |_, cx| open_image(&s1, cx)).group("File").hint("A single image file: TIFF, PNG, JPEG").key("secondary-o"),
-        CommandSpec::new("file.open_project", "Open OME-Zarr / folder…", IconName::FolderOpen, move |_, cx| open_project(&s2, cx)).group("File").hint("An OME-Zarr directory or Lucem project folder").key("secondary-shift-o"),
-        CommandSpec::new("file.save_in", "Save project in folder…", IconName::Save, move |_, cx| save_project(&s3, cx)).group("File").hint("Writes project.lucem.json, pipeline.json and layout.json in a folder").key("secondary-shift-s"),
+        CommandSpec::new("file.new", "New project", IconName::FilePlus, st(|s, cx| s.new_project(cx)))
+            .group("File")
+            .hint("Close the project and start an empty one")
+            .key("secondary-n"),
+        CommandSpec::new("file.open_image", "Open image file…", IconName::ImagePlus, move |_, cx| {
+            open_image(&s1, cx)
+        })
+        .group("File")
+        .hint("A single image file: TIFF, PNG, JPEG")
+        .key("secondary-o"),
+        CommandSpec::new("file.open_project", "Open OME-Zarr / folder…", IconName::FolderOpen, move |_, cx| {
+            open_project(&s2, cx)
+        })
+        .group("File")
+        .hint("An OME-Zarr directory or Lucem project folder")
+        .key("secondary-shift-o"),
+        CommandSpec::new("file.save_in", "Save project in folder…", IconName::Save, move |_, cx| {
+            save_project(&s3, cx)
+        })
+        .group("File")
+        .hint("Writes project.lucem.json, pipeline.json and layout.json in a folder")
+        .key("secondary-shift-s"),
         CommandSpec::with_args::<PathArgs>("file.open", "Open a file", IconName::FolderOpen, move |a, _, cx| {
             s4.update(cx, |s, cx| s.open(a.path.into(), cx));
             Ok(Value::Null)
@@ -226,7 +253,12 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .group("File")
         .hint("Open an image, an OME-Zarr container or a project by its path"),
         CommandSpec::new("file.import_geojson", "Import GeoJSON…", IconName::FileInput, move |_, cx| {
-            let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("GeoJSON file".into()) });
+            let rx = cx.prompt_for_paths(PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: false,
+                prompt: Some("GeoJSON file".into()),
+            });
             let st = s5.clone();
             cx.spawn(async move |cx| {
                 if let Ok(Ok(Some(paths))) = rx.await
@@ -240,13 +272,28 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .group("File")
         .hint("Shapes from a GeoJSON file onto the shown image")
         .enabled(needs_image(s)),
-        CommandSpec::new("file.export_geojson", "Export as GeoJSON", IconName::FileOutput, st(|s, cx| s.export_geojson(cx))).group("File").hint("The shown image's shapes as GeoJSON").enabled(needs_image(s)),
-        CommandSpec::new("file.tune", "Tune this device", IconName::Gauge, st(|s, cx| s.tune_device(cx))).group("File").hint("Benchmark this GPU once for lucem's operators and models, in the background"),
-        CommandSpec::new("file.close_image", "Close image", IconName::Close, st(|s, cx| {
-            if let Some(id) = s.doc.active_image.clone() {
-                s.remove_image(id, cx);
-            }
-        }))
+        CommandSpec::new(
+            "file.export_geojson",
+            "Export as GeoJSON",
+            IconName::FileOutput,
+            st(|s, cx| s.export_geojson(cx)),
+        )
+        .group("File")
+        .hint("The shown image's shapes as GeoJSON")
+        .enabled(needs_image(s)),
+        CommandSpec::new("file.tune", "Tune this device", IconName::Gauge, st(|s, cx| s.tune_device(cx)))
+            .group("File")
+            .hint("Benchmark this GPU once for lucem's operators and models, in the background"),
+        CommandSpec::new(
+            "file.close_image",
+            "Close image",
+            IconName::Close,
+            st(|s, cx| {
+                if let Some(id) = s.doc.active_image.clone() {
+                    s.remove_image(id, cx);
+                }
+            }),
+        )
         .group("File")
         .hint("Close the active image (the file on disk is not touched)")
         .key("secondary-w")
@@ -255,30 +302,107 @@ pub fn register(registry: &Registry, c: &Ctx) {
     // Edit
     let (u1, u2, d1) = (s.clone(), s.clone(), s.clone());
     list.extend([
-        CommandSpec::new("edit.undo", "Undo", IconName::Undo2, st(|s, cx| s.undo(false, cx))).group("Edit").hint("Undo the last change").key("secondary-z").enabled(move |cx| if u1.read(cx).can_undo() { Ok(()) } else { Err("Nothing to undo".into()) }),
-        CommandSpec::new("edit.redo", "Redo", IconName::Redo2, st(|s, cx| s.undo(true, cx))).group("Edit").hint("Redo what was undone").key("secondary-shift-z").enabled(move |cx| if u2.read(cx).can_redo() { Ok(()) } else { Err("Nothing to redo".into()) }),
-        CommandSpec::new("edit.delete_selection", "Delete selected", IconName::Trash, st(|s, cx| s.delete_selection(cx))).group("Edit").hint("The selected shapes (Del on the image)").enabled(move |cx| if d1.read(cx).sel.shapes.is_empty() { Err("Select shapes first".into()) } else { Ok(()) }),
+        CommandSpec::new("edit.undo", "Undo", IconName::Undo2, st(|s, cx| s.undo(false, cx)))
+            .group("Edit")
+            .hint("Undo the last change")
+            .key("secondary-z")
+            .enabled(move |cx| if u1.read(cx).can_undo() { Ok(()) } else { Err("Nothing to undo".into()) }),
+        CommandSpec::new("edit.redo", "Redo", IconName::Redo2, st(|s, cx| s.undo(true, cx)))
+            .group("Edit")
+            .hint("Redo what was undone")
+            .key("secondary-shift-z")
+            .enabled(move |cx| if u2.read(cx).can_redo() { Ok(()) } else { Err("Nothing to redo".into()) }),
+        CommandSpec::new(
+            "edit.delete_selection",
+            "Delete selected",
+            IconName::Trash,
+            st(|s, cx| s.delete_selection(cx)),
+        )
+        .group("Edit")
+        .hint("The selected shapes (Del on the image)")
+        .enabled(move |cx| if d1.read(cx).sel.shapes.is_empty() { Err("Select shapes first".into()) } else { Ok(()) }),
     ]);
     // View: what is drawn over the image, the views, the panels
     list.extend([
-        CommandSpec::new("view.shapes", "Shapes", IconName::Shapes, tool(|t| t.show_annotations = !t.show_annotations)).group("View").hint("Show the shapes over the image (A on the image)").checked(tool_on(|t| t.show_annotations)),
-        CommandSpec::new("view.fill", "Fill regions", IconName::PaintBucket, tool(|t| t.fill_annotations = !t.fill_annotations)).group("View").hint("Fill closed shapes (Shift+F on the image)").checked(tool_on(|t| t.fill_annotations)),
-        CommandSpec::new("view.names", "Names", IconName::Type, tool(|t| t.show_names = !t.show_names)).group("View").hint("Shapes' names (Shift+N on the image)").checked(tool_on(|t| t.show_names)),
-        CommandSpec::new("view.results", "Results over the image", IconName::ChartColumn, tool(|t| t.show_results = !t.show_results)).group("View").hint("Show or hide the pipeline's results").checked(tool_on(|t| t.show_results)),
-        CommandSpec::new("view.crosshair", "Crosshair (3D cursor)", IconName::Crosshair, tool(|t| t.crosshair = !t.crosshair)).group("View").hint("The 3D cursor drawn across planes").checked(tool_on(|t| t.crosshair)),
-        CommandSpec::new("view.rulers", "Rulers", IconName::Ruler, tool(|t| t.rulers = !t.rulers)).group("View").hint("Rulers along the edges of a plane").key("secondary-r").checked(tool_on(|t| t.rulers)),
-        CommandSpec::new("view.link", "Link views", IconName::Link, view(ViewRequest::ToggleLink)).group("View").hint("Views of the same image move and zoom together").checked({
-            let s = s.clone();
-            move |cx| s.read(cx).prefs.link_views
-        }),
-        CommandSpec::new("view.pipeline_dock", "Pipeline under the views", IconName::Workflow, view(ViewRequest::TogglePipeline)).group("View").hint("The Pipeline as a panel of Explore").checked({
+        CommandSpec::new("view.shapes", "Shapes", IconName::Shapes, tool(|t| t.show_annotations = !t.show_annotations))
+            .group("View")
+            .hint("Show the shapes over the image (A on the image)")
+            .checked(tool_on(|t| t.show_annotations)),
+        CommandSpec::new(
+            "view.fill",
+            "Fill regions",
+            IconName::PaintBucket,
+            tool(|t| t.fill_annotations = !t.fill_annotations),
+        )
+        .group("View")
+        .hint("Fill closed shapes (Shift+F on the image)")
+        .checked(tool_on(|t| t.fill_annotations)),
+        CommandSpec::new("view.names", "Names", IconName::Type, tool(|t| t.show_names = !t.show_names))
+            .group("View")
+            .hint("Shapes' names (Shift+N on the image)")
+            .checked(tool_on(|t| t.show_names)),
+        CommandSpec::new(
+            "view.results",
+            "Results over the image",
+            IconName::ChartColumn,
+            tool(|t| t.show_results = !t.show_results),
+        )
+        .group("View")
+        .hint("Show or hide the pipeline's results")
+        .checked(tool_on(|t| t.show_results)),
+        CommandSpec::new(
+            "view.crosshair",
+            "Crosshair (3D cursor)",
+            IconName::Crosshair,
+            tool(|t| t.crosshair = !t.crosshair),
+        )
+        .group("View")
+        .hint("The 3D cursor drawn across planes")
+        .checked(tool_on(|t| t.crosshair)),
+        CommandSpec::new("view.rulers", "Rulers", IconName::Ruler, tool(|t| t.rulers = !t.rulers))
+            .group("View")
+            .hint("Rulers along the edges of a plane")
+            .key("secondary-r")
+            .checked(tool_on(|t| t.rulers)),
+        CommandSpec::new("view.link", "Link views", IconName::Link, view(ViewRequest::ToggleLink))
+            .group("View")
+            .hint("Views of the same image move and zoom together")
+            .checked({
+                let s = s.clone();
+                move |cx| s.read(cx).prefs.link_views
+            }),
+        CommandSpec::new(
+            "view.pipeline_dock",
+            "Pipeline under the views",
+            IconName::Workflow,
+            view(ViewRequest::TogglePipeline),
+        )
+        .group("View")
+        .hint("The Pipeline as a panel of Explore")
+        .checked({
             let s = s.clone();
             move |cx| s.read(cx).prefs.pipeline_dock
         }),
-        CommandSpec::new("view.left", "Layers panel", IconName::Layers2, view(ViewRequest::ToggleLeft)).group("View").hint("Show or hide the Layers panel").key("secondary-["),
-        CommandSpec::new("view.right", "Side panel", IconName::PanelRight, view(ViewRequest::ToggleRight)).group("View").hint("Show or hide the studio panels").key("secondary-]"),
-        CommandSpec::new("view.reset_layout", "Reset panel layout", IconName::RotateCcw, view(ViewRequest::ResetLayout)).group("View").hint("The panels back where they start"),
-        CommandSpec::new("view.close", "Close this view", IconName::Close, view(ViewRequest::ClosePane)).group("View").hint("Close the focused view").enabled(needs_image(s)),
+        CommandSpec::new("view.left", "Layers panel", IconName::Layers2, view(ViewRequest::ToggleLeft))
+            .group("View")
+            .hint("Show or hide the Layers panel")
+            .key("secondary-["),
+        CommandSpec::new("view.right", "Side panel", IconName::PanelRight, view(ViewRequest::ToggleRight))
+            .group("View")
+            .hint("Show or hide the studio panels")
+            .key("secondary-]"),
+        CommandSpec::new(
+            "view.reset_layout",
+            "Reset panel layout",
+            IconName::RotateCcw,
+            view(ViewRequest::ResetLayout),
+        )
+        .group("View")
+        .hint("The panels back where they start"),
+        CommandSpec::new("view.close", "Close this view", IconName::Close, view(ViewRequest::ClosePane))
+            .group("View")
+            .hint("Close the focused view")
+            .enabled(needs_image(s)),
     ]);
     let (v1, v2, v3) = (s.clone(), s.clone(), s.clone());
     list.extend([
@@ -298,11 +422,19 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .group("View")
         .hint("A new view of the image beside the others")
         .enabled(needs_image(s)),
-        CommandSpec::with_args::<ArrangeArgs>("view.arrange", "Arrange the views", IconName::LayoutDashboard, move |a, _, cx| {
-            let how = Arrangement::ALL.into_iter().find(|h| h.title().eq_ignore_ascii_case(&a.how)).ok_or_else(|| format!("no arrangement {:?}", a.how))?;
-            v3.update(cx, |s, cx| s.request_view(ViewRequest::Arrange(how), cx));
-            Ok(Value::Null)
-        })
+        CommandSpec::with_args::<ArrangeArgs>(
+            "view.arrange",
+            "Arrange the views",
+            IconName::LayoutDashboard,
+            move |a, _, cx| {
+                let how = Arrangement::ALL
+                    .into_iter()
+                    .find(|h| h.title().eq_ignore_ascii_case(&a.how))
+                    .ok_or_else(|| format!("no arrangement {:?}", a.how))?;
+                v3.update(cx, |s, cx| s.request_view(ViewRequest::Arrange(how), cx));
+                Ok(Value::Null)
+            },
+        )
         .group("View")
         .hint("Tabs, side by side, stacked or a grid")
         .enabled(needs_image(s)),
@@ -310,20 +442,32 @@ pub fn register(registry: &Registry, c: &Ctx) {
     // Image: channels and the project's images
     let (i1, i2, i3) = (s.clone(), s.clone(), s.clone());
     list.extend([
-        CommandSpec::with_args::<ChannelArgs>("image.channel", "Show or hide a channel", IconName::Eye, move |a, _, cx| {
-            i1.update(cx, |s, cx| {
-                let image = s.doc.active_image.clone().ok_or("Open an image first")?;
-                let mut display = s.doc.image(&image).and_then(|i| i.channels.get(a.index).cloned()).ok_or_else(|| format!("no channel {}", a.index))?;
-                display.visible = !display.visible;
-                s.execute(Command::SetChannel { image, channel: a.index, display }, cx).map_err(|e| e.to_string())?;
-                Ok(Value::Null)
-            })
-        })
+        CommandSpec::with_args::<ChannelArgs>(
+            "image.channel",
+            "Show or hide a channel",
+            IconName::Eye,
+            move |a, _, cx| {
+                i1.update(cx, |s, cx| {
+                    let image = s.doc.active_image.clone().ok_or("Open an image first")?;
+                    let mut display = s
+                        .doc
+                        .image(&image)
+                        .and_then(|i| i.channels.get(a.index).cloned())
+                        .ok_or_else(|| format!("no channel {}", a.index))?;
+                    display.visible = !display.visible;
+                    s.execute(Command::SetChannel { image, channel: a.index, display }, cx)
+                        .map_err(|e| e.to_string())?;
+                    Ok(Value::Null)
+                })
+            },
+        )
         .group("Image")
         .hint("Toggle a channel of the shown image")
         .enabled(needs_image(s)),
         CommandSpec::with_args::<ImageArgs>("image.select", "Show an image", IconName::Image, move |a, _, cx| {
-            i2.update(cx, |s, cx| s.execute(Command::SelectImage { id: a.id }, cx).map(|_| Value::Null).map_err(|e| e.to_string()))
+            i2.update(cx, |s, cx| {
+                s.execute(Command::SelectImage { id: a.id }, cx).map(|_| Value::Null).map_err(|e| e.to_string())
+            })
         })
         .group("Image")
         .hint("Show another image of the project"),
@@ -354,7 +498,11 @@ pub fn register(registry: &Registry, c: &Ctx) {
             let store = s.clone();
             cmd = cmd.enabled(move |cx| {
                 let s = store.read(cx);
-                if s.ml.segmenter(s.prefs.ml_model.as_deref()).is_some() { Ok(()) } else { Err("Install Segment Anything in Settings › Models".into()) }
+                if s.ml.segmenter(s.prefs.ml_model.as_deref()).is_some() {
+                    Ok(())
+                } else {
+                    Err("Install Segment Anything in Settings › Models".into())
+                }
             });
         }
         list.push(cmd);
@@ -362,8 +510,14 @@ pub fn register(registry: &Registry, c: &Ctx) {
     // The brush's size from the keyboard: commands, so GPUI's keymap matches the keys (whatever the
     // layout reports for `=` and `-`) wherever the focus is
     list.extend([
-        CommandSpec::new("tool.brush_bigger", "Brush bigger", IconName::Plus, tool(|t| t.resize_brush(1.0))).group("Tools").hint("A larger brush, eraser and wand (also ] on the image)").key("secondary-="),
-        CommandSpec::new("tool.brush_smaller", "Brush smaller", IconName::Minus, tool(|t| t.resize_brush(-1.0))).group("Tools").hint("A smaller brush, eraser and wand (also [ on the image)").key("secondary--"),
+        CommandSpec::new("tool.brush_bigger", "Brush bigger", IconName::Plus, tool(|t| t.resize_brush(1.0)))
+            .group("Tools")
+            .hint("A larger brush, eraser and wand (also ] on the image)")
+            .key("secondary-="),
+        CommandSpec::new("tool.brush_smaller", "Brush smaller", IconName::Minus, tool(|t| t.resize_brush(-1.0)))
+            .group("Tools")
+            .hint("A smaller brush, eraser and wand (also [ on the image)")
+            .key("secondary--"),
     ]);
     // Shapes: combine the selected regions; masks
     for op in ShapeOp::ALL {
@@ -375,21 +529,30 @@ pub fn register(registry: &Registry, c: &Ctx) {
             ShapeOp::Xor => IconName::SquaresExclude,
         };
         list.push(
-            CommandSpec::new(format!("shapes.{}", op.title().to_lowercase()), op.hint(), icon, move |_, cx| store.update(cx, |s, cx| s.combine_shapes(op, cx)))
-                .group("Shapes")
-                .hint("The selected regions as one")
-                .enabled(move |cx| if sel.read(cx).sel.shapes.len() >= 2 { Ok(()) } else { Err("Select two regions or more".into()) }),
+            CommandSpec::new(format!("shapes.{}", op.title().to_lowercase()), op.hint(), icon, move |_, cx| {
+                store.update(cx, |s, cx| s.combine_shapes(op, cx))
+            })
+            .group("Shapes")
+            .hint("The selected regions as one")
+            .enabled(move |cx| {
+                if sel.read(cx).sel.shapes.len() >= 2 { Ok(()) } else { Err("Select two regions or more".into()) }
+            }),
         );
     }
     {
         let (store, sel) = (s.clone(), s.clone());
         list.push(
-            CommandSpec::new("shapes.tile_grid", "Create tile grid inside shape (256 px)", IconName::LayoutGrid, move |_, cx| {
-                store.update(cx, |s, cx| s.create_tile_grid(256.0, 0.0, true, cx))
-            })
+            CommandSpec::new(
+                "shapes.tile_grid",
+                "Create tile grid inside shape (256 px)",
+                IconName::LayoutGrid,
+                move |_, cx| store.update(cx, |s, cx| s.create_tile_grid(256.0, 0.0, true, cx)),
+            )
             .group("Shapes")
             .hint("Fill the selected region(s) with a clipped 256 px tile grid (QuPath-style)")
-            .enabled(move |cx| if !sel.read(cx).sel.shapes.is_empty() { Ok(()) } else { Err("Select a region shape first".into()) }),
+            .enabled(move |cx| {
+                if !sel.read(cx).sel.shapes.is_empty() { Ok(()) } else { Err("Select a region shape first".into()) }
+            }),
         );
     }
     let masks: [(&str, &str, usize, IconName, MaskOperation); 6] = [
@@ -403,10 +566,18 @@ pub fn register(registry: &Registry, c: &Ctx) {
     for (id, title, need, icon, op) in masks {
         let (store, sel) = (s.clone(), s.clone());
         list.push(
-            CommandSpec::new(format!("mask.{id}"), title, icon, move |_, cx| store.update(cx, |s, cx| s.apply_mask_operation(op.clone(), cx)))
-                .group("Masks")
-                .hint("Of the selected masks")
-                .enabled(move |cx| if sel.read(cx).selected_masks().len() >= need { Ok(()) } else { Err(format!("Select {need} mask{} first", if need > 1 { "s" } else { "" })) }),
+            CommandSpec::new(format!("mask.{id}"), title, icon, move |_, cx| {
+                store.update(cx, |s, cx| s.apply_mask_operation(op.clone(), cx))
+            })
+            .group("Masks")
+            .hint("Of the selected masks")
+            .enabled(move |cx| {
+                if sel.read(cx).selected_masks().len() >= need {
+                    Ok(())
+                } else {
+                    Err(format!("Select {need} mask{} first", if need > 1 { "s" } else { "" }))
+                }
+            }),
         );
     }
     // Process: every operation (a step on the shown channel, or a node on the Pipeline's canvas)
@@ -420,7 +591,8 @@ pub fn register(registry: &Registry, c: &Ctx) {
                 CommandSpec::with_args::<OpArgs>(op_id(&it.label), it.label.clone(), cat.icon, move |a, _, cx| {
                     let on_canvas = a.node || store.read(cx).workspace == Workspace::Pipeline;
                     if on_canvas {
-                        let _ = pipeline.update(cx, |p, cx| p.canvas().clone().update(cx, |c, cx| c.add_op(&node_op, None, cx)));
+                        let _ = pipeline
+                            .update(cx, |p, cx| p.canvas().clone().update(cx, |c, cx| c.add_op(&node_op, None, cx)));
                     } else {
                         apply_op(&store, op.clone(), cx);
                     }
@@ -454,7 +626,14 @@ pub fn register(registry: &Registry, c: &Ctx) {
     );
     // Analyze: the measurements table (a domain plugin adds what finds and measures)
     let a1 = s.clone();
-    list.push(CommandSpec::new("analyze.table", "Measurements table", IconName::Table2, move |_, cx| a1.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx))).group("Analyze").hint("The Analyze workspace").read_only());
+    list.push(
+        CommandSpec::new("analyze.table", "Measurements table", IconName::Table2, move |_, cx| {
+            a1.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx))
+        })
+        .group("Analyze")
+        .hint("The Analyze workspace")
+        .read_only(),
+    );
     for p in crate::plugin::views() {
         list.extend(p.commands(s));
     }
@@ -464,8 +643,16 @@ pub fn register(registry: &Registry, c: &Ctx) {
     // Automate: scripts
     let (p1, p2) = (s.clone(), s.clone());
     list.extend([
-        CommandSpec::new("script.new_python", "New Python script node…", IconName::SquareTerminal, move |_, cx| p1.update(cx, |s, cx| s.add_script_node(crate::data::script::Language::Python, cx))).group("Automate").hint("A step written in Python"),
-        CommandSpec::new("script.new_rust", "New Rust script node…", IconName::SquareTerminal, move |_, cx| p2.update(cx, |s, cx| s.add_script_node(crate::data::script::Language::Rust, cx))).group("Automate").hint("A step written in Rust (crates allowed)"),
+        CommandSpec::new("script.new_python", "New Python script node…", IconName::SquareTerminal, move |_, cx| {
+            p1.update(cx, |s, cx| s.add_script_node(crate::data::script::Language::Python, cx))
+        })
+        .group("Automate")
+        .hint("A step written in Python"),
+        CommandSpec::new("script.new_rust", "New Rust script node…", IconName::SquareTerminal, move |_, cx| {
+            p2.update(cx, |s, cx| s.add_script_node(crate::data::script::Language::Rust, cx))
+        })
+        .group("Automate")
+        .hint("A step written in Rust (crates allowed)"),
     ]);
     #[cfg(not(target_family = "wasm"))]
     {
@@ -524,10 +711,27 @@ pub fn register(registry: &Registry, c: &Ctx) {
     // Help, Settings sections, where lucem runs
     let (h, ab, m1, r1) = (c.toggle_help.clone(), c.toggle_about.clone(), c.clone(), s.clone());
     list.extend([
-        CommandSpec::new("help.about", "About Lucem", IconName::Info, move |w, cx| ab(w, cx)).group("Help").hint("Version, compute runtime, and links").read_only(),
-        CommandSpec::new("help.keys", "Keyboard & mouse", IconName::Keyboard, move |w, cx| h(w, cx)).group("Help").hint("Every key and gesture").key("f1").read_only(),
-        CommandSpec::new("help.docs", "Documentation", IconName::BookOpen, |_, cx| cx.open_url("https://neuro-kitchen.github.io/lucem/")).group("Help").hint("Open the Lucem documentation in your browser").read_only(),
-        CommandSpec::new("help.issues", "Report an issue", IconName::ExternalLink, |_, cx| cx.open_url("https://github.com/neuro-kitchen/lucem/issues")).group("Help").hint("Open GitHub Issues to report a bug or request a feature").read_only(),
+        CommandSpec::new("help.about", "About Lucem", IconName::Info, move |w, cx| ab(w, cx))
+            .group("Help")
+            .hint("Version, compute runtime, and links")
+            .read_only(),
+        CommandSpec::new("help.keys", "Keyboard & mouse", IconName::Keyboard, move |w, cx| h(w, cx))
+            .group("Help")
+            .hint("Every key and gesture")
+            .key("f1")
+            .read_only(),
+        CommandSpec::new("help.docs", "Documentation", IconName::BookOpen, |_, cx| {
+            cx.open_url("https://neuro-kitchen.github.io/lucem/")
+        })
+        .group("Help")
+        .hint("Open the Lucem documentation in your browser")
+        .read_only(),
+        CommandSpec::new("help.issues", "Report an issue", IconName::ExternalLink, |_, cx| {
+            cx.open_url("https://github.com/neuro-kitchen/lucem/issues")
+        })
+        .group("Help")
+        .hint("Open GitHub Issues to report a bug or request a feature")
+        .read_only(),
         CommandSpec::new("settings.models", "Models…", IconName::Sparkles, move |window, cx| {
             m1.shell(cx, |sh, cx| {
                 let i = sh.settings_index("Models");
@@ -537,7 +741,11 @@ pub fn register(registry: &Registry, c: &Ctx) {
         .group("App")
         .hint("Install and choose the model plugins (Settings › Models)")
         .read_only(),
-        CommandSpec::new("remote.this", "This computer", IconName::Monitor, |_, _| {}).group("App").hint("lucem runs on this computer").checked(|_| true).read_only(),
+        CommandSpec::new("remote.this", "This computer", IconName::Monitor, |_, _| {})
+            .group("App")
+            .hint("lucem runs on this computer")
+            .checked(|_| true)
+            .read_only(),
         CommandSpec::new("remote.connect", "Connect to a lucem server…", IconName::Server, move |_, cx| {
             r1.update(cx, |s, cx| s.set_status("Asking the paired servers for their images…", cx));
             let st = r1.clone();
@@ -549,8 +757,16 @@ pub fn register(registry: &Registry, c: &Ctx) {
             .detach();
         })
         .group("App")
-        .hint("List the images of the servers this computer is paired with (lucem pair); open them from the server menu")
-        .enabled(|_| if !crate::data::remote::has_servers() { Err("No paired servers: `lucem pair <host:port> <code>` pairs this computer with one".into()) } else { Ok(()) }),
+        .hint(
+            "List the images of the servers this computer is paired with (lucem pair); open them from the server menu",
+        )
+        .enabled(|_| {
+            if !crate::data::remote::has_servers() {
+                Err("No paired servers: `lucem pair <host:port> <code>` pairs this computer with one".into())
+            } else {
+                Ok(())
+            }
+        }),
     ]);
     registry.extend(list);
     providers(registry, s);
@@ -598,18 +814,28 @@ struct RecipeArgs {
 fn recipe_commands(s: &Entity<Store>) -> Vec<CommandSpec> {
     let (s1, s2, s3) = (s.clone(), s.clone(), s.clone());
     vec![
-        CommandSpec::with_args::<SaveRecipeArgs>("pipeline.save_as_recipe", "Save as recipe", IconName::BookmarkPlus, move |a, _, cx| {
-            s1.update(cx, |s, cx| {
-                let name = a.name.unwrap_or_else(|| format!("recipe_{}", s.recipes().len() + 1));
-                s.save_as_recipe(&name, a.title, &a.expose, cx).map(|id| json!({ "op": id }))
-            })
-        })
+        CommandSpec::with_args::<SaveRecipeArgs>(
+            "pipeline.save_as_recipe",
+            "Save as recipe",
+            IconName::BookmarkPlus,
+            move |a, _, cx| {
+                s1.update(cx, |s, cx| {
+                    let name = a.name.unwrap_or_else(|| format!("recipe_{}", s.recipes().len() + 1));
+                    s.save_as_recipe(&name, a.title, &a.expose, cx).map(|id| json!({ "op": id }))
+                })
+            },
+        )
         .group("Automate")
         .hint("The selected node's result, as one op you can pin to Explore"),
-        CommandSpec::with_args::<RecipeArgs>("recipe.pin", "Pin a recipe to Explore", IconName::Pin, move |a, _, cx| {
-            let pinned = s2.update(cx, |s, cx| s.pin_recipe(&a.name, cx));
-            Ok(json!({ "pinned": pinned }))
-        })
+        CommandSpec::with_args::<RecipeArgs>(
+            "recipe.pin",
+            "Pin a recipe to Explore",
+            IconName::Pin,
+            move |a, _, cx| {
+                let pinned = s2.update(cx, |s, cx| s.pin_recipe(&a.name, cx));
+                Ok(json!({ "pinned": pinned }))
+            },
+        )
         .group("Automate")
         .hint("Show it in Explore's Analyze menu, or no longer"),
         CommandSpec::with_args::<RecipeArgs>("recipe.run", "Run a recipe", IconName::Play, move |a, _, cx| {
@@ -666,7 +892,12 @@ struct ClassArgs {
 /// Makes the class `name` when there is none.
 fn ensure_class(s: &mut Store, name: &str, cx: &mut gpui_kit::Context<Store>) {
     if s.doc.class(name).is_none() {
-        let class = crate::domain::annotation::ClassDoc { name: name.to_string(), color: crate::data::objects::hashed_color(name), visible: true, opacity: 1.0 };
+        let class = crate::domain::annotation::ClassDoc {
+            name: name.to_string(),
+            color: crate::data::objects::hashed_color(name),
+            visible: true,
+            opacity: 1.0,
+        };
         let _ = s.execute(Command::SetClass { class }, cx);
     }
 }
@@ -699,7 +930,20 @@ fn draw_shape(s: &mut Store, a: DrawArgs, cx: &mut gpui_kit::Context<Store>) -> 
     let class = a.class.unwrap_or_else(|| "Region".to_string());
     ensure_class(s, &class, cx);
     let before: std::collections::HashSet<String> = s.doc.annotations.iter().map(|a| a.id.clone()).collect();
-    s.execute(Command::AddAnnotation { annotation: Annotation { id: String::new(), image, shape, class: class.clone(), note: String::new(), z: None } }, cx).map_err(|e| e.to_string())?;
+    s.execute(
+        Command::AddAnnotation {
+            annotation: Annotation {
+                id: String::new(),
+                image,
+                shape,
+                class: class.clone(),
+                note: String::new(),
+                z: None,
+            },
+        },
+        cx,
+    )
+    .map_err(|e| e.to_string())?;
     let id = s.doc.annotations.iter().find(|a| !before.contains(&a.id)).map(|a| a.id.clone()).unwrap_or_default();
     Ok(json!({ "id": id, "class": class }))
 }
@@ -747,16 +991,24 @@ fn base64(bytes: &[u8]) -> String {
 /// shapes outlined in their class colours; with the shapes' ids, classes and boxes in image pixels
 /// and the scale between the two.
 fn snapshot(s: &Store, max_side: usize) -> Result<Value, String> {
-    use lucem_view::{composite_bgra, ChannelDisplay};
+    use lucem_view::{ChannelDisplay, composite_bgra};
     let image = s.doc.active_image.clone().ok_or("Open an image first")?;
     let py = s.pyramids.get(&image).ok_or("The image is still opening")?;
     let img = s.doc.image(&image).ok_or("no such image")?;
-    let level = (0..py.levels.len()).find(|&l| py.levels[l].width.max(py.levels[l].height) <= max_side).unwrap_or(py.coarsest());
+    let level = (0..py.levels.len())
+        .find(|&l| py.levels[l].width.max(py.levels[l].height) <= max_side)
+        .unwrap_or(py.coarsest());
     let l = py.levels[level].clone();
     let plane = l.depth / 2;
     let mut planes = Vec::new();
     for (ch, c) in img.channels.iter().enumerate().filter(|(_, c)| c.visible) {
-        let d = ChannelDisplay { visible: true, color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0], min: c.min, max: c.max, gamma: c.gamma };
+        let d = ChannelDisplay {
+            visible: true,
+            color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0],
+            min: c.min,
+            max: c.max,
+            gamma: c.gamma,
+        };
         planes.push((py.read_region_at(level, ch, plane, 0, 0, l.width, l.height).map_err(|e| e.to_string())?, d));
     }
     let refs: Vec<(&[f32], ChannelDisplay)> = planes.iter().map(|(v, d)| (v.as_slice(), *d)).collect();
@@ -798,7 +1050,14 @@ fn snapshot(s: &Store, max_side: usize) -> Result<Value, String> {
         }
     }
     let mut png = Vec::new();
-    image::ImageEncoder::write_image(image::codecs::png::PngEncoder::new(&mut png), &rgb, w as u32, h as u32, image::ExtendedColorType::Rgb8).map_err(|e| e.to_string())?;
+    image::ImageEncoder::write_image(
+        image::codecs::png::PngEncoder::new(&mut png),
+        &rgb,
+        w as u32,
+        h as u32,
+        image::ExtendedColorType::Rgb8,
+    )
+    .map_err(|e| e.to_string())?;
     let full = &py.levels[0];
     let mut out = shapes_of(s, None);
     if let Some(m) = out.as_object_mut() {
@@ -822,7 +1081,14 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
                 Ok(images) if images.is_empty() => out.push(MenuItem::label(format!("{addr}: no images"))),
                 Ok(images) => {
                     out.push(MenuItem::label(addr.clone()));
-                    out.extend(images.iter().take(40).map(|p| MenuItem::run(p.clone(), "file.open", json!({"path": crate::data::remote::remote_name(&addr, p)})).icon(IconName::Image)));
+                    out.extend(images.iter().take(40).map(|p| {
+                        MenuItem::run(
+                            p.clone(),
+                            "file.open",
+                            json!({"path": crate::data::remote::remote_name(&addr, p)}),
+                        )
+                        .icon(IconName::Image)
+                    }));
                 }
                 Err(e) => out.push(MenuItem::label(e)),
             }
@@ -835,19 +1101,36 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
             return vec![];
         }
         let mut out = vec![MenuItem::Separator, MenuItem::label("Recent")];
-        out.extend(recent.iter().take(8).map(|p| MenuItem::run(crate::data::store::display_name(p), "file.open", json!({"path": p}))));
+        out.extend(
+            recent
+                .iter()
+                .take(8)
+                .map(|p| MenuItem::run(crate::data::store::display_name(p), "file.open", json!({"path": p}))),
+        );
         out
     });
     let store = s.clone();
     registry.provide("image.channels", move |cx| {
         let s = store.read(cx);
         let Some(img) = s.doc.active() else { return vec![MenuItem::label("No image open")] };
-        img.channels.iter().enumerate().map(|(k, c)| MenuItem::run(c.label.clone(), "image.channel", json!({"index": k})).checked(c.visible)).collect()
+        img.channels
+            .iter()
+            .enumerate()
+            .map(|(k, c)| MenuItem::run(c.label.clone(), "image.channel", json!({"index": k})).checked(c.visible))
+            .collect()
     });
     let store = s.clone();
     registry.provide("image.images", move |cx| {
         let s = store.read(cx);
-        s.doc.images.iter().map(|i| MenuItem::run(i.name.clone(), "image.select", json!({"id": i.id})).icon(IconName::Image).checked(s.doc.active_image.as_deref() == Some(i.id.as_str()))).collect()
+        s.doc
+            .images
+            .iter()
+            .map(|i| {
+                MenuItem::run(i.name.clone(), "image.select", json!({"id": i.id}))
+                    .icon(IconName::Image)
+                    .checked(s.doc.active_image.as_deref() == Some(i.id.as_str()))
+            })
+            .collect()
     });
     #[cfg(not(target_family = "wasm"))]
     {
@@ -862,7 +1145,11 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
                 .filter_map(|n| saved.iter().find(|r| &r.name == n))
                 .map(|r| MenuItem::run(r.title.clone(), "recipe.run", json!({ "name": r.name })).icon(IconName::Play))
                 .collect();
-            if pinned.is_empty() { vec![MenuItem::label("No pinned recipes (Pipeline › Save as recipe, then pin it)")] } else { pinned }
+            if pinned.is_empty() {
+                vec![MenuItem::label("No pinned recipes (Pipeline › Save as recipe, then pin it)")]
+            } else {
+                pinned
+            }
         });
         let store = s.clone();
         registry.provide("recipes.all", move |cx| {
@@ -876,19 +1163,42 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
                 .collect()
         });
     }
-    registry.provide("view.kinds", |_| ViewKind::ALL.iter().map(|k| MenuItem::run(format!("{}: {}", k.title(), k.hint()), "view.show", json!({"kind": k.title()})).icon(k.icon())).collect());
+    registry.provide("view.kinds", |_| {
+        ViewKind::ALL
+            .iter()
+            .map(|k| {
+                MenuItem::run(format!("{}: {}", k.title(), k.hint()), "view.show", json!({"kind": k.title()}))
+                    .icon(k.icon())
+            })
+            .collect()
+    });
     registry.provide("view.add_kinds", |_| {
-        let mut out: Vec<MenuItem> = ViewKind::ALL.iter().map(|k| MenuItem::run(format!("Add a {} view", k.title()), "view.add", json!({"kind": k.title()})).icon(k.icon())).collect();
+        let mut out: Vec<MenuItem> = ViewKind::ALL
+            .iter()
+            .map(|k| {
+                MenuItem::run(format!("Add a {} view", k.title()), "view.add", json!({"kind": k.title()}))
+                    .icon(k.icon())
+            })
+            .collect();
         out.push(MenuItem::command("view.close"));
         out.push(MenuItem::Separator);
-        out.extend(Arrangement::ALL.iter().map(|h| MenuItem::run(format!("Arrange: {}", h.title()), "view.arrange", json!({"how": h.title()}))));
+        out.extend(
+            Arrangement::ALL
+                .iter()
+                .map(|h| MenuItem::run(format!("Arrange: {}", h.title()), "view.arrange", json!({"how": h.title()}))),
+        );
         out
     });
     registry.provide("process.families", |_| {
         operations()
             .into_iter()
             .map(|c| {
-                let items = c.items.iter().filter(|i| matches!(i.template, Template::Op(_))).map(|i| MenuItem::command(op_id(&i.label))).collect();
+                let items = c
+                    .items
+                    .iter()
+                    .filter(|i| matches!(i.template, Template::Op(_)))
+                    .map(|i| MenuItem::command(op_id(&i.label)))
+                    .collect();
                 MenuItem::submenu_with_icon(c.name, c.icon, items)
             })
             .collect()
@@ -926,13 +1236,35 @@ pub fn explore_menus() -> Vec<MenuSpec> {
     let tools = |ts: &[Tool]| ts.iter().map(|t| c(&tool_id(*t))).collect::<Vec<_>>();
     let mut shapes = vec![MenuItem::label("Select")];
     shapes.extend(tools(&[Tool::Select, Tool::Marquee]));
-    shapes.push(MenuItem::submenu_with_icon("Combine the selected shapes", IconName::SquaresUnite, ShapeOp::ALL.iter().map(|o| c(&format!("shapes.{}", o.title().to_lowercase()))).collect()));
+    shapes.push(MenuItem::submenu_with_icon(
+        "Combine the selected shapes",
+        IconName::SquaresUnite,
+        ShapeOp::ALL.iter().map(|o| c(&format!("shapes.{}", o.title().to_lowercase()))).collect(),
+    ));
     shapes.push(c("shapes.tile_grid"));
     shapes.push(MenuItem::Separator);
     shapes.push(MenuItem::label("Draw"));
-    shapes.extend(tools(&[Tool::Rect, Tool::Ellipse, Tool::Polygon, Tool::Lasso, Tool::Point, Tool::Brush, Tool::Eraser, Tool::Wand, Tool::Threshold, Tool::Segment]));
+    shapes.extend(tools(&[
+        Tool::Rect,
+        Tool::Ellipse,
+        Tool::Polygon,
+        Tool::Lasso,
+        Tool::Point,
+        Tool::Brush,
+        Tool::Eraser,
+        Tool::Wand,
+        Tool::Threshold,
+        Tool::Segment,
+    ]));
     shapes.push(MenuItem::Separator);
-    shapes.push(MenuItem::submenu_with_icon("Combine the selected masks", IconName::Combine, ["union", "intersect", "subtract", "invert", "grow", "shrink"].iter().map(|m| c(&format!("mask.{m}"))).collect()));
+    shapes.push(MenuItem::submenu_with_icon(
+        "Combine the selected masks",
+        IconName::Combine,
+        ["union", "intersect", "subtract", "invert", "grow", "shrink"]
+            .iter()
+            .map(|m| c(&format!("mask.{m}")))
+            .collect(),
+    ));
     shapes.extend([MenuItem::Separator, MenuItem::label("Measure")]);
     shapes.extend(tools(&[Tool::Ruler, Tool::Probe]));
     shapes.extend([MenuItem::Separator, c("edit.delete_selection")]);
@@ -949,7 +1281,11 @@ pub fn explore_menus() -> Vec<MenuSpec> {
                 c("view.crosshair"),
                 c("view.rulers"),
                 MenuItem::Separator,
-                MenuItem::submenu_with_icon("This view shows", IconName::LayoutGrid, vec![MenuItem::provided("view.kinds")]),
+                MenuItem::submenu_with_icon(
+                    "This view shows",
+                    IconName::LayoutGrid,
+                    vec![MenuItem::provided("view.kinds")],
+                ),
                 MenuItem::submenu_with_icon("Views", IconName::SquarePlus, vec![MenuItem::provided("view.add_kinds")]),
                 c("view.link"),
                 c("view.pipeline_dock"),
@@ -963,12 +1299,31 @@ pub fn explore_menus() -> Vec<MenuSpec> {
         ),
         MenuSpec::new(
             "Image",
-            vec![MenuItem::label("Channels shown"), MenuItem::provided("image.channels"), MenuItem::Separator, MenuItem::label("Images of the project"), MenuItem::provided("image.images"), MenuItem::Separator, c("file.open_image"), c("image.remove")],
+            vec![
+                MenuItem::label("Channels shown"),
+                MenuItem::provided("image.channels"),
+                MenuItem::Separator,
+                MenuItem::label("Images of the project"),
+                MenuItem::provided("image.images"),
+                MenuItem::Separator,
+                c("file.open_image"),
+                c("image.remove"),
+            ],
         ),
         MenuSpec::new("Shapes", shapes),
-        MenuSpec::new("Process", vec![c("process.gallery"), c("process.find"), MenuItem::Separator, MenuItem::label("A step on the shown channel"), MenuItem::provided("process.families")]),
+        MenuSpec::new(
+            "Process",
+            vec![
+                c("process.gallery"),
+                c("process.find"),
+                MenuItem::Separator,
+                MenuItem::label("A step on the shown channel"),
+                MenuItem::provided("process.families"),
+            ],
+        ),
         MenuSpec::new("Analyze", {
-            let mut items: Vec<MenuItem> = crate::plugin::views().iter().flat_map(|p| p.menu_items("Analyze")).collect();
+            let mut items: Vec<MenuItem> =
+                crate::plugin::views().iter().flat_map(|p| p.menu_items("Analyze")).collect();
             items.extend([
                 MenuItem::label("Recipes"),
                 MenuItem::provided("recipes.pinned"),
@@ -983,22 +1338,20 @@ pub fn explore_menus() -> Vec<MenuSpec> {
     ]
     .into_iter()
     .chain(crate::plugin::views().iter().flat_map(|p| p.menus()))
-    .chain([
-        MenuSpec::new(
-            "Automate",
-            vec![
-                MenuItem::label("Pipeline"),
-                c("shell.workspace.pipeline"),
-                c("view.pipeline_dock"),
-                c("pipeline.save_as_recipe"),
-                MenuItem::Separator,
-                MenuItem::label("Scripts (Python, Rust)"),
-                c("script.new_python"),
-                c("script.new_rust"),
-                c("analyze.code"),
-            ],
-        ),
-    ])
+    .chain([MenuSpec::new(
+        "Automate",
+        vec![
+            MenuItem::label("Pipeline"),
+            c("shell.workspace.pipeline"),
+            c("view.pipeline_dock"),
+            c("pipeline.save_as_recipe"),
+            MenuItem::Separator,
+            MenuItem::label("Scripts (Python, Rust)"),
+            c("script.new_python"),
+            c("script.new_rust"),
+            c("analyze.code"),
+        ],
+    )])
     .collect()
 }
 

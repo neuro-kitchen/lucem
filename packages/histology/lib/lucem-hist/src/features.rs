@@ -22,7 +22,16 @@ pub fn add_smoothed(objects: &mut [HistObject], fwhm_um: f64, pixel_um: f64) {
         grid.entry(key(o.centroid)).or_default().push(i);
     }
     let prefix = format!("Smoothed: {} µm: ", trim(fwhm_um));
-    let names: Vec<Vec<(String, f64)>> = objects.iter().map(|o| o.measurements.iter().filter(|(k, v)| v.is_finite() && !k.starts_with("Smoothed: ")).map(|(k, v)| (k.clone(), *v)).collect()).collect();
+    let names: Vec<Vec<(String, f64)>> = objects
+        .iter()
+        .map(|o| {
+            o.measurements
+                .iter()
+                .filter(|(k, v)| v.is_finite() && !k.starts_with("Smoothed: "))
+                .map(|(k, v)| (k.clone(), *v))
+                .collect()
+        })
+        .collect();
     let mut results: Vec<Vec<(String, f64)>> = Vec::with_capacity(objects.len());
     for o in objects.iter() {
         let (kx, ky) = key(o.centroid);
@@ -69,7 +78,11 @@ mod tests {
         let mut objs: Vec<HistObject> = (0..3)
             .map(|i| {
                 let x = [0.0, 4.0, 1000.0][i];
-                let mut o = HistObject::new(i as u32, ObjectKind::Cell, vec![[x, 0.0], [x + 1.0, 0.0], [x + 1.0, 1.0], [x, 1.0]]);
+                let mut o = HistObject::new(
+                    i as u32,
+                    ObjectKind::Cell,
+                    vec![[x, 0.0], [x + 1.0, 0.0], [x + 1.0, 1.0], [x, 1.0]],
+                );
                 o.measurements.insert("Area".into(), [10.0, 30.0, 100.0][i]);
                 o
             })

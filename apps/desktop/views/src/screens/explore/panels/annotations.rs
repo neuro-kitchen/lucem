@@ -3,16 +3,19 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, Icon, Sizable as _};
+use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{div, px, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _};
+use gpui_kit::{
+    AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, px,
+};
 
 use crate::data::store::Store;
 use crate::domain::annotation::{ClassDoc, Shape};
 use crate::domain::command::Command;
 use crate::screens::explore::canvas::ImageCanvas;
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{format_area, format_length, group_digits, list_row, swatch, Section};
+use crate::ui::widgets::{Section, format_area, format_length, group_digits, list_row, swatch};
 
 /// Rows listed at most.
 const LISTED: usize = 300;
@@ -36,13 +39,19 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                 .cursor_pointer()
                 .when(active, |d| d.bg(color::accent().opacity(0.25)))
                 .when(!active, |d| d.hover(|d| d.bg(color::control())))
-                .child(Button::new(SharedString::from(format!("class-eye-{}", c.name))).ghost().xsmall().icon(Icon::new(if c.visible { IconName::Eye } else { IconName::EyeOff })).on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    let class = ClassDoc { visible: !cls1.visible, ..cls1.clone() };
-                    st1.update(cx, |s, cx| {
-                        let _ = s.execute(Command::SetClass { class }, cx);
-                    });
-                }))
+                .child(
+                    Button::new(SharedString::from(format!("class-eye-{}", c.name)))
+                        .ghost()
+                        .xsmall()
+                        .icon(Icon::new(if c.visible { IconName::Eye } else { IconName::EyeOff }))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            let class = ClassDoc { visible: !cls1.visible, ..cls1.clone() };
+                            st1.update(cx, |s, cx| {
+                                let _ = s.execute(Command::SetClass { class }, cx);
+                            });
+                        }),
+                )
                 .child(swatch(c.color, 12.))
                 .child(div().flex_1().text_sm().child(c.name.clone()))
                 .child(div().text_xs().text_color(color::text_muted()).child(group_digits(n)))
@@ -57,20 +66,34 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
     for a in list.iter().rev().take(LISTED) {
         let measure = match (&a.shape, a.shape.area()) {
             (_, Some(area)) => format_area(area, um),
-            (Shape::Line { .. }, _) | (Shape::Stroke { .. }, _) => a.shape.length().map_or(String::new(), |l| format_length(l, um)),
+            (Shape::Line { .. }, _) | (Shape::Stroke { .. }, _) => {
+                a.shape.length().map_or(String::new(), |l| format_length(l, um))
+            }
             _ => String::new(),
         };
         let selected = s.sel.shapes.contains(&a.id);
         let (store, canvas, id) = (store.clone(), canvas.clone(), a.id.clone());
         let (bx0, by0, bx1, by1) = a.shape.bounds();
         let centre = [(bx0 + bx1) / 2.0, (by0 + by1) / 2.0];
-        rows = rows.child(list_row(SharedString::from(format!("ann-{}", a.id)), None, format!("{} · {}", a.shape.kind(), a.class), measure, selected, cx).on_click(move |_, _, cx| {
-            let id = id.clone();
-            store.update(cx, |s, cx| s.select([id], cx));
-            canvas.update(cx, |c, cx| c.reveal(centre, cx));
-        }));
+        rows = rows.child(
+            list_row(
+                SharedString::from(format!("ann-{}", a.id)),
+                None,
+                format!("{} · {}", a.shape.kind(), a.class),
+                measure,
+                selected,
+                cx,
+            )
+            .on_click(move |_, _, cx| {
+                let id = id.clone();
+                store.update(cx, |s, cx| s.select([id], cx));
+                canvas.update(cx, |c, cx| c.reveal(centre, cx));
+            }),
+        );
     }
-    let more = (list.len() > LISTED).then(|| div().text_xs().text_color(color::text_muted()).child(format!("{} more (see Analyze)", list.len() - LISTED)));
+    let more = (list.len() > LISTED).then(|| {
+        div().text_xs().text_color(color::text_muted()).child(format!("{} more (see Analyze)", list.len() - LISTED))
+    });
     v_flex()
         .id("annotations-panel")
         .size_full()
@@ -80,7 +103,14 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
         .child(Section::new("Classes").child(classes))
         .child(
             Section::new(format!("On this image · {}", group_digits(list.len())))
-                .when(list.is_empty(), |d| d.child(div().text_xs().text_color(color::text_muted()).child("Draw with the tools on the canvas (M O P L N B E W T R).")))
+                .when(list.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .text_xs()
+                            .text_color(color::text_muted())
+                            .child("Draw with the tools on the canvas (M O P L N B E W T R)."),
+                    )
+                })
                 .child(rows)
                 .children(more),
         )

@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kitchen_engine::{Context, Domain, EngineError, Graph, Piece, PortType as Type};
+use lucem::io::{Pyramid, Sample, WriterOptions, ZarrWriter};
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{Block, Shape, Zyx};
-use lucem::io::{Pyramid, Sample, WriterOptions, ZarrWriter};
 use lucem_data::stitch::LabelStitcher;
 use lucem_data::table::Table;
 use lucem_data::{APP, ImageDomain, PortType, Value};

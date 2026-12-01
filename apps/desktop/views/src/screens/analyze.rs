@@ -16,41 +16,42 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Placement;
+use gpui_kit::base::dock::{DockArea, DockLayout, Panel as BasePanel, PanelEvent};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::dock::{Panel, panel_handle};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use kitchen_ui::widgets::{CodeLanguage, CodeView};
-use gpui_kit::base::dock::{DockArea, DockLayout, Panel as BasePanel, PanelEvent};
-use gpui_kit::base::Placement;
-use gpui_kit::component::dock::{panel_handle, Panel};
 
 use crate::ui::container::{self, AddViewDialog, DialogEvent, ViewOption};
 use gpui_kit::EventEmitter;
-use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    canvas, div, fill, img, point, px, size, App, AppContext as _, Bounds, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, RenderImage, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window,
+    App, AppContext as _, Bounds, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Task, WeakEntity, Window, canvas, div, fill, img, point, px, size,
 };
-use lucem::io::Pyramid;
-use lucem_view::{bgra_image, composite_bgra, ChannelDisplay};
 use kitchen_table::{ColumnData, Table as DataFrame};
+use lucem::io::Pyramid;
+use lucem_view::{ChannelDisplay, bgra_image, composite_bgra};
 
 use crate::data::results::centroid_l0;
 use crate::data::script::{self, Language};
 use crate::data::store::{AppEvent, Store};
-use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
-use serde_json::json;
-use crate::domain::annotation::{rasterize, Annotation};
+use crate::domain::annotation::{Annotation, rasterize};
 use crate::domain::graph::NodeKind;
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{group_digits, EmptyState, MenuSelect, Section};
+use crate::ui::widgets::{EmptyState, MenuSelect, Section, group_digits};
+use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
+use serde_json::json;
 
 /// Preview side (px) and column width.
 const PREVIEW: f32 = 44.;
 const COL_W: f32 = 124.;
 
 /// The table as the filters, the sort and the plots read it (kitchen-table).
-use kitchen_table::{parse_csv, short_num, TableView as Model};
+use kitchen_table::{TableView as Model, parse_csv, short_num};
 
 /// A run of code on the table.
 #[derive(Clone)]
@@ -202,7 +203,9 @@ pub struct AnalyzeView {
 impl AnalyzeView {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search every column…"));
-        let editor = cx.new(|cx| CodeView::new(CodeLanguage::Python, script::table_template(Language::Python), window, cx).editable(true));
+        let editor = cx.new(|cx| {
+            CodeView::new(CodeLanguage::Python, script::table_template(Language::Python), window, cx).editable(true)
+        });
         let subs = vec![
             cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
                 if matches!(e, AppEvent::Document(_) | AppEvent::Results) {
@@ -214,7 +217,9 @@ impl AnalyzeView {
         let me = cx.weak_entity();
         let dock = container::new_dock("analyze", window, cx);
         let table_panel = cx.new(|cx| AnalyzePanel::new(me, PanelKind::Table, cx));
-        dock.update(cx, |d, cx| d.set_center(DockLayout::tabs().panel_view(panel_handle(table_panel.clone()), cx), window, cx));
+        dock.update(cx, |d, cx| {
+            d.set_center(DockLayout::tabs().panel_view(panel_handle(table_panel.clone()), cx), window, cx)
+        });
         Self {
             dock,
             table_panel: Some(table_panel),
@@ -264,7 +269,19 @@ impl AnalyzeView {
         let n_cells = s.objects.cell_count(&img);
         let anns: Vec<Annotation> = s.doc.annotations_of(&img).cloned().collect();
         let colors: HashMap<String, [u8; 3]> = s.doc.classes.iter().map(|c| (c.name.clone(), c.color)).collect();
-        let notes: HashMap<String, String> = anns.iter().map(|a| (a.id.clone(), if a.note.is_empty() { format!("{} {}", a.shape.kind(), a.id) } else { a.note.lines().next().unwrap_or_default().to_string() })).collect();
+        let notes: HashMap<String, String> = anns
+            .iter()
+            .map(|a| {
+                (
+                    a.id.clone(),
+                    if a.note.is_empty() {
+                        format!("{} {}", a.shape.kind(), a.id)
+                    } else {
+                        a.note.lines().next().unwrap_or_default().to_string()
+                    },
+                )
+            })
+            .collect();
         // Built off the UI thread with the tables (empty until then)
         let h = s.hierarchy_if_current(&img).unwrap_or_default();
         let in_sub = |id: &str| h.in_subtree.get(id).copied().unwrap_or(0);
@@ -289,7 +306,11 @@ impl AnalyzeView {
                     None => Icon::new(IconName::Image).small().into_any_element(),
                 })
                 .child(div().flex_1().min_w_0().truncate().text_sm().child(name))
-                .child(div().flex_none().text_xs().text_color(color::text_muted()).child(if count > 0 { format!("{} cells", group_digits(count)) } else { String::new() }))
+                .child(div().flex_none().text_xs().text_color(color::text_muted()).child(if count > 0 {
+                    format!("{} cells", group_digits(count))
+                } else {
+                    String::new()
+                }))
                 .on_click(move |_, _, cx| {
                     let key = key.clone();
                     let _ = me.update(cx, |a, cx| {
@@ -300,18 +321,29 @@ impl AnalyzeView {
                     });
                 })
         };
-        let mut col = v_flex().gap(px(1.)).child(div().text_base().font_weight(FontWeight::SEMIBOLD).pb(px(theme::XS)).child("Hierarchy")).child(row(None, 0, None, s.doc.active().map_or("Image".to_string(), |i| i.name.clone()), n_cells));
+        let mut col = v_flex()
+            .gap(px(1.))
+            .child(div().text_base().font_weight(FontWeight::SEMIBOLD).pb(px(theme::XS)).child("Hierarchy"))
+            .child(row(None, 0, None, s.doc.active().map_or("Image".to_string(), |i| i.name.clone()), n_cells));
         // Depth first, largest first at each level
         let mut stack: Vec<(String, usize)> = h.children(None).iter().rev().map(|r| (r.id.clone(), 1)).collect();
         let mut shown = 0;
         while let Some((id, depth)) = stack.pop() {
             if shown > 300 {
-                col = col.child(div().text_xs().text_color(color::text_muted()).child("… more regions (filter the Regions table)"));
+                col = col.child(
+                    div().text_xs().text_color(color::text_muted()).child("… more regions (filter the Regions table)"),
+                );
                 break;
             }
             shown += 1;
             let class = h.regions.iter().find(|r| r.id == id).map(|r| r.class.clone()).unwrap_or_default();
-            col = col.child(row(Some(id.clone()), depth, Some(colors.get(&class).copied().unwrap_or([150, 150, 150])), notes.get(&id).cloned().unwrap_or(id.clone()), in_sub(&id)));
+            col = col.child(row(
+                Some(id.clone()),
+                depth,
+                Some(colors.get(&class).copied().unwrap_or([150, 150, 150])),
+                notes.get(&id).cloned().unwrap_or(id.clone()),
+                in_sub(&id),
+            ));
             for c in h.children(Some(&id)).iter().rev() {
                 stack.push((c.id.clone(), depth + 1));
             }
@@ -324,7 +356,11 @@ impl AnalyzeView {
 
     /// What a Measure result's table is made from (its rows are shared, no copy) and the image's
     /// pixel size: the table itself is made off the UI thread ([`measure_frame`]).
-    fn measure_source(&self, view: &str, cx: &Context<Self>) -> Option<(crate::data::results::TableResult, Option<f64>)> {
+    fn measure_source(
+        &self,
+        view: &str,
+        cx: &Context<Self>,
+    ) -> Option<(crate::data::results::TableResult, Option<f64>)> {
         let s = self.store.read(cx);
         let a = s.analysis.as_ref()?;
         let t = a.tables.get(view)?.clone();
@@ -342,7 +378,8 @@ fn frame(cols: Vec<(String, ColumnData)>) -> Option<DataFrame> {
 fn measure_frame(t: &crate::data::results::TableResult, um: Option<f64>) -> Option<DataFrame> {
     let u1 = um.unwrap_or(1.0);
     let k = u1 * t.downsample;
-    let (mut label, mut area, mut x, mut y, mut diam, mut ecc, mut mean, mut max) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    let (mut label, mut area, mut x, mut y, mut diam, mut ecc, mut mean, mut max) =
+        (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
     for f in t.rows.iter() {
         label.push(f.label);
         area.push(f.area as f64 * k * k);
@@ -372,7 +409,17 @@ impl AnalyzeView {
     fn source_key(&self, cx: &Context<Self>) -> u64 {
         let s = self.store.read(cx);
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&self.tab, &self.scope, s.objects.rev, s.annotations_rev, s.doc.active_image.clone(), s.analysis.as_ref().map(|a| a.key), self.show_result, self.result.as_ref().map(|r| r.0)).hash(&mut h);
+        (
+            &self.tab,
+            &self.scope,
+            s.objects.rev,
+            s.annotations_rev,
+            s.doc.active_image.clone(),
+            s.analysis.as_ref().map(|a| a.key),
+            self.show_result,
+            self.result.as_ref().map(|r| r.0),
+        )
+            .hash(&mut h);
         h.finish()
     }
 
@@ -381,9 +428,10 @@ impl AnalyzeView {
     fn model(&mut self, cx: &mut Context<Self>) -> Option<Arc<Model>> {
         let key = self.source_key(cx);
         if let Some((k, m)) = &self.model
-            && *k == key {
-                return Some(m.clone());
-            }
+            && *k == key
+        {
+            return Some(m.clone());
+        }
         if self.building.as_ref().is_some_and(|(k, _)| *k == key) {
             return self.model.as_ref().map(|(_, m)| m.clone());
         }
@@ -396,7 +444,9 @@ impl AnalyzeView {
         let source = match (&self.result, self.show_result, &self.tab) {
             (Some((_, df)), true, _) => Some(Source::Ready(df.clone())),
             (_, _, None) => self.snapshot(cx).map(Source::Regions),
-            (_, _, Some(v)) if v == CELLS => self.snapshot(cx).map(|s| Source::Detections(s, false, self.scope.clone())),
+            (_, _, Some(v)) if v == CELLS => {
+                self.snapshot(cx).map(|s| Source::Detections(s, false, self.scope.clone()))
+            }
             (_, _, Some(v)) if v == TILES => self.snapshot(cx).map(|s| Source::Detections(s, true, self.scope.clone())),
             (_, _, Some(v)) => self.measure_source(v, cx).map(|(t, um)| Source::Measure(t, um)),
         };
@@ -452,17 +502,22 @@ impl AnalyzeView {
         })
     }
 
-
     /// The filter of each column that has one.
     fn filter_values(&self, m: &Model, cx: &Context<Self>) -> Vec<(usize, String)> {
-        m.names.iter().enumerate().filter_map(|(c, n)| self.filters.get(n).map(|i| (c, i.read(cx).value().to_string()))).filter(|(_, f)| !f.trim().is_empty()).collect()
+        m.names
+            .iter()
+            .enumerate()
+            .filter_map(|(c, n)| self.filters.get(n).map(|i| (c, i.read(cx).value().to_string())))
+            .filter(|(_, f)| !f.trim().is_empty())
+            .collect()
     }
 
     /// The order of `m`'s rows, from the cache when the table, filters, search and sort are
     /// those it was made for.
     fn cached_order(&mut self, m: &Arc<Model>, cx: &Context<Self>) -> Arc<Vec<usize>> {
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (Arc::as_ptr(m) as usize, self.filter_values(m, cx), self.search.read(cx).value().to_string(), &self.sort).hash(&mut h);
+        (Arc::as_ptr(m) as usize, self.filter_values(m, cx), self.search.read(cx).value().to_string(), &self.sort)
+            .hash(&mut h);
         let key = h.finish();
         if let Some((k, o)) = &self.order_cache
             && *k == key
@@ -519,7 +574,19 @@ impl AnalyzeView {
         let o = list.iter().find(|o| o.id == id)?;
         let class = o.class.clone().unwrap_or_else(|| "Cell".into());
         let color = s.doc.class(&class).map_or([90, 200, 255], |c| c.color);
-        Some((Annotation { id: key.clone(), image: img, shape: crate::domain::annotation::Shape::Polygon { points: o.nucleus.clone().unwrap_or_else(|| o.roi.clone()) }, class, note: String::new(), z: None }, color))
+        Some((
+            Annotation {
+                id: key.clone(),
+                image: img,
+                shape: crate::domain::annotation::Shape::Polygon {
+                    points: o.nucleus.clone().unwrap_or_else(|| o.roi.clone()),
+                },
+                class,
+                note: String::new(),
+                z: None,
+            },
+            color,
+        ))
     }
 
     /// Makes the previews of the rows on screen that have none (off the UI thread).
@@ -531,7 +598,17 @@ impl AnalyzeView {
         let Some(img) = s.doc.active().cloned() else { return };
         let Some(py) = s.pyramids.get(&img.id).cloned() else { return };
         let cursor_z = s.cursor().map_or(0, |c| c[0]);
-        let displays: Vec<ChannelDisplay> = img.channels.iter().map(|c| ChannelDisplay { visible: c.visible, color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0], min: c.min, max: c.max, gamma: c.gamma }).collect();
+        let displays: Vec<ChannelDisplay> = img
+            .channels
+            .iter()
+            .map(|c| ChannelDisplay {
+                visible: c.visible,
+                color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0],
+                min: c.min,
+                max: c.max,
+                gamma: c.gamma,
+            })
+            .collect();
         let todo: Vec<(String, Annotation, [u8; 3])> = shapes
             .into_iter()
             .map(|(a, c)| (Self::preview_key(&a), a, c))
@@ -544,7 +621,11 @@ impl AnalyzeView {
         for (k, _, _) in &todo {
             self.pending.insert(k.clone());
         }
-        let work = cx.background_spawn(async move { todo.into_iter().filter_map(|(k, a, c)| preview(&py, &displays, &a, c, cursor_z).map(|i| (k, i))).collect::<Vec<_>>() });
+        let work = cx.background_spawn(async move {
+            todo.into_iter()
+                .filter_map(|(k, a, c)| preview(&py, &displays, &a, c, cursor_z).map(|i| (k, i)))
+                .collect::<Vec<_>>()
+        });
         self.preview_task = Some(cx.spawn(async move |this, cx| {
             let done = work.await;
             let _ = this.update(cx, |v, cx| {
@@ -592,7 +673,11 @@ impl AnalyzeView {
         self.running = true;
         self.code_error = None;
         cx.notify();
-        let work = cx.background_spawn(async move { script::run_table(lang, &code, &csv).and_then(|out| parse_csv(&out).map_err(|e| e.to_string())).map(|df| (df, code)) });
+        let work = cx.background_spawn(async move {
+            script::run_table(lang, &code, &csv)
+                .and_then(|out| parse_csv(&out).map_err(|e| e.to_string()))
+                .map(|df| (df, code))
+        });
         cx.spawn(async move |this, cx| {
             let done = work.await;
             let _ = this.update(cx, |v, cx| {
@@ -617,7 +702,22 @@ impl AnalyzeView {
     fn export_steps(&self, cx: &mut Context<Self>) {
         let Some(first) = self.steps.first() else { return };
         let lang = first.lang;
-        let codes: Vec<String> = self.steps.iter().map(|s| if s.lang == lang { s.code.clone() } else { format!("{} ({} step, run separately):\n{}", if lang == Language::Python { "#" } else { "//" }, s.lang.title(), s.code) }).collect();
+        let codes: Vec<String> = self
+            .steps
+            .iter()
+            .map(|s| {
+                if s.lang == lang {
+                    s.code.clone()
+                } else {
+                    format!(
+                        "{} ({} step, run separately):\n{}",
+                        if lang == Language::Python { "#" } else { "//" },
+                        s.lang.title(),
+                        s.code
+                    )
+                }
+            })
+            .collect();
         let folder = self.store.read(cx).folder().or_else(|| std::env::current_dir().ok()).unwrap_or_default();
         let path = folder.join(format!("table_steps.{}", lang.extension()));
         let msg = match std::fs::write(&path, script::export_steps(lang, &codes)) {
@@ -631,7 +731,14 @@ impl AnalyzeView {
     // Drawing
     // ------------------------------------------------------------------------
 
-    fn table(&mut self, m: &Model, order: &[usize], with_previews: bool, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn table(
+        &mut self,
+        m: &Model,
+        order: &[usize],
+        with_previews: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let me = cx.entity().downgrade();
         // The filter box of each column, made once
         for n in &m.names {
@@ -642,56 +749,77 @@ impl AnalyzeView {
             }
         }
         let pw = if with_previews { PREVIEW + 8.0 } else { 0.0 };
-        let header = h_flex().flex_none().bg(color::raised()).border_b_1().border_color(color::border()).when(with_previews, |d| d.child(div().flex_none().w(px(pw)))).children(m.names.iter().map(|n| {
-            let me = me.clone();
-            let (name, shown) = (n.clone(), self.sort.as_ref().filter(|(s, _)| s == n).map(|(_, d)| *d));
-            let arrow = match shown {
-                Some(true) => " ↓",
-                Some(false) => " ↑",
-                None => "",
-            };
-            div()
-                .id(SharedString::from(format!("col-{n}")))
-                .flex_none()
-                .w(px(COL_W))
-                .px(px(theme::SM))
-                .py(px(theme::XS))
-                .truncate()
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(if shown.is_some() { color::text() } else { color::text_muted() })
-                .cursor_pointer()
-                .hover(|d| d.bg(color::hover()))
-                .child(format!("{n}{arrow}"))
-                .on_click(move |_, _, cx| {
-                    let name = name.clone();
-                    let _ = me.update(cx, |a, cx| {
-                        // Ascending, descending, off
-                        a.sort = match &a.sort {
-                            Some((s, false)) if *s == name => Some((name, true)),
-                            Some((s, true)) if *s == name => None,
-                            _ => Some((name, false)),
-                        };
-                        cx.notify();
-                    });
-                })
-        }));
-        let filter_row = h_flex().flex_none().border_b_1().border_color(color::border()).when(with_previews, |d| d.child(div().flex_none().w(px(pw)))).children(m.names.iter().map(|n| div().flex_none().w(px(COL_W)).px(px(2.)).py(px(2.)).child(Input::new(&self.filters[n]).xsmall())));
+        let header = h_flex()
+            .flex_none()
+            .bg(color::raised())
+            .border_b_1()
+            .border_color(color::border())
+            .when(with_previews, |d| d.child(div().flex_none().w(px(pw))))
+            .children(m.names.iter().map(|n| {
+                let me = me.clone();
+                let (name, shown) = (n.clone(), self.sort.as_ref().filter(|(s, _)| s == n).map(|(_, d)| *d));
+                let arrow = match shown {
+                    Some(true) => " ↓",
+                    Some(false) => " ↑",
+                    None => "",
+                };
+                div()
+                    .id(SharedString::from(format!("col-{n}")))
+                    .flex_none()
+                    .w(px(COL_W))
+                    .px(px(theme::SM))
+                    .py(px(theme::XS))
+                    .truncate()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if shown.is_some() { color::text() } else { color::text_muted() })
+                    .cursor_pointer()
+                    .hover(|d| d.bg(color::hover()))
+                    .child(format!("{n}{arrow}"))
+                    .on_click(move |_, _, cx| {
+                        let name = name.clone();
+                        let _ = me.update(cx, |a, cx| {
+                            // Ascending, descending, off
+                            a.sort = match &a.sort {
+                                Some((s, false)) if *s == name => Some((name, true)),
+                                Some((s, true)) if *s == name => None,
+                                _ => Some((name, false)),
+                            };
+                            cx.notify();
+                        });
+                    })
+            }));
+        let filter_row = h_flex()
+            .flex_none()
+            .border_b_1()
+            .border_color(color::border())
+            .when(with_previews, |d| d.child(div().flex_none().w(px(pw))))
+            .children(m.names.iter().map(|n| {
+                div().flex_none().w(px(COL_W)).px(px(2.)).py(px(2.)).child(Input::new(&self.filters[n]).xsmall())
+            }));
         // Every row reachable: a virtual list (only the rows on screen are made), in a grid as wide
         // as its columns that scrolls sideways with its header
         let width = pw + m.names.len() as f32 * COL_W;
         // The list scrolls both ways itself: the wheel scrolls up and down, Shift+wheel or a
         // sideways swipe across. (Inside a sideways-only scroller, GPUI turns the wheel into a
         // sideways scroll and the rows never move.)
-        let list = gpui_kit::uniform_list("analyze-rows", order.len(), cx.processor(|this, range: std::ops::Range<usize>, _, cx| this.rows(range, cx)))
-            .with_horizontal_sizing_behavior(gpui_kit::ListHorizontalSizingBehavior::Unconstrained)
-            .track_scroll(&self.rows_scroll)
-            .flex_1()
-            .min_h_0()
-            .w_full();
+        let list = gpui_kit::uniform_list(
+            "analyze-rows",
+            order.len(),
+            cx.processor(|this, range: std::ops::Range<usize>, _, cx| this.rows(range, cx)),
+        )
+        .with_horizontal_sizing_behavior(gpui_kit::ListHorizontalSizingBehavior::Unconstrained)
+        .track_scroll(&self.rows_scroll)
+        .flex_1()
+        .min_h_0()
+        .w_full();
         // The header and the filters move sideways with the rows
         let dx = self.rows_scroll.0.borrow().base_handle.offset().x;
-        let head = div().flex_none().w_full().overflow_hidden().child(v_flex().w(px(width)).ml(dx).child(header).child(filter_row));
+        let head = div()
+            .flex_none()
+            .w_full()
+            .overflow_hidden()
+            .child(v_flex().w(px(width)).ml(dx).child(header).child(filter_row));
         v_flex().id("analyze-table").flex_1().min_h_0().w_full().child(head).child(list)
     }
 
@@ -701,7 +829,8 @@ impl AnalyzeView {
         let pw = if with_previews { PREVIEW + 8.0 } else { 0.0 };
         // Previews of the rows on screen
         if with_previews {
-            let shapes: Vec<(Annotation, [u8; 3])> = range.clone().filter_map(|i| order.get(i)).filter_map(|&r| self.row_shape(&m, r, cx)).collect();
+            let shapes: Vec<(Annotation, [u8; 3])> =
+                range.clone().filter_map(|i| order.get(i)).filter_map(|&r| self.row_shape(&m, r, cx)).collect();
             self.request_previews(shapes, cx);
         }
         let s = self.store.read(cx);
@@ -716,11 +845,18 @@ impl AnalyzeView {
             let thumb = with_previews.then(|| {
                 let p = self.row_shape(&m, r, cx).and_then(|(a, _)| self.previews.get(&Self::preview_key(&a)).cloned());
                 div().flex_none().w(px(pw)).p(px(4.)).child(match p {
-                    Some(p) => div().size(px(PREVIEW)).rounded(px(3.)).overflow_hidden().bg(gpui_kit::black()).child(img(p).size_full()).into_any_element(),
+                    Some(p) => div()
+                        .size(px(PREVIEW))
+                        .rounded(px(3.))
+                        .overflow_hidden()
+                        .bg(gpui_kit::black())
+                        .child(img(p).size_full())
+                        .into_any_element(),
                     None => div().size(px(PREVIEW)).rounded(px(3.)).bg(color::control()).into_any_element(),
                 })
             });
-            let picked = id.as_ref().is_some_and(|i| selected.contains(i)) || object.as_ref().is_some_and(|o| picked_objects.contains(o));
+            let picked = id.as_ref().is_some_and(|i| selected.contains(i))
+                || object.as_ref().is_some_and(|o| picked_objects.contains(o));
             let store = self.store.clone();
             out.push(
                 div()
@@ -735,7 +871,16 @@ impl AnalyzeView {
                     .cursor_pointer()
                     .hover(|d| d.bg(color::hover()))
                     .children(thumb)
-                    .children((0..m.names.len()).map(|c| div().flex_none().w(px(COL_W)).px(px(theme::SM)).truncate().text_sm().font_family("monospace").child(m.text[c][r].clone())))
+                    .children((0..m.names.len()).map(|c| {
+                        div()
+                            .flex_none()
+                            .w(px(COL_W))
+                            .px(px(theme::SM))
+                            .truncate()
+                            .text_sm()
+                            .font_family("monospace")
+                            .child(m.text[c][r].clone())
+                    }))
                     .on_click(move |e, _, cx| {
                         let additive = e.modifiers().shift || e.modifiers().control || e.modifiers().platform;
                         if let Some(id) = &id {
@@ -761,7 +906,11 @@ impl AnalyzeView {
         self.plots.push(PlotView { id, kind, x: None, y: None, group: None });
         let me = cx.weak_entity();
         let panel = cx.new(|cx| AnalyzePanel::new(me, PanelKind::Plot(id), cx));
-        let next_to = self.plot_panels.last().map(|(_, p)| (p.entity_id(), Placement::Right)).or_else(|| self.table_panel.as_ref().map(|p| (p.entity_id(), Placement::Bottom)));
+        let next_to = self
+            .plot_panels
+            .last()
+            .map(|(_, p)| (p.entity_id(), Placement::Right))
+            .or_else(|| self.table_panel.as_ref().map(|p| (p.entity_id(), Placement::Bottom)));
         self.plot_panels.push((id, panel.clone()));
         self.place(panel, next_to, window, cx);
     }
@@ -778,7 +927,13 @@ impl AnalyzeView {
         self.place(panel, next_to, window, cx);
     }
 
-    fn place(&mut self, panel: Entity<AnalyzePanel>, next_to: Option<(gpui_kit::EntityId, Placement)>, window: &mut Window, cx: &mut Context<Self>) {
+    fn place(
+        &mut self,
+        panel: Entity<AnalyzePanel>,
+        next_to: Option<(gpui_kit::EntityId, Placement)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         container::add_beside(&self.dock, panel, next_to, window, cx);
         cx.notify();
     }
@@ -788,7 +943,8 @@ impl AnalyzeView {
         let table = ViewOption::new("Table", IconName::Table2, "The rows, filtered, searched and sorted");
         let mut out = vec![if self.table_panel.is_some() { table.unavailable("Already shown") } else { table }];
         out.extend(Plot::ALL.iter().map(|k| ViewOption::new(k.title(), k.icon(), k.hint())));
-        let activity = ViewOption::new("Activity", IconName::ChartGantt, "What you and the agent did, as a timeline of episodes");
+        let activity =
+            ViewOption::new("Activity", IconName::ChartGantt, "What you and the agent did, as a timeline of episodes");
         out.push(if self.activity_panel.is_some() { activity.unavailable("Already shown") } else { activity });
         out
     }
@@ -803,7 +959,11 @@ impl AnalyzeView {
         }
         let me = cx.weak_entity();
         let panel = cx.new(|cx| AnalyzePanel::new(me, PanelKind::Activity, cx));
-        let next_to = self.plot_panels.last().map(|(_, p)| (p.entity_id(), Placement::Bottom)).or_else(|| self.table_panel.as_ref().map(|p| (p.entity_id(), Placement::Bottom)));
+        let next_to = self
+            .plot_panels
+            .last()
+            .map(|(_, p)| (p.entity_id(), Placement::Bottom))
+            .or_else(|| self.table_panel.as_ref().map(|p| (p.entity_id(), Placement::Bottom)));
         self.activity_panel = Some(panel.clone());
         self.place(panel, next_to, window, cx);
     }
@@ -835,8 +995,14 @@ impl AnalyzeView {
     }
 
     /// Lays the views out as `how`: the table, then the plots.
-    pub(crate) fn arrange(&mut self, how: crate::data::store::Arrangement, window: &mut Window, cx: &mut Context<Self>) {
-        let panels: Vec<Entity<AnalyzePanel>> = self.table_panel.iter().cloned().chain(self.plot_panels.iter().map(|(_, p)| p.clone())).collect();
+    pub(crate) fn arrange(
+        &mut self,
+        how: crate::data::store::Arrangement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panels: Vec<Entity<AnalyzePanel>> =
+            self.table_panel.iter().cloned().chain(self.plot_panels.iter().map(|(_, p)| p.clone())).collect();
         if panels.is_empty() {
             return;
         }
@@ -861,16 +1027,36 @@ impl AnalyzeView {
     /// The table view's content: the note, then the table.
     fn table_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let Some((m, order, previews)) = self.shown.clone() else {
-            return div().size_full().p(px(theme::MD)).text_sm().text_color(color::text_muted()).child("Making the table…").into_any_element();
+            return div()
+                .size_full()
+                .p(px(theme::MD))
+                .text_sm()
+                .text_color(color::text_muted())
+                .child("Making the table…")
+                .into_any_element();
         };
         let note = self.note.clone();
         let table = self.table(&m, &order, previews, window, cx).into_any_element();
-        v_flex().size_full().bg(color::panel()).child(div().flex_none().px(px(theme::MD)).py(px(theme::SM)).text_xs().text_color(color::text_muted()).child(note)).child(table).into_any_element()
+        v_flex()
+            .size_full()
+            .bg(color::panel())
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(theme::MD))
+                    .py(px(theme::SM))
+                    .text_xs()
+                    .text_color(color::text_muted())
+                    .child(note),
+            )
+            .child(table)
+            .into_any_element()
     }
 
     /// A plot view's content.
     fn plot_view(&mut self, id: usize, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let (Some((m, order, _)), Some(v)) = (self.shown.clone(), self.plots.iter().find(|p| p.id == id).cloned()) else {
+        let (Some((m, order, _)), Some(v)) = (self.shown.clone(), self.plots.iter().find(|p| p.id == id).cloned())
+        else {
             return div().into_any_element();
         };
         self.plot_card(&v, &m, &order, cx)
@@ -890,60 +1076,111 @@ impl AnalyzeView {
         };
         let (show, plot, table_off) = (this.clone(), this.clone(), this.clone());
         vec![
-            CommandSpec::with_args::<TableArgs>("analyze.show", "Show in the table", IconName::Table2, move |a, _, cx| {
-                let to = match a.what.as_deref() {
-                    None | Some("shapes") => None,
-                    Some("cells") => Some(CELLS.to_string()),
-                    Some("tiles") => Some(TILES.to_string()),
-                    Some(other) => return Err(format!("no table {other:?}: shapes, cells or tiles")),
-                };
-                show.update(cx, |a, cx| {
-                    a.tab = to;
-                    a.show_result = false;
-                    a.sort = None;
-                    cx.notify();
-                })
-                .map_err(|e| e.to_string())?;
-                Ok(serde_json::Value::Null)
-            })
+            CommandSpec::with_args::<TableArgs>(
+                "analyze.show",
+                "Show in the table",
+                IconName::Table2,
+                move |a, _, cx| {
+                    let to = match a.what.as_deref() {
+                        None | Some("shapes") => None,
+                        Some("cells") => Some(CELLS.to_string()),
+                        Some("tiles") => Some(TILES.to_string()),
+                        Some(other) => return Err(format!("no table {other:?}: shapes, cells or tiles")),
+                    };
+                    show.update(cx, |a, cx| {
+                        a.tab = to;
+                        a.show_result = false;
+                        a.sort = None;
+                        cx.notify();
+                    })
+                    .map_err(|e| e.to_string())?;
+                    Ok(serde_json::Value::Null)
+                },
+            )
             .group("Analyze")
             .hint("Regions and shapes, the cells or the tiles")
             .read_only(),
-            CommandSpec::new("analyze.export_csv", "Export CSV…", IconName::Download, with(|a, _, cx| {
-                if let Some((m, order, _)) = a.shown.clone() {
-                    let csv = m.csv(&order);
-                    a.export(csv, "table", order.len(), cx);
-                }
-            }))
+            CommandSpec::new(
+                "analyze.export_csv",
+                "Export CSV…",
+                IconName::Download,
+                with(|a, _, cx| {
+                    if let Some((m, order, _)) = a.shown.clone() {
+                        let csv = m.csv(&order);
+                        a.export(csv, "table", order.len(), cx);
+                    }
+                }),
+            )
             .group("Analyze")
             .hint("The table as it is shown (sorted and filtered)"),
-            CommandSpec::new("analyze.add_dialog", "Add view or container…", IconName::Plus, with(|a, window, cx| a.open_dialog(window, cx))).group("Analyze").hint("A table, a plot or a container"),
-            CommandSpec::new("analyze.add_table", "Table", IconName::Table2, with(|a, window, cx| a.add_table(window, cx)))
-                .group("Analyze")
-                .hint("The measurement table as a view")
-                .enabled(move |cx| if table_off.upgrade().is_some_and(|a| a.read(cx).table_panel.is_some()) { Err("The table is shown".into()) } else { Ok(()) }),
-            CommandSpec::with_args::<PlotArgs>("analyze.add_plot", "Add a plot", IconName::ChartColumn, move |a, window, cx| {
-                let kind = Plot::ALL.into_iter().find(|k| k.title().eq_ignore_ascii_case(&a.kind)).ok_or_else(|| format!("no plot {:?}", a.kind))?;
-                plot.update(cx, |p, cx| p.add_plot(kind, window, cx)).map_err(|e| e.to_string())?;
-                Ok(serde_json::Value::Null)
-            })
+            CommandSpec::new(
+                "analyze.add_dialog",
+                "Add view or container…",
+                IconName::Plus,
+                with(|a, window, cx| a.open_dialog(window, cx)),
+            )
+            .group("Analyze")
+            .hint("A table, a plot or a container"),
+            CommandSpec::new(
+                "analyze.add_table",
+                "Table",
+                IconName::Table2,
+                with(|a, window, cx| a.add_table(window, cx)),
+            )
+            .group("Analyze")
+            .hint("The measurement table as a view")
+            .enabled(move |cx| {
+                if table_off.upgrade().is_some_and(|a| a.read(cx).table_panel.is_some()) {
+                    Err("The table is shown".into())
+                } else {
+                    Ok(())
+                }
+            }),
+            CommandSpec::with_args::<PlotArgs>(
+                "analyze.add_plot",
+                "Add a plot",
+                IconName::ChartColumn,
+                move |a, window, cx| {
+                    let kind = Plot::ALL
+                        .into_iter()
+                        .find(|k| k.title().eq_ignore_ascii_case(&a.kind))
+                        .ok_or_else(|| format!("no plot {:?}", a.kind))?;
+                    plot.update(cx, |p, cx| p.add_plot(kind, window, cx)).map_err(|e| e.to_string())?;
+                    Ok(serde_json::Value::Null)
+                },
+            )
             .group("Analyze")
             .hint("A histogram, a scatter plot, a box plot or counts"),
-            CommandSpec::new("analyze.add_activity", "Activity timeline", IconName::ChartGantt, with(|a, window, cx| a.add_activity(window, cx)))
-                .group("Analyze")
-                .hint("What you and the agent did, as episodes over time, with where each thing came from")
-                .read_only(),
-            CommandSpec::new("analyze.hierarchy", "Hierarchy", IconName::PanelLeft, with(|a, _, cx| {
-                a.show_hierarchy = !a.show_hierarchy;
-                cx.notify();
-            }))
+            CommandSpec::new(
+                "analyze.add_activity",
+                "Activity timeline",
+                IconName::ChartGantt,
+                with(|a, window, cx| a.add_activity(window, cx)),
+            )
+            .group("Analyze")
+            .hint("What you and the agent did, as episodes over time, with where each thing came from")
+            .read_only(),
+            CommandSpec::new(
+                "analyze.hierarchy",
+                "Hierarchy",
+                IconName::PanelLeft,
+                with(|a, _, cx| {
+                    a.show_hierarchy = !a.show_hierarchy;
+                    cx.notify();
+                }),
+            )
             .group("Analyze")
             .hint("The objects as a tree")
             .checked(flag(|a| a.show_hierarchy)),
-            CommandSpec::new("analyze.side", "Selection, summary and steps", IconName::PanelRight, with(|a, _, cx| {
-                a.show_side = !a.show_side;
-                cx.notify();
-            }))
+            CommandSpec::new(
+                "analyze.side",
+                "Selection, summary and steps",
+                IconName::PanelRight,
+                with(|a, _, cx| {
+                    a.show_side = !a.show_side;
+                    cx.notify();
+                }),
+            )
             .group("Analyze")
             .hint("The side panel")
             .checked(flag(|a| a.show_side)),
@@ -958,18 +1195,51 @@ impl AnalyzeView {
             let a = a.read(cx);
             let s = a.store.read(cx);
             let img = s.doc.active_image.clone().unwrap_or_default();
-            let (n_cells, n_tiles) = (s.objects.cells.get(&img).map_or(0, |v| v.len()), s.objects.tiles.get(&img).map_or(0, |v| v.len()));
+            let (n_cells, n_tiles) =
+                (s.objects.cells.get(&img).map_or(0, |v| v.len()), s.objects.tiles.get(&img).map_or(0, |v| v.len()));
             let tab = a.tab.as_deref();
-            let mut out = vec![MenuItem::run("Regions and shapes", "analyze.show", json!({})).icon(IconName::Shapes).checked(tab.is_none())];
+            let mut out = vec![
+                MenuItem::run("Regions and shapes", "analyze.show", json!({}))
+                    .icon(IconName::Shapes)
+                    .checked(tab.is_none()),
+            ];
             if n_cells > 0 {
-                out.push(MenuItem::run(format!("Cells · {}", group_digits(n_cells)), "analyze.show", json!({"what": "cells"})).icon(IconName::Sparkles).checked(tab == Some(CELLS)));
+                out.push(
+                    MenuItem::run(
+                        format!("Cells · {}", group_digits(n_cells)),
+                        "analyze.show",
+                        json!({"what": "cells"}),
+                    )
+                    .icon(IconName::Sparkles)
+                    .checked(tab == Some(CELLS)),
+                );
             }
             if n_tiles > 0 {
-                out.push(MenuItem::run(format!("Tiles · {}", group_digits(n_tiles)), "analyze.show", json!({"what": "tiles"})).icon(IconName::Grid3x3).checked(tab == Some(TILES)));
+                out.push(
+                    MenuItem::run(
+                        format!("Tiles · {}", group_digits(n_tiles)),
+                        "analyze.show",
+                        json!({"what": "tiles"}),
+                    )
+                    .icon(IconName::Grid3x3)
+                    .checked(tab == Some(TILES)),
+                );
             }
             out
         });
-        registry.provide("analyze.plots", |_| Plot::ALL.iter().map(|k| MenuItem::run(format!("{}   {}", k.title(), k.hint()), "analyze.add_plot", json!({"kind": k.title()})).icon(k.icon())).collect());
+        registry.provide("analyze.plots", |_| {
+            Plot::ALL
+                .iter()
+                .map(|k| {
+                    MenuItem::run(
+                        format!("{}   {}", k.title(), k.hint()),
+                        "analyze.add_plot",
+                        json!({"kind": k.title()}),
+                    )
+                    .icon(k.icon())
+                })
+                .collect()
+        });
     }
 
     /// Analyze's menus (in the frame's menu row while Analyze is shown): Edit, Table, View.
@@ -977,10 +1247,29 @@ impl AnalyzeView {
         let c = MenuItem::command;
         vec![
             MenuSpec::new("Edit", vec![c("edit.undo"), c("edit.redo")]),
-            MenuSpec::new("Table", vec![MenuItem::label("Show"), MenuItem::provided("analyze.tables"), MenuItem::Separator, c("analyze.export_csv"), c("analyze.code")]),
+            MenuSpec::new(
+                "Table",
+                vec![
+                    MenuItem::label("Show"),
+                    MenuItem::provided("analyze.tables"),
+                    MenuItem::Separator,
+                    c("analyze.export_csv"),
+                    c("analyze.code"),
+                ],
+            ),
             MenuSpec::new(
                 "View",
-                vec![c("analyze.add_dialog"), MenuItem::Separator, MenuItem::label("Add a view"), c("analyze.add_table"), MenuItem::provided("analyze.plots"), c("analyze.add_activity"), MenuItem::Separator, c("analyze.hierarchy"), c("analyze.side")],
+                vec![
+                    c("analyze.add_dialog"),
+                    MenuItem::Separator,
+                    MenuItem::label("Add a view"),
+                    c("analyze.add_table"),
+                    MenuItem::provided("analyze.plots"),
+                    c("analyze.add_activity"),
+                    MenuItem::Separator,
+                    c("analyze.hierarchy"),
+                    c("analyze.side"),
+                ],
             ),
         ]
     }
@@ -989,7 +1278,16 @@ impl AnalyzeView {
     fn layout(&self) -> crate::data::layout::AnalyzeLayout {
         crate::data::layout::AnalyzeLayout {
             table: self.table_panel.is_some(),
-            plots: self.plots.iter().map(|p| crate::data::layout::PlotLayout { kind: p.kind.title().into(), x: p.x.clone(), y: p.y.clone(), group: p.group.clone() }).collect(),
+            plots: self
+                .plots
+                .iter()
+                .map(|p| crate::data::layout::PlotLayout {
+                    kind: p.kind.title().into(),
+                    x: p.x.clone(),
+                    y: p.y.clone(),
+                    group: p.group.clone(),
+                })
+                .collect(),
             hierarchy: self.show_hierarchy,
             side: self.show_side,
         }
@@ -1053,7 +1351,10 @@ impl AnalyzeView {
             .iter()
             .enumerate()
             .map(|(i, g)| {
-                let rgb = classes.then(|| s.doc.classes.iter().find(|c| c.name == *g).map(|c| c.color)).flatten().unwrap_or(crate::screens::explore::panels::display::CLASS_COLORS[i % 8].1);
+                let rgb = classes
+                    .then(|| s.doc.classes.iter().find(|c| c.name == *g).map(|c| c.color))
+                    .flatten()
+                    .unwrap_or(crate::screens::explore::panels::display::CLASS_COLORS[i % 8].1);
                 gpui_kit::Hsla::from(gpui_kit::rgb((rgb[0] as u32) << 16 | (rgb[1] as u32) << 8 | rgb[2] as u32))
             })
             .collect()
@@ -1062,11 +1363,27 @@ impl AnalyzeView {
     /// One plot view: its kind, its columns, the picture, a legend when split by groups.
     fn plot_card(&self, v: &PlotView, m: &Model, order: &[usize], cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let id = v.id;
-        let numeric: Vec<String> = m.names.iter().zip(&m.numeric).filter(|(_, n)| **n).map(|(n, _)| n.clone()).collect();
-        let texts: Vec<String> = m.names.iter().zip(&m.numeric).filter(|(_, n)| !**n).map(|(n, _)| n.clone()).filter(|n| n != "id" && n != "object").collect();
-        let x = v.x.clone().filter(|c| numeric.contains(c)).or_else(|| numeric.iter().find(|n| n.starts_with("area")).cloned()).or_else(|| numeric.first().cloned());
-        let y = v.y.clone().filter(|c| numeric.contains(c)).or_else(|| numeric.iter().find(|n| Some(*n) != x.as_ref()).cloned());
-        let default_group = || texts.iter().find(|n| n.eq_ignore_ascii_case("class")).cloned().or_else(|| texts.first().cloned());
+        let numeric: Vec<String> =
+            m.names.iter().zip(&m.numeric).filter(|(_, n)| **n).map(|(n, _)| n.clone()).collect();
+        let texts: Vec<String> = m
+            .names
+            .iter()
+            .zip(&m.numeric)
+            .filter(|(_, n)| !**n)
+            .map(|(n, _)| n.clone())
+            .filter(|n| n != "id" && n != "object")
+            .collect();
+        let x =
+            v.x.clone()
+                .filter(|c| numeric.contains(c))
+                .or_else(|| numeric.iter().find(|n| n.starts_with("area")).cloned())
+                .or_else(|| numeric.first().cloned());
+        let y =
+            v.y.clone()
+                .filter(|c| numeric.contains(c))
+                .or_else(|| numeric.iter().find(|n| Some(*n) != x.as_ref()).cloned());
+        let default_group =
+            || texts.iter().find(|n| n.eq_ignore_ascii_case("class")).cloned().or_else(|| texts.first().cloned());
         let group = match &v.group {
             Some(g) if texts.contains(g) => Some(g.clone()),
             _ if v.kind.needs_group() => default_group(),
@@ -1085,16 +1402,22 @@ impl AnalyzeView {
             }
             let mut by: Vec<(&str, usize)> = counts.into_iter().collect();
             by.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-            names = by.iter().take(MAX_GROUPS).map(|(g, _)| if g.is_empty() { "(none)".to_string() } else { g.to_string() }).collect();
+            names = by
+                .iter()
+                .take(MAX_GROUPS)
+                .map(|(g, _)| if g.is_empty() { "(none)".to_string() } else { g.to_string() })
+                .collect();
             if by.len() > MAX_GROUPS {
                 names.push("other".into());
             }
-            let index: HashMap<&str, usize> = by.iter().enumerate().map(|(i, (g, _))| (*g, i.min(MAX_GROUPS))).collect();
+            let index: HashMap<&str, usize> =
+                by.iter().enumerate().map(|(i, (g, _))| (*g, i.min(MAX_GROUPS))).collect();
             gi = (0..m.rows()).map(|r| index.get(m.text[c][r].as_str()).copied().unwrap_or(0)).collect();
         }
         let ng = names.len().max(1);
         let g_of = |r: usize| if gi.is_empty() { 0 } else { gi[r] };
-        let colors = if names.is_empty() { vec![color::accent()] } else { self.group_colors(group.as_deref(), &names, cx) };
+        let colors =
+            if names.is_empty() { vec![color::accent()] } else { self.group_colors(group.as_deref(), &names, cx) };
         let num = |c: Option<usize>, r: usize| c.and_then(|c| m.num[c][r]).filter(|v| v.is_finite());
         // What the picture draws
         enum Data {
@@ -1120,7 +1443,8 @@ impl AnalyzeView {
                 Data::Hist { lo, hi, counts }
             }
             Plot::Scatter => {
-                let pts: Vec<(f64, f64, usize)> = order.iter().step_by(step).filter_map(|&r| Some((num(cx_, r)?, num(cy, r)?, g_of(r)))).collect();
+                let pts: Vec<(f64, f64, usize)> =
+                    order.iter().step_by(step).filter_map(|&r| Some((num(cx_, r)?, num(cy, r)?, g_of(r)))).collect();
                 if !pts.is_empty() {
                     let (xl, xh) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0)));
                     let (yl, yh) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
@@ -1148,7 +1472,12 @@ impl AnalyzeView {
                     .collect();
                 let (lo, hi) = stats.iter().flatten().fold((f64::MAX, f64::MIN), |a, s| (a.0.min(s[0]), a.1.max(s[4])));
                 if lo <= hi {
-                    axis = format!("{} · {} … {} (5–95 %, box 25–75 %, line median)", y.clone().unwrap_or_default(), short_num(lo), short_num(hi));
+                    axis = format!(
+                        "{} · {} … {} (5–95 %, box 25–75 %, line median)",
+                        y.clone().unwrap_or_default(),
+                        short_num(lo),
+                        short_num(hi)
+                    );
                 }
                 Data::Box { stats, lo, hi }
             }
@@ -1168,7 +1497,10 @@ impl AnalyzeView {
                 window.paint_quad(fill(b, color::raised()));
                 let (w, h) = (b.size.width.as_f32(), b.size.height.as_f32());
                 let o = b.origin;
-                let rect = |x: f32, y: f32, ww: f32, hh: f32| Bounds { origin: point(o.x + px(x), o.y + px(y)), size: size(px(ww.max(1.0)), px(hh.max(1.0))) };
+                let rect = |x: f32, y: f32, ww: f32, hh: f32| Bounds {
+                    origin: point(o.x + px(x), o.y + px(y)),
+                    size: size(px(ww.max(1.0)), px(hh.max(1.0))),
+                };
                 let col = |g: usize| colors_paint[g.min(colors_paint.len() - 1)];
                 match &data {
                     Data::Hist { counts, lo, hi } => {
@@ -1214,8 +1546,12 @@ impl AnalyzeView {
                             let Some([p5, q1, med, q3, p95]) = *st else { continue };
                             let cxm = g as f32 * bw + bw / 2.0;
                             let bx = bw * 0.3;
-                            window.paint_quad(fill(rect(cxm - 0.5, yy(p95), 1.0, yy(p5) - yy(p95)), color::text_muted()));
-                            window.paint_quad(fill(rect(cxm - bx, yy(q3), 2.0 * bx, yy(q1) - yy(q3)), col(g).opacity(0.8)));
+                            window
+                                .paint_quad(fill(rect(cxm - 0.5, yy(p95), 1.0, yy(p5) - yy(p95)), color::text_muted()));
+                            window.paint_quad(fill(
+                                rect(cxm - bx, yy(q3), 2.0 * bx, yy(q1) - yy(q3)),
+                                col(g).opacity(0.8),
+                            ));
                             window.paint_quad(fill(rect(cxm - bx, yy(med) - 1.0, 2.0 * bx, 2.0), color::text()));
                         }
                     }
@@ -1234,7 +1570,11 @@ impl AnalyzeView {
         .min_h_0()
         .w_full();
         let me = cx.entity().downgrade();
-        let pick = |key: &'static str, options: Vec<String>, current: Option<String>, none: Option<&'static str>, set: fn(&mut PlotView, Option<String>)| {
+        let pick = |key: &'static str,
+                    options: Vec<String>,
+                    current: Option<String>,
+                    none: Option<&'static str>,
+                    set: fn(&mut PlotView, Option<String>)| {
             let me = me.clone();
             let mut labels: Vec<SharedString> = none.iter().map(|n| SharedString::from(*n)).collect();
             labels.extend(options.iter().map(|n| SharedString::from(n.clone())));
@@ -1248,29 +1588,46 @@ impl AnalyzeView {
                 let _ = me.update(cx, |a, cx| a.edit_plot(id, |p| set(p, value), cx));
             })
         };
-        let field = |label: &'static str, el: MenuSelect| h_flex().gap(px(theme::XS)).child(div().flex_none().text_xs().text_color(color::text_muted()).child(label)).child(div().w(px(120.)).child(el));
+        let field = |label: &'static str, el: MenuSelect| {
+            h_flex()
+                .gap(px(theme::XS))
+                .child(div().flex_none().text_xs().text_color(color::text_muted()).child(label))
+                .child(div().w(px(120.)).child(el))
+        };
         let mut fields = h_flex().flex_wrap().gap_x(px(theme::MD)).gap_y(px(theme::XS));
         match v.kind {
             Plot::Histogram => {
-                fields = fields.child(field("x", pick("plot-x", numeric.clone(), x.clone(), None, |p, v| p.x = v))).child(field("colour", pick("plot-g", texts.clone(), group.clone(), Some("none"), |p, v| p.group = v)));
+                fields =
+                    fields.child(field("x", pick("plot-x", numeric.clone(), x.clone(), None, |p, v| p.x = v))).child(
+                        field("colour", pick("plot-g", texts.clone(), group.clone(), Some("none"), |p, v| p.group = v)),
+                    );
             }
             Plot::Scatter => {
                 fields = fields
                     .child(field("x", pick("plot-x", numeric.clone(), x.clone(), None, |p, v| p.x = v)))
                     .child(field("y", pick("plot-y", numeric.clone(), y.clone(), None, |p, v| p.y = v)))
-                    .child(field("colour", pick("plot-g", texts.clone(), group.clone(), Some("none"), |p, v| p.group = v)));
+                    .child(field(
+                        "colour",
+                        pick("plot-g", texts.clone(), group.clone(), Some("none"), |p, v| p.group = v),
+                    ));
             }
             Plot::Box => {
-                fields = fields.child(field("value", pick("plot-y", numeric.clone(), y.clone(), None, |p, v| p.y = v))).child(field("by", pick("plot-g", texts.clone(), group.clone(), None, |p, v| p.group = v)));
+                fields = fields
+                    .child(field("value", pick("plot-y", numeric.clone(), y.clone(), None, |p, v| p.y = v)))
+                    .child(field("by", pick("plot-g", texts.clone(), group.clone(), None, |p, v| p.group = v)));
             }
             Plot::Counts => {
-                fields = fields.child(field("by", pick("plot-g", texts.clone(), group.clone(), None, |p, v| p.group = v)));
+                fields =
+                    fields.child(field("by", pick("plot-g", texts.clone(), group.clone(), None, |p, v| p.group = v)));
             }
         }
         // The legend (groups in their colours), when split by groups
         let legend = (!names.is_empty()).then(|| {
             h_flex().flex_wrap().gap_x(px(theme::SM)).gap_y(px(2.)).children(names.iter().zip(&colors).map(|(n, c)| {
-                h_flex().gap(px(4.)).child(div().size(px(8.)).rounded(px(2.)).bg(*c)).child(div().text_xs().max_w(px(110.)).truncate().child(n.clone()))
+                h_flex()
+                    .gap(px(4.))
+                    .child(div().size(px(8.)).rounded(px(2.)).bg(*c))
+                    .child(div().text_xs().max_w(px(110.)).truncate().child(n.clone()))
             }))
         });
         v_flex()
@@ -1290,9 +1647,14 @@ impl AnalyzeView {
         let me = cx.entity().downgrade();
         let langs = Language::ALL.into_iter().map(|l| {
             let me = me.clone();
-            Button::new(SharedString::from(format!("code-lang-{}", l.title()))).ghost().xsmall().label(l.title()).selected(self.lang == l).on_click(move |_, window, cx| {
-                let _ = me.update(cx, |a, cx| a.set_lang(l, window, cx));
-            })
+            Button::new(SharedString::from(format!("code-lang-{}", l.title())))
+                .ghost()
+                .xsmall()
+                .label(l.title())
+                .selected(self.lang == l)
+                .on_click(move |_, window, cx| {
+                    let _ = me.update(cx, |a, cx| a.set_lang(l, window, cx));
+                })
         });
         let (run, tmpl, exp) = (me.clone(), me.clone(), me.clone());
         let lang = self.lang;
@@ -1317,31 +1679,65 @@ impl AnalyzeView {
                     .child(Icon::new(IconName::SquareTerminal).small())
                     .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child("Code on the table"))
                     .children(langs)
-                    .child(Button::new("code-run").primary().xsmall().icon(Icon::new(IconName::Play)).label(if self.running { "Running…" } else { "Run  Ctrl+Enter" }).disabled(self.running).on_click(move |_, _, cx| {
-                        let _ = run.update(cx, |a, cx| a.run_code(cx));
-                    }))
-                    .child(Button::new("code-template").ghost().xsmall().label("Example").on_click(move |_, window, cx| {
-                        let _ = tmpl.update(cx, |a, cx| {
-                            let t = script::table_template(lang);
-                            a.editor.update(cx, |e, cx| e.set_text(t, window, cx));
-                        });
-                    }))
-                    .child(Button::new("code-export").ghost().xsmall().icon(Icon::new(IconName::Download)).label("Export steps").disabled(self.steps.is_empty()).on_click(move |_, _, cx| {
-                        let _ = exp.update(cx, |a, cx| a.export_steps(cx));
-                    }))
+                    .child(
+                        Button::new("code-run")
+                            .primary()
+                            .xsmall()
+                            .icon(Icon::new(IconName::Play))
+                            .label(if self.running { "Running…" } else { "Run  Ctrl+Enter" })
+                            .disabled(self.running)
+                            .on_click(move |_, _, cx| {
+                                let _ = run.update(cx, |a, cx| a.run_code(cx));
+                            }),
+                    )
+                    .child(Button::new("code-template").ghost().xsmall().label("Example").on_click(
+                        move |_, window, cx| {
+                            let _ = tmpl.update(cx, |a, cx| {
+                                let t = script::table_template(lang);
+                                a.editor.update(cx, |e, cx| e.set_text(t, window, cx));
+                            });
+                        },
+                    ))
+                    .child(
+                        Button::new("code-export")
+                            .ghost()
+                            .xsmall()
+                            .icon(Icon::new(IconName::Download))
+                            .label("Export steps")
+                            .disabled(self.steps.is_empty())
+                            .on_click(move |_, _, cx| {
+                                let _ = exp.update(cx, |a, cx| a.export_steps(cx));
+                            }),
+                    )
                     .child(div().flex_1())
                     .child(div().text_xs().text_color(color::text_muted()).child(match lang {
                         Language::Python => "`df`: Polars (else pandas); leave the result in `df` or `result`",
                         Language::Rust => "`df`: Table — num(), text(), filter(), with_num(), sort_by()",
                     })),
             )
-            .children(self.code_error.clone().map(|e| div().flex_none().max_h(px(64.)).overflow_hidden().px(px(theme::SM)).text_xs().font_family("monospace").text_color(color::danger()).child(e)))
+            .children(self.code_error.clone().map(|e| {
+                div()
+                    .flex_none()
+                    .max_h(px(64.))
+                    .overflow_hidden()
+                    .px(px(theme::SM))
+                    .text_xs()
+                    .font_family("monospace")
+                    .text_color(color::danger())
+                    .child(e)
+            }))
             .child(div().flex_1().min_h_0().px(px(theme::SM)).pb(px(theme::SM)).child(self.editor.clone()))
     }
 }
 
 /// The image around an annotation, its outline drawn in its class colour (≈ 64 px a side).
-fn preview(py: &Pyramid, displays: &[ChannelDisplay], a: &Annotation, outline: [u8; 3], cursor_z: usize) -> Option<Arc<RenderImage>> {
+fn preview(
+    py: &Pyramid,
+    displays: &[ChannelDisplay],
+    a: &Annotation,
+    outline: [u8; 3],
+    cursor_z: usize,
+) -> Option<Arc<RenderImage>> {
     let (x0, y0, x1, y1) = a.shape.bounds();
     let pad = (x1 - x0).max(y1 - y0) * 0.15 + 4.0;
     let (rx0, ry0) = ((x0 - pad).max(0.0), (y0 - pad).max(0.0));
@@ -1371,7 +1767,14 @@ fn preview(py: &Pyramid, displays: &[ChannelDisplay], a: &Annotation, outline: [
             if mask[i] == 0 {
                 continue;
             }
-            let edge = x == 0 || y == 0 || x + 1 == lw || y + 1 == lh || mask[i - 1] == 0 || mask[i + 1] == 0 || mask[i - lw] == 0 || mask[i + lw] == 0;
+            let edge = x == 0
+                || y == 0
+                || x + 1 == lw
+                || y + 1 == lh
+                || mask[i - 1] == 0
+                || mask[i + 1] == 0
+                || mask[i - lw] == 0
+                || mask[i + lw] == 0;
             if edge {
                 bgra[i * 4..i * 4 + 4].copy_from_slice(&[outline[2], outline[1], outline[0], 255]);
             }
@@ -1379,7 +1782,6 @@ fn preview(py: &Pyramid, displays: &[ChannelDisplay], a: &Annotation, outline: [
     }
     Some(bgra_image(lw, lh, bgra))
 }
-
 
 /// What Analyze's region and cell tables are made from, taken on the UI thread at no cost (the
 /// object lists are shared) and turned into a table off it.
@@ -1399,7 +1801,9 @@ struct Snapshot {
 impl Snapshot {
     /// The hierarchy of the cells, cached or built now (off the UI thread).
     fn hierarchy(&self) -> Arc<crate::domain::hierarchy::Hierarchy> {
-        self.hierarchy.clone().unwrap_or_else(|| Arc::new(crate::domain::hierarchy::Hierarchy::build(self.annotations.iter(), &self.cells)))
+        self.hierarchy.clone().unwrap_or_else(|| {
+            Arc::new(crate::domain::hierarchy::Hierarchy::build(self.annotations.iter(), &self.cells))
+        })
     }
 }
 
@@ -1411,15 +1815,26 @@ fn annotations_frame(snap: &Snapshot, h: &crate::domain::hierarchy::Hierarchy) -
     let rows: Vec<&Annotation> = snap.annotations.iter().collect();
     let cells = &snap.cells;
     let (mut parent, mut n_cells, mut positive) = (vec![], vec![], vec![]);
-    let (mut id, mut class, mut kind, mut area, mut length, mut cx_, mut cy_, mut z) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    let (mut id, mut class, mut kind, mut area, mut length, mut cx_, mut cy_, mut z) =
+        (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
     for a in &rows {
         if a.shape.is_region() {
             let sub = h.subtree(&a.id);
-            let inside: Vec<usize> = h.object_parent.iter().enumerate().filter(|(_, p)| p.as_ref().is_some_and(|p| sub.contains(p))).map(|(i, _)| i).collect();
+            let inside: Vec<usize> = h
+                .object_parent
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.as_ref().is_some_and(|p| sub.contains(p)))
+                .map(|(i, _)| i)
+                .collect();
             parent.push(h.region_parent.get(&a.id).cloned().flatten().unwrap_or_default());
             n_cells.push(Some(inside.len() as f64));
-            let scored: Vec<&lucem::objects::HistObject> = inside.iter().map(|&i| &cells[i]).filter(|c| c.intensity.is_some()).collect();
-            positive.push((!scored.is_empty()).then(|| 100.0 * scored.iter().filter(|c| c.intensity.is_some_and(|k| k.is_positive())).count() as f64 / scored.len() as f64));
+            let scored: Vec<&lucem::objects::HistObject> =
+                inside.iter().map(|&i| &cells[i]).filter(|c| c.intensity.is_some()).collect();
+            positive.push((!scored.is_empty()).then(|| {
+                100.0 * scored.iter().filter(|c| c.intensity.is_some_and(|k| k.is_positive())).count() as f64
+                    / scored.len() as f64
+            }));
         } else {
             parent.push(String::new());
             n_cells.push(None);
@@ -1458,17 +1873,32 @@ fn annotations_frame(snap: &Snapshot, h: &crate::domain::hierarchy::Hierarchy) -
     frame(cols)
 }
 
-
-fn detections_frame(snap: &Snapshot, cells_hierarchy: &Arc<crate::domain::hierarchy::Hierarchy>, tiles: bool, scope: Option<&String>) -> Option<DataFrame> {
+fn detections_frame(
+    snap: &Snapshot,
+    cells_hierarchy: &Arc<crate::domain::hierarchy::Hierarchy>,
+    tiles: bool,
+    scope: Option<&String>,
+) -> Option<DataFrame> {
     let um = snap.um;
     let k = um.unwrap_or(1.0);
     let objects = if tiles { &snap.tiles } else { &snap.cells };
     // Cells: the cells' hierarchy; tiles: their own (fewer, built with the table)
-    let h = if tiles { Arc::new(crate::domain::hierarchy::Hierarchy::build(snap.annotations.iter(), objects)) } else { cells_hierarchy.clone() };
+    let h = if tiles {
+        Arc::new(crate::domain::hierarchy::Hierarchy::build(snap.annotations.iter(), objects))
+    } else {
+        cells_hierarchy.clone()
+    };
     let scope = scope.map(|r| h.subtree(r));
     let class_of: HashMap<String, String> = h.regions.iter().map(|r| (r.id.clone(), r.class.clone())).collect();
-    let keep: Vec<usize> = (0..objects.len()).filter(|&i| scope.as_ref().is_none_or(|sub| h.object_parent[i].as_ref().is_some_and(|p| sub.contains(p)))).collect();
-    let names: Vec<String> = keep.iter().flat_map(|&i| objects[i].measurements.keys().cloned()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let keep: Vec<usize> = (0..objects.len())
+        .filter(|&i| scope.as_ref().is_none_or(|sub| h.object_parent[i].as_ref().is_some_and(|p| sub.contains(p))))
+        .collect();
+    let names: Vec<String> = keep
+        .iter()
+        .flat_map(|&i| objects[i].measurements.keys().cloned())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
     let u = if um.is_some() { "um" } else { "px" };
     let text = |f: &dyn Fn(usize) -> String| ColumnData::Text(keep.iter().map(|&i| f(i)).collect());
     let mut cols: Vec<(String, ColumnData)> = vec![
@@ -1476,16 +1906,21 @@ fn detections_frame(snap: &Snapshot, cells_hierarchy: &Arc<crate::domain::hierar
         ("class".into(), text(&|i| objects[i].class.clone().unwrap_or_default())),
         ("intensity".into(), text(&|i| objects[i].intensity.map_or(String::new(), |c| c.name().to_string()))),
         ("region".into(), text(&|i| h.object_parent[i].clone().unwrap_or_default())),
-        ("region_class".into(), text(&|i| h.object_parent[i].as_ref().and_then(|p| class_of.get(p).cloned()).unwrap_or_default())),
+        (
+            "region_class".into(),
+            text(&|i| h.object_parent[i].as_ref().and_then(|p| class_of.get(p).cloned()).unwrap_or_default()),
+        ),
         (format!("x_{u}"), ColumnData::F64(keep.iter().map(|&i| objects[i].centroid[0] * k).collect())),
         (format!("y_{u}"), ColumnData::F64(keep.iter().map(|&i| objects[i].centroid[1] * k).collect())),
     ];
     for n in &names {
-        cols.push((n.clone(), ColumnData::OptF64(keep.iter().map(|&i| objects[i].measurements.get(n).copied()).collect())));
+        cols.push((
+            n.clone(),
+            ColumnData::OptF64(keep.iter().map(|&i| objects[i].measurements.get(n).copied()).collect()),
+        ));
     }
     frame(cols)
 }
-
 
 impl Render for AnalyzeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1503,7 +1938,14 @@ impl Render for AnalyzeView {
         }
         let s = self.store.read(cx);
         if s.doc.images.is_empty() {
-            return div().size_full().child(EmptyState::new(IconName::Table2, "Nothing to measure yet", "Open an image, draw annotations or add a Measure operation: their tables show here.")).into_any_element();
+            return div()
+                .size_full()
+                .child(EmptyState::new(
+                    IconName::Table2,
+                    "Nothing to measure yet",
+                    "Open an image, draw annotations or add a Measure operation: their tables show here.",
+                ))
+                .into_any_element();
         }
         // Tabs: annotations, then each view with a table
         let tables: Vec<(String, String)> = s
@@ -1511,15 +1953,22 @@ impl Render for AnalyzeView {
             .graph
             .views()
             .filter(|v| s.analysis.as_ref().is_some_and(|a| a.tables.contains_key(&v.id)))
-            .map(|v| (v.id.clone(), match &v.kind {
-                NodeKind::View { name, .. } => name.clone(),
-                _ => v.id.clone(),
-            }))
+            .map(|v| {
+                (
+                    v.id.clone(),
+                    match &v.kind {
+                        NodeKind::View { name, .. } => name.clone(),
+                        _ => v.id.clone(),
+                    },
+                )
+            })
             .collect();
         let img_now = s.doc.active_image.clone().unwrap_or_default();
         let n_cells = s.objects.cells.get(&img_now).map_or(0, |v| v.len());
         let n_tiles = s.objects.tiles.get(&img_now).map_or(0, |v| v.len());
-        let valid = |t: &String| (t == CELLS && n_cells > 0) || (t == TILES && n_tiles > 0) || tables.iter().any(|(id, _)| id == t);
+        let valid = |t: &String| {
+            (t == CELLS && n_cells > 0) || (t == TILES && n_tiles > 0) || tables.iter().any(|(id, _)| id == t)
+        };
         if self.tab.as_ref().is_some_and(|t| !valid(t)) {
             self.tab = None;
         }
@@ -1536,25 +1985,57 @@ impl Render for AnalyzeView {
                 });
             })
         };
-        let mut tabs = h_flex().gap(px(2.)).child(tab_button("analyze-tab-annotations".into(), IconName::Shapes, "Regions and shapes".into(), self.tab.is_none() && !self.show_result, None));
+        let mut tabs = h_flex().gap(px(2.)).child(tab_button(
+            "analyze-tab-annotations".into(),
+            IconName::Shapes,
+            "Regions and shapes".into(),
+            self.tab.is_none() && !self.show_result,
+            None,
+        ));
         if n_cells > 0 {
-            tabs = tabs.child(tab_button("analyze-tab-cells".into(), IconName::Sparkles, format!("Cells · {}", group_digits(n_cells)), self.tab.as_deref() == Some(CELLS) && !self.show_result, Some(CELLS.to_string())));
+            tabs = tabs.child(tab_button(
+                "analyze-tab-cells".into(),
+                IconName::Sparkles,
+                format!("Cells · {}", group_digits(n_cells)),
+                self.tab.as_deref() == Some(CELLS) && !self.show_result,
+                Some(CELLS.to_string()),
+            ));
         }
         if n_tiles > 0 {
-            tabs = tabs.child(tab_button("analyze-tab-tiles".into(), IconName::Grid3x3, format!("Tiles · {}", group_digits(n_tiles)), self.tab.as_deref() == Some(TILES) && !self.show_result, Some(TILES.to_string())));
+            tabs = tabs.child(tab_button(
+                "analyze-tab-tiles".into(),
+                IconName::Grid3x3,
+                format!("Tiles · {}", group_digits(n_tiles)),
+                self.tab.as_deref() == Some(TILES) && !self.show_result,
+                Some(TILES.to_string()),
+            ));
         }
         for (id, name) in &tables {
-            tabs = tabs.child(tab_button(SharedString::from(format!("analyze-tab-{id}")), IconName::Grid2x2, name.clone(), self.tab.as_deref() == Some(id.as_str()) && !self.show_result, Some(id.clone())));
+            tabs = tabs.child(tab_button(
+                SharedString::from(format!("analyze-tab-{id}")),
+                IconName::Grid2x2,
+                name.clone(),
+                self.tab.as_deref() == Some(id.as_str()) && !self.show_result,
+                Some(id.clone()),
+            ));
         }
         if self.result.is_some() {
             let me = me.clone();
             let n = self.steps.len();
-            tabs = tabs.child(Button::new("analyze-tab-result").ghost().small().icon(IconName::SquareTerminal).label(format!("Result of step {n}")).selected(self.show_result).on_click(move |_, _, cx| {
-                let _ = me.update(cx, |a, cx| {
-                    a.show_result = true;
-                    cx.notify();
-                });
-            }));
+            tabs = tabs.child(
+                Button::new("analyze-tab-result")
+                    .ghost()
+                    .small()
+                    .icon(IconName::SquareTerminal)
+                    .label(format!("Result of step {n}"))
+                    .selected(self.show_result)
+                    .on_click(move |_, _, cx| {
+                        let _ = me.update(cx, |a, cx| {
+                            a.show_result = true;
+                            cx.notify();
+                        });
+                    }),
+            );
         }
         let title = match (&self.tab, self.show_result) {
             (_, true) => "result".to_string(),
@@ -1579,7 +2060,8 @@ impl Render for AnalyzeView {
         };
         let order: &[usize] = order_arc.as_slice();
         let total = model.as_ref().map_or(0, |m| m.rows());
-        let with_previews = !self.show_result && model.as_ref().is_some_and(|m| m.text_of("id").is_some() || m.text_of("object").is_some());
+        let with_previews = !self.show_result
+            && model.as_ref().is_some_and(|m| m.text_of("id").is_some() || m.text_of("object").is_some());
         self.shown = model.as_ref().map(|m| (m.clone(), order_arc.clone(), with_previews));
         self.note = note;
         let _ = (order, window);
@@ -1592,33 +2074,51 @@ impl Render for AnalyzeView {
                 });
             })
         };
-        let left_toggle = toggle("analyze-toggle-hierarchy", IconName::PanelLeft, "Hierarchy", self.show_hierarchy, |a| a.show_hierarchy = !a.show_hierarchy);
-        let right_toggle = toggle("analyze-toggle-side", IconName::PanelRight, "Selection, summary and steps", self.show_side, |a| a.show_side = !a.show_side);
+        let left_toggle =
+            toggle("analyze-toggle-hierarchy", IconName::PanelLeft, "Hierarchy", self.show_hierarchy, |a| {
+                a.show_hierarchy = !a.show_hierarchy
+            });
+        let right_toggle =
+            toggle("analyze-toggle-side", IconName::PanelRight, "Selection, summary and steps", self.show_side, |a| {
+                a.show_side = !a.show_side
+            });
         // Summary per class (annotations)
-        let summary = (self.tab.is_none() && !self.show_result).then(|| {
-            let s = self.store.read(cx);
-            let img = s.doc.active_image.clone().unwrap_or_default();
-            let um = s.active_pyramid().and_then(|p| p.pixel_size_um);
-            let mut sec = Section::new("Per class");
-            let mut any = false;
-            for c in &s.doc.classes {
-                let list: Vec<_> = s.doc.annotations_of(&img).filter(|a| a.class == c.name).collect();
-                if list.is_empty() {
-                    continue;
+        let summary = (self.tab.is_none() && !self.show_result)
+            .then(|| {
+                let s = self.store.read(cx);
+                let img = s.doc.active_image.clone().unwrap_or_default();
+                let um = s.active_pyramid().and_then(|p| p.pixel_size_um);
+                let mut sec = Section::new("Per class");
+                let mut any = false;
+                for c in &s.doc.classes {
+                    let list: Vec<_> = s.doc.annotations_of(&img).filter(|a| a.class == c.name).collect();
+                    if list.is_empty() {
+                        continue;
+                    }
+                    any = true;
+                    let area: f64 = list.iter().filter_map(|a| a.shape.area()).sum();
+                    sec = sec.child(
+                        h_flex()
+                            .gap(px(theme::MD))
+                            .child(crate::ui::widgets::swatch(c.color, 12.))
+                            .child(div().w(px(100.)).text_sm().child(c.name.clone()))
+                            .child(
+                                div()
+                                    .w(px(56.))
+                                    .text_sm()
+                                    .text_color(color::text_muted())
+                                    .child(group_digits(list.len())),
+                            )
+                            .child(div().text_sm().text_color(color::text_muted()).child(if area > 0.0 {
+                                crate::ui::widgets::format_area(area, um)
+                            } else {
+                                String::new()
+                            })),
+                    );
                 }
-                any = true;
-                let area: f64 = list.iter().filter_map(|a| a.shape.area()).sum();
-                sec = sec.child(
-                    h_flex()
-                        .gap(px(theme::MD))
-                        .child(crate::ui::widgets::swatch(c.color, 12.))
-                        .child(div().w(px(100.)).text_sm().child(c.name.clone()))
-                        .child(div().w(px(56.)).text_sm().text_color(color::text_muted()).child(group_digits(list.len())))
-                        .child(div().text_sm().text_color(color::text_muted()).child(if area > 0.0 { crate::ui::widgets::format_area(area, um) } else { String::new() })),
-                );
-            }
-            any.then_some(sec)
-        }).flatten();
+                any.then_some(sec)
+            })
+            .flatten();
         let has_selection = {
             let s = self.store.read(cx);
             !s.sel.shapes.is_empty() || !s.sel.objects.is_empty()
@@ -1654,22 +2154,35 @@ impl Render for AnalyzeView {
         // The CSV is made when Export is pressed (never on a frame)
         let export = model.as_ref().map(|m| {
             let (me, title, m, order, n) = (me.clone(), title.clone(), m.clone(), order_arc.clone(), order.len());
-            Button::new("analyze-export").outline().small().icon(IconName::Download).label("Export CSV").on_click(move |_, _, cx| {
-                let csv = m.csv(&order);
-                let _ = me.update(cx, |a, cx| a.export(csv, &title, n, cx));
-            })
+            Button::new("analyze-export").outline().small().icon(IconName::Download).label("Export CSV").on_click(
+                move |_, _, cx| {
+                    let csv = m.csv(&order);
+                    let _ = me.update(cx, |a, cx| a.export(csv, &title, n, cx));
+                },
+            )
         });
         let code_toggle = {
             let me = me.clone();
-            Button::new("analyze-code").ghost().small().icon(IconName::SquareTerminal).label("Code").selected(self.code_open).tooltip("Run Python or Rust on the table (Data Wrangler style)").on_click(move |_, _, cx| {
-                let _ = me.update(cx, |a, cx| {
-                    a.code_open = !a.code_open;
-                    cx.notify();
-                });
-            })
+            Button::new("analyze-code")
+                .ghost()
+                .small()
+                .icon(IconName::SquareTerminal)
+                .label("Code")
+                .selected(self.code_open)
+                .tooltip("Run Python or Rust on the table (Data Wrangler style)")
+                .on_click(move |_, _, cx| {
+                    let _ = me.update(cx, |a, cx| {
+                        a.code_open = !a.code_open;
+                        cx.notify();
+                    });
+                })
         };
         let hierarchy = self.hierarchy_pane(cx);
-        let count = if order.len() == total { format!("{} rows", group_digits(total)) } else { format!("{} of {} rows", group_digits(order.len()), group_digits(total)) };
+        let count = if order.len() == total {
+            format!("{} rows", group_digits(total))
+        } else {
+            format!("{} of {} rows", group_digits(order.len()), group_digits(total))
+        };
         v_flex()
             .size_full()
             .bg(color::panel())
@@ -1698,10 +2211,59 @@ impl Render for AnalyzeView {
                     .p(px(theme::PANE_GAP))
                     .gap(px(theme::PANE_GAP))
                     .bg(color::chrome())
-                    .when(self.show_hierarchy, |d| d.child(v_flex().id("analyze-hierarchy").flex_none().w(px(240.)).h_full().overflow_y_scroll().p(px(theme::MD)).rounded(px(theme::RADIUS_LG)).bg(color::panel()).child(hierarchy)))
+                    .when(self.show_hierarchy, |d| {
+                        d.child(
+                            v_flex()
+                                .id("analyze-hierarchy")
+                                .flex_none()
+                                .w(px(240.))
+                                .h_full()
+                                .overflow_y_scroll()
+                                .p(px(theme::MD))
+                                .rounded(px(theme::RADIUS_LG))
+                                .bg(color::panel())
+                                .child(hierarchy),
+                        )
+                    })
                     // The views (table, plots) in Explore's container
-                    .child(v_flex().flex_1().min_w_0().h_full().rounded(px(theme::RADIUS_LG)).overflow_hidden().bg(color::panel()).child(div().relative().flex_1().min_h_0().child(self.dock.clone()).children(self.dialog.as_ref().map(|(d, _)| d.clone()))).when(self.code_open, |d| d.child(self.code_pane(cx))))
-                    .when(self.show_side, |d| d.child(v_flex().id("analyze-side").flex_none().w(px(300.)).h_full().overflow_y_scroll().p(px(theme::MD)).gap(px(theme::XL)).rounded(px(theme::RADIUS_LG)).bg(color::panel()).children(has_selection.then(|| crate::screens::explore::panels::selection::summary(&self.store, cx))).children(summary).children(steps))),
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .rounded(px(theme::RADIUS_LG))
+                            .overflow_hidden()
+                            .bg(color::panel())
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .child(self.dock.clone())
+                                    .children(self.dialog.as_ref().map(|(d, _)| d.clone())),
+                            )
+                            .when(self.code_open, |d| d.child(self.code_pane(cx))),
+                    )
+                    .when(self.show_side, |d| {
+                        d.child(
+                            v_flex()
+                                .id("analyze-side")
+                                .flex_none()
+                                .w(px(300.))
+                                .h_full()
+                                .overflow_y_scroll()
+                                .p(px(theme::MD))
+                                .gap(px(theme::XL))
+                                .rounded(px(theme::RADIUS_LG))
+                                .bg(color::panel())
+                                .children(
+                                    has_selection
+                                        .then(|| crate::screens::explore::panels::selection::summary(&self.store, cx)),
+                                )
+                                .children(summary)
+                                .children(steps),
+                        )
+                    }),
             )
             .into_any_element()
     }
@@ -1811,14 +2373,36 @@ impl Panel for AnalyzePanel {
         };
         let _ = cx;
         Some(match self.kind {
-            PanelKind::Table => container::tab_buttons("analyze-table", &[ViewOption::new("Table", IconName::Table2, "The rows, filtered, searched and sorted")], Some(0), |_, _, _| {}, add),
-            PanelKind::Activity => container::tab_buttons("analyze-activity", &[ViewOption::new("Activity", IconName::ChartGantt, "What you and the agent did")], Some(0), |_, _, _| {}, add),
+            PanelKind::Table => container::tab_buttons(
+                "analyze-table",
+                &[ViewOption::new("Table", IconName::Table2, "The rows, filtered, searched and sorted")],
+                Some(0),
+                |_, _, _| {},
+                add,
+            ),
+            PanelKind::Activity => container::tab_buttons(
+                "analyze-activity",
+                &[ViewOption::new("Activity", IconName::ChartGantt, "What you and the agent did")],
+                Some(0),
+                |_, _, _| {},
+                add,
+            ),
             PanelKind::Plot(id) => {
-                let current = a.upgrade().and_then(|a| a.read(cx).plots.iter().find(|p| p.id == id).map(|p| p.kind)).and_then(|k| Plot::ALL.iter().position(|x| *x == k));
-                let options: Vec<ViewOption> = Plot::ALL.iter().map(|k| ViewOption::new(k.title(), k.icon(), k.hint())).collect();
-                container::tab_buttons(&format!("analyze-plot-{id}"), &options, current, move |i, _, cx| {
-                    let _ = a.update(cx, |a, cx| a.edit_plot(id, |p| p.kind = Plot::ALL[i], cx));
-                }, add)
+                let current = a
+                    .upgrade()
+                    .and_then(|a| a.read(cx).plots.iter().find(|p| p.id == id).map(|p| p.kind))
+                    .and_then(|k| Plot::ALL.iter().position(|x| *x == k));
+                let options: Vec<ViewOption> =
+                    Plot::ALL.iter().map(|k| ViewOption::new(k.title(), k.icon(), k.hint())).collect();
+                container::tab_buttons(
+                    &format!("analyze-plot-{id}"),
+                    &options,
+                    current,
+                    move |i, _, cx| {
+                        let _ = a.update(cx, |a, cx| a.edit_plot(id, |p| p.kind = Plot::ALL[i], cx));
+                    },
+                    add,
+                )
             }
         })
     }

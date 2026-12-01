@@ -152,13 +152,7 @@ pub fn mark_boundaries_rgb_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Combines two label maps `s1` and `s2` via `s1[i] * stride + s2[i]` before sequential relabeling.
 #[cube(launch)]
-pub fn join_pair_key_kernel(
-    s1: &[u32],
-    s2: &[u32],
-    out: &mut [u32],
-    stride: u32,
-    len: u32,
-) {
+pub fn join_pair_key_kernel(s1: &[u32], s2: &[u32], out: &mut [u32], stride: u32, len: u32) {
     let i = element_position();
     if (i as u32) < len {
         out[i] = s1[i] * stride + s2[i];

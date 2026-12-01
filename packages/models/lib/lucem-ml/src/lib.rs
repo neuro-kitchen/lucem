@@ -40,9 +40,9 @@ pub mod manifest;
 pub mod protocol;
 pub mod tune;
 
-pub use client::{plugin_runtime, set_plugin_runtime, PluginProcess};
+pub use client::{PluginProcess, plugin_runtime, set_plugin_runtime};
 pub use contract::{InstancesRequest, ModelFamily, Progress, SegmentRequest};
-pub use discover::{discover, plugin_dirs, PROGRAM_PREFIX};
+pub use discover::{PROGRAM_PREFIX, discover, plugin_dirs};
 pub use manifest::{GpuRuntime, ModelInfo, PluginInfo, RuntimeStatus, Task, Weight};
-pub use tune::{tune_plugins, PluginTune, TuneOutcome};
 pub use protocol::{Event, InstanceClass, InstancesResult, MaskOut, Prompt, RasterRef, Request, SegmentResult};
+pub use tune::{PluginTune, TuneOutcome, tune_plugins};

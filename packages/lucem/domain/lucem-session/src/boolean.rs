@@ -116,7 +116,13 @@ pub const MAX_GRID_TILES: usize = 2_000;
 /// Generates a regular grid of `tile_w × tile_h` tiles (with fractional `overlap` in `0.0..0.9`)
 /// inside `outline` (QuPath's *Create tiles* workflow). When `clip_to_shape` is true, each tile is
 /// intersected with `outline`; otherwise every tile that touches `outline` is kept whole.
-pub fn tile_grid(outline: &[[f64; 2]], tile_w: f64, tile_h: f64, overlap: f64, clip_to_shape: bool) -> Vec<Vec<[f64; 2]>> {
+pub fn tile_grid(
+    outline: &[[f64; 2]],
+    tile_w: f64,
+    tile_h: f64,
+    overlap: f64,
+    clip_to_shape: bool,
+) -> Vec<Vec<[f64; 2]>> {
     if outline.len() < 3 || !tile_w.is_finite() || !tile_h.is_finite() || tile_w <= 0.0 || tile_h <= 0.0 {
         return Vec::new();
     }

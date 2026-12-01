@@ -28,13 +28,26 @@ pub fn cache_dir(family: &str) -> PathBuf {
 
 /// Downloads `url` to `dest` (kitchen-downloads' [`kitchen_downloads::fetch`]: hashed while it
 /// streams, committed only when its SHA-256 and size match), reporting `(done, total)` bytes.
-pub fn fetch(url: &str, dest: &Path, sha256: &str, bytes: u64, progress: &mut dyn FnMut(u64, u64)) -> Result<PathBuf, String> {
+pub fn fetch(
+    url: &str,
+    dest: &Path,
+    sha256: &str,
+    bytes: u64,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<PathBuf, String> {
     kitchen_downloads::fetch(url, dest, sha256, bytes, progress, None)
 }
 
 /// Downloads a verified `.tgz` and unpacks it into `dest_dir` (kitchen-downloads'
 /// [`kitchen_downloads::fetch_archive`]); nothing is fetched when `dest_dir` is complete already.
-pub fn fetch_archive(url: &str, archive: &Path, sha256: &str, bytes: u64, dest_dir: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<PathBuf, String> {
+pub fn fetch_archive(
+    url: &str,
+    archive: &Path,
+    sha256: &str,
+    bytes: u64,
+    dest_dir: &Path,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<PathBuf, String> {
     kitchen_downloads::fetch_archive(url, archive, sha256, bytes, dest_dir, progress, None)
 }
 

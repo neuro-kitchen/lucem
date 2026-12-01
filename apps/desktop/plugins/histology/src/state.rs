@@ -25,23 +25,22 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::{AppContext as _, Context};
 use lucem_hist::cells::CellDetection;
+use lucem_hist::classify::{Example, FeatureChoice, ObjectClassifier, train_random_trees};
 use lucem_hist::density::DensitySettings;
-use lucem_hist::pixel::PixelClassifier;
-use lucem_hist::superpixel::SuperpixelSettings;
-use serde::{Deserialize, Serialize};
-use lucem_hist::classify::{train_random_trees, Example, FeatureChoice, ObjectClassifier};
 use lucem_hist::intensity::IntensityThresholds;
-use lucem_histology::engine::{apply, Analysis, Ctx, Outcome};
-use lucem_histology::session::{Action, Within};
+use lucem_hist::pixel::PixelClassifier;
 use lucem_hist::slide::Staining;
-use lucem_hist::stains::{estimate_background, estimate_macenko, StainVectors};
+use lucem_hist::stains::{StainVectors, estimate_background, estimate_macenko};
+use lucem_hist::superpixel::SuperpixelSettings;
+use lucem_histology::engine::{Analysis, Ctx, Outcome, apply};
+use lucem_histology::session::{Action, Within};
+use serde::{Deserialize, Serialize};
 
-use lucem_app_api::data::objects::{hashed_color, is_device_lost, ClassMap, DensityLayer, DEVICE_LOST};
+use lucem_app_api::data::objects::{ClassMap, DEVICE_LOST, DensityLayer, hashed_color, is_device_lost};
 use lucem_app_api::data::store::Store;
 use lucem_app_api::domain::annotation::{Annotation, ClassDoc, Shape};
 use lucem_app_api::domain::command::Command;
 use lucem_app_api::plugin::PluginState;
-
 
 /// How nuclei show in the image.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,7 +60,9 @@ impl StainChoice {
             StainChoice::HDab => "H-DAB".into(),
             StainChoice::HE => "H&E".into(),
             StainChoice::HEDab => "H-E-DAB".into(),
-            StainChoice::Estimated(s) => format!("{} (fitted)", s.stains.iter().take(2).map(|v| v.name.as_str()).collect::<Vec<_>>().join("-")),
+            StainChoice::Estimated(s) => {
+                format!("{} (fitted)", s.stains.iter().take(2).map(|v| v.name.as_str()).collect::<Vec<_>>().join("-"))
+            }
             StainChoice::Fluorescence(c) => format!("Fluorescence, nuclei on channel {}", c + 1),
         }
     }
@@ -76,7 +77,6 @@ impl StainChoice {
         }
     }
 }
-
 
 pub struct HistState {
     /// The stains by image (a guess from the image until chosen).
@@ -106,7 +106,6 @@ pub struct HistState {
     pub session: lucem_histology::session::Session,
 }
 
-
 /// The Histology panel's recipes: a named protocol each, run on the selected regions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Recipe {
@@ -120,7 +119,14 @@ pub enum Recipe {
 }
 
 impl Recipe {
-    pub const ALL: [Recipe; 6] = [Recipe::Count, Recipe::Positivity, Recipe::CellClasses, Recipe::TissueClasses, Recipe::Superpixels, Recipe::Density];
+    pub const ALL: [Recipe; 6] = [
+        Recipe::Count,
+        Recipe::Positivity,
+        Recipe::CellClasses,
+        Recipe::TissueClasses,
+        Recipe::Superpixels,
+        Recipe::Density,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -183,11 +189,14 @@ struct AppModels;
 
 impl lucem_histology::engine::Models for AppModels {
     fn channels(&mut self, id: &str) -> lucem_hist::HistResult<usize> {
-        lucem_app_api::data::ml::find_model(id).map(|(_, m)| m.channels as usize).ok_or_else(|| lucem_hist::HistError::Invalid(format!("the model {id} is not found: Settings → Models")))
+        lucem_app_api::data::ml::find_model(id)
+            .map(|(_, m)| m.channels as usize)
+            .ok_or_else(|| lucem_hist::HistError::Invalid(format!("the model {id} is not found: Settings → Models")))
     }
 
     fn request(&mut self, id: &str, req: &lucem_ml::Request) -> Result<serde_json::Value, String> {
-        let (program, _) = lucem_app_api::data::ml::find_model(id).ok_or_else(|| format!("the model {id} is not found"))?;
+        let (program, _) =
+            lucem_app_api::data::ml::find_model(id).ok_or_else(|| format!("the model {id} is not found"))?;
         let server = lucem_app_api::data::ml::shared_server(&program);
         lucem_app_api::data::ml::request(&server, &program, req, &mut |_, _| {})
     }
@@ -245,7 +254,11 @@ impl Default for HistState {
             stains: HashMap::new(),
             detection: CellDetection::default(),
             auto_threshold: true,
-            intensity: IntensityThresholds { measurement: "Nucleus: DAB OD mean".into(), thresholds: vec![0.2, 0.4, 0.6], filter: None },
+            intensity: IntensityThresholds {
+                measurement: "Nucleus: DAB OD mean".into(),
+                thresholds: vec![0.2, 0.4, 0.6],
+                filter: None,
+            },
             classifier: None,
             tile_classifier: None,
             superpixel: SuperpixelSettings::default(),
@@ -311,7 +324,16 @@ pub trait HistStore {
 
     /// Starts a histology job on the shown image: its id, pyramid and device, and the job (a
     /// second GPU job is refused, saying what runs).
-    fn hist_job(&mut self, what: &str, cx: &mut Context<Store>) -> Option<(String, Arc<lucem::io::Pyramid>, Arc<lucem_app_api::data::device::Device>, lucem_app_api::data::jobs::JobHandle)>;
+    fn hist_job(
+        &mut self,
+        what: &str,
+        cx: &mut Context<Store>,
+    ) -> Option<(
+        String,
+        Arc<lucem::io::Pyramid>,
+        Arc<lucem_app_api::data::device::Device>,
+        lucem_app_api::data::jobs::JobHandle,
+    )>;
 
     /// The analysis of `image` as the engine takes it: its tissue (`Tissue` annotations), cells,
     /// tiles and classifiers.
@@ -327,7 +349,15 @@ pub trait HistStore {
 
     /// Takes a run's results into the project: objects, classifiers, tissue annotations, maps;
     /// records each step done and reports.
-    fn hist_take(&mut self, image: String, a: Analysis, done: &[Action], outcomes: &[Outcome], error: Option<String>, cx: &mut Context<Store>) -> Result<serde_json::Value, String>;
+    fn hist_take(
+        &mut self,
+        image: String,
+        a: Analysis,
+        done: &[Action],
+        outcomes: &[Outcome],
+        error: Option<String>,
+        cx: &mut Context<Store>,
+    ) -> Result<serde_json::Value, String>;
 
     /// Fits the stains to the (first) selected region.
     fn hist_estimate_stains(&mut self, cx: &mut Context<Store>);
@@ -453,7 +483,11 @@ impl HistStore for Store {
         if p.channels.len() == 3 && p.channels.iter().all(|c| c.range.1 <= 255.0) {
             return StainChoice::HDab;
         }
-        let nuclear = p.channels.iter().position(|c| ["dapi", "hoechst", "nuc", "dna"].iter().any(|k| c.label.to_lowercase().contains(k))).unwrap_or(0);
+        let nuclear = p
+            .channels
+            .iter()
+            .position(|c| ["dapi", "hoechst", "nuc", "dna"].iter().any(|k| c.label.to_lowercase().contains(k)))
+            .unwrap_or(0);
         StainChoice::Fluorescence(nuclear)
     }
 
@@ -467,12 +501,26 @@ impl HistStore for Store {
     /// The selected region annotations of the shown image (their outlines, level-0 px, and plane).
     fn hist_selected_regions(&self) -> Vec<(Vec<[f64; 2]>, usize)> {
         let Some(img) = self.doc.active_image.as_deref() else { return Vec::new() };
-        self.doc.annotations.iter().filter(|a| a.image == img && self.sel.shapes.contains(&a.id) && a.shape.is_region()).map(|a| (a.shape.outline(), a.z.unwrap_or(0))).collect()
+        self.doc
+            .annotations
+            .iter()
+            .filter(|a| a.image == img && self.sel.shapes.contains(&a.id) && a.shape.is_region())
+            .map(|a| (a.shape.outline(), a.z.unwrap_or(0)))
+            .collect()
     }
 
     /// Starts a histology job on the shown image: its id, pyramid and device, and the job (a
     /// second GPU job is refused, saying what runs).
-    fn hist_job(&mut self, what: &str, cx: &mut Context<Self>) -> Option<(String, Arc<lucem::io::Pyramid>, Arc<lucem_app_api::data::device::Device>, lucem_app_api::data::jobs::JobHandle)> {
+    fn hist_job(
+        &mut self,
+        what: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<(
+        String,
+        Arc<lucem::io::Pyramid>,
+        Arc<lucem_app_api::data::device::Device>,
+        lucem_app_api::data::jobs::JobHandle,
+    )> {
         let image = self.doc.active_image.clone()?;
         let Some(p) = self.pyramids.get(&image).cloned() else {
             self.hist_report(false, "The image is still opening", cx);
@@ -503,7 +551,12 @@ impl HistStore for Store {
     /// tiles and classifiers.
     fn hist_analysis(&self, image: &str) -> Analysis {
         Analysis {
-            tissue: self.doc.annotations_of(image).filter(|a| a.class == "Tissue" && a.shape.is_region()).map(|a| a.shape.outline()).collect(),
+            tissue: self
+                .doc
+                .annotations_of(image)
+                .filter(|a| a.class == "Tissue" && a.shape.is_region())
+                .map(|a| a.shape.outline())
+                .collect(),
             cells: self.objects.cells.get(image).map(|c| c.to_vec()).unwrap_or_default(),
             tiles: self.objects.tiles.get(image).map(|t| t.to_vec()).unwrap_or_default(),
             classifier: self.plugins.hist().classifier.clone(),
@@ -538,7 +591,14 @@ impl HistStore for Store {
                     let _ = tx.try_send(());
                 };
                 for action in &actions {
-                    let mut ctx = Ctx { client: &device.client, pyramid: &p, z, models: &mut models, progress: &mut progress, cancel: &job.cancel };
+                    let mut ctx = Ctx {
+                        client: &device.client,
+                        pyramid: &p,
+                        z,
+                        models: &mut models,
+                        progress: &mut progress,
+                        cancel: &job.cancel,
+                    };
                     match apply(&mut ctx, &mut a, action) {
                         Ok(o) => outcomes.push(o),
                         Err(e) => {
@@ -562,7 +622,8 @@ impl HistStore for Store {
         .detach();
         cx.spawn(async move |this, cx| {
             let (a, actions, outcomes, error, job) = task.await;
-            let result = this.update(cx, |s, cx| s.hist_take(image, a, &actions[..outcomes.len()], &outcomes, error, cx));
+            let result =
+                this.update(cx, |s, cx| s.hist_take(image, a, &actions[..outcomes.len()], &outcomes, error, cx));
             // What an agent waiting on the job reads: each step's outcome, the shapes made
             job.finish(result.unwrap_or_else(|e| Err(e.to_string())));
             drop(job);
@@ -579,9 +640,18 @@ impl HistStore for Store {
         let z = self.hist_selected_regions().first().map_or(0, |r| r.1);
         let Some(image) = self.doc.active_image.clone() else { return };
         let Some(link) = lucem_app_api::data::remote::page_link() else { return };
-        let served = self.pyramids.get(&image).and_then(|p| p.path.as_ref()).map(|p| p.to_string_lossy().into_owned()).and_then(|p| lucem_app_api::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
+        let served = self
+            .pyramids
+            .get(&image)
+            .and_then(|p| p.path.as_ref())
+            .map(|p| p.to_string_lossy().into_owned())
+            .and_then(|p| lucem_app_api::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
         let Some(path) = served else {
-            return self.hist_report(false, "Histology in the page runs on the server's images: open one from the server", cx);
+            return self.hist_report(
+                false,
+                "Histology in the page runs on the server's images: open one from the server",
+                cx,
+            );
         };
         let job = match lucem_app_api::data::jobs::start(HIST_JOB, what, false) {
             Ok(j) => j,
@@ -607,8 +677,11 @@ impl HistStore for Store {
                 if i == 0 {
                     body["tissue"] = serde_json::json!(a.tissue);
                 }
-                let answer = link.plugin_call(lucem_histology::service::PLUGIN, "apply", &body).await.map_err(|e| e.to_string());
-                match answer.and_then(|r| serde_json::from_value::<Outcome>(r["outcome"].clone()).map(|o| (o, r)).map_err(|e| e.to_string())) {
+                let answer =
+                    link.plugin_call(lucem_histology::service::PLUGIN, "apply", &body).await.map_err(|e| e.to_string());
+                match answer.and_then(|r| {
+                    serde_json::from_value::<Outcome>(r["outcome"].clone()).map(|o| (o, r)).map_err(|e| e.to_string())
+                }) {
                     Ok((o, r)) => {
                         if let Ok(regions) = serde_json::from_value(r["regions"].clone()) {
                             a.tissue = regions;
@@ -652,7 +725,8 @@ impl HistStore for Store {
                     }
                 }
             }
-            let result = this.update(cx, |s, cx| s.hist_take(image, a, &actions[..outcomes.len()], &outcomes, error, cx));
+            let result =
+                this.update(cx, |s, cx| s.hist_take(image, a, &actions[..outcomes.len()], &outcomes, error, cx));
             job.finish(result.unwrap_or_else(|e| Err(e.to_string())));
         })
         .detach();
@@ -660,22 +734,52 @@ impl HistStore for Store {
 
     /// Takes a run's results into the project: objects, classifiers, tissue annotations, maps;
     /// records each step done and reports.
-    fn hist_take(&mut self, image: String, a: Analysis, done: &[Action], outcomes: &[Outcome], error: Option<String>, cx: &mut Context<Self>) -> Result<serde_json::Value, String> {
+    fn hist_take(
+        &mut self,
+        image: String,
+        a: Analysis,
+        done: &[Action],
+        outcomes: &[Outcome],
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Result<serde_json::Value, String> {
         let before: std::collections::HashSet<String> = self.doc.annotations.iter().map(|a| a.id.clone()).collect();
         for action in done {
             match action {
                 Action::Tissue { .. } if !a.tissue.is_empty() => {
                     let mut commands = Vec::new();
                     if self.doc.class("Tissue").is_none() {
-                        commands.push(Command::SetClass { class: ClassDoc { name: "Tissue".into(), color: [120, 200, 120], visible: true, opacity: 1.0 } });
+                        commands.push(Command::SetClass {
+                            class: ClassDoc {
+                                name: "Tissue".into(),
+                                color: [120, 200, 120],
+                                visible: true,
+                                opacity: 1.0,
+                            },
+                        });
                     }
-                    let annotations: Vec<Annotation> = a.tissue.iter().map(|o| Annotation { id: String::new(), image: image.clone(), shape: Shape::Polygon { points: o.clone() }, class: "Tissue".into(), note: String::new(), z: None }).collect();
+                    let annotations: Vec<Annotation> = a
+                        .tissue
+                        .iter()
+                        .map(|o| Annotation {
+                            id: String::new(),
+                            image: image.clone(),
+                            shape: Shape::Polygon { points: o.clone() },
+                            class: "Tissue".into(),
+                            note: String::new(),
+                            z: None,
+                        })
+                        .collect();
                     commands.push(Command::AddAnnotations { annotations });
                     let _ = self.execute(Command::Batch { commands }, cx);
                 }
                 Action::PixelClasses { classifier, .. } => {
                     if let Some(m) = &a.class_map {
-                        let colors: Vec<[u8; 3]> = m.classes.iter().map(|c| self.doc.class(c).map(|c| c.color).unwrap_or_else(|| hashed_color(c))).collect();
+                        let colors: Vec<[u8; 3]> = m
+                            .classes
+                            .iter()
+                            .map(|c| self.doc.class(c).map(|c| c.color).unwrap_or_else(|| hashed_color(c)))
+                            .collect();
                         let mut bgra = vec![0u8; m.width * m.height * 4];
                         for (i, &k) in m.map.iter().enumerate() {
                             if k != 0 {
@@ -684,7 +788,16 @@ impl HistStore for Store {
                             }
                         }
                         let rect = [m.origin[0], m.origin[1], m.width as f64 * m.ds, m.height as f64 * m.ds];
-                        let layer = ClassMap { rect, width: m.width, height: m.height, ds: m.ds, map: m.map.clone(), classes: m.classes.clone(), areas: m.areas.clone(), image: lucem_app_api::view::bgra_image(m.width, m.height, bgra) };
+                        let layer = ClassMap {
+                            rect,
+                            width: m.width,
+                            height: m.height,
+                            ds: m.ds,
+                            map: m.map.clone(),
+                            classes: m.classes.clone(),
+                            areas: m.areas.clone(),
+                            image: lucem_app_api::view::bgra_image(m.width, m.height, bgra),
+                        };
                         self.objects.class_maps.insert(image.clone(), layer);
                         self.plugins.hist_mut().pixel_classifier = Some(classifier.clone());
                         self.objects.show_maps = true;
@@ -700,8 +813,21 @@ impl HistStore for Store {
                                 bgra[i * 4..i * 4 + 4].copy_from_slice(&[b, g, r, (90.0 + 120.0 * t) as u8]);
                             }
                         }
-                        let rect = [d.map.origin[0], d.map.origin[1], d.map.width as f64 * d.map.ds, d.map.height as f64 * d.map.ds];
-                        self.objects.density_maps.insert(image.clone(), DensityLayer { rect, max: d.max, label: d.label.clone(), image: lucem_app_api::view::bgra_image(d.map.width, d.map.height, bgra) });
+                        let rect = [
+                            d.map.origin[0],
+                            d.map.origin[1],
+                            d.map.width as f64 * d.map.ds,
+                            d.map.height as f64 * d.map.ds,
+                        ];
+                        self.objects.density_maps.insert(
+                            image.clone(),
+                            DensityLayer {
+                                rect,
+                                max: d.max,
+                                label: d.label.clone(),
+                                image: lucem_app_api::view::bgra_image(d.map.width, d.map.height, bgra),
+                            },
+                        );
                         self.objects.show_maps = true;
                     }
                 }
@@ -756,7 +882,11 @@ impl HistStore for Store {
     /// Fits the stains to the (first) selected region.
     fn hist_estimate_stains(&mut self, cx: &mut Context<Self>) {
         let Some((outline, z)) = self.hist_selected_regions().into_iter().next() else {
-            return self.hist_report(false, "Select a region with both stains (and some background) to fit the stains to", cx);
+            return self.hist_report(
+                false,
+                "Select a region with both stains (and some background) to fit the stains to",
+                cx,
+            );
         };
         let Some(image) = self.doc.active_image.clone() else { return };
         let Some(p) = self.pyramids.get(&image).cloned() else { return };
@@ -774,13 +904,23 @@ impl HistStore for Store {
         let task = cx.background_spawn(async move {
             let _job = job;
             let (x0, y0, x1, y1) = lucem::objects::polygon::bounds(&outline);
-            let level = (0..p.levels.len()).find(|&l| (x1 - x0).max(y1 - y0) / p.levels[l].downsample <= 2048.0).unwrap_or(p.coarsest());
+            let level = (0..p.levels.len())
+                .find(|&l| (x1 - x0).max(y1 - y0) / p.levels[l].downsample <= 2048.0)
+                .unwrap_or(p.coarsest());
             let l = &p.levels[level];
             let (x, y) = ((x0.max(0.0) / l.downsample) as usize, (y0.max(0.0) / l.downsample) as usize);
-            let (w, h) = (((x1 - x0) / l.downsample).ceil().max(1.0) as usize, ((y1 - y0) / l.downsample).ceil().max(1.0) as usize);
-            let planes: Vec<Vec<f32>> = (0..3).map(|c| p.read_region_at(level, c, z, x, y, w, h).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
+            let (w, h) = (
+                ((x1 - x0) / l.downsample).ceil().max(1.0) as usize,
+                ((y1 - y0) / l.downsample).ceil().max(1.0) as usize,
+            );
+            let planes: Vec<Vec<f32>> = (0..3)
+                .map(|c| p.read_region_at(level, c, z, x, y, w, h).map_err(|e| e.to_string()))
+                .collect::<Result<_, _>>()?;
             let scale: Vec<f32> = (0..3).map(|c| 255.0 / p.channels[c].range.1.max(1e-6)).collect();
-            let rgb: Vec<u8> = (0..w * h).flat_map(|i| (0..3).map(move |c| (i, c))).map(|(i, c)| (planes[c][i] * scale[c]).round().clamp(0.0, 255.0) as u8).collect();
+            let rgb: Vec<u8> = (0..w * h)
+                .flat_map(|i| (0..3).map(move |c| (i, c)))
+                .map(|(i, c)| (planes[c][i] * scale[c]).round().clamp(0.0, 255.0) as u8)
+                .collect();
             let bg = estimate_background(&rgb);
             estimate_macenko(&rgb, bg, (&names.0, &names.1), 0.15, 1.0).map_err(|e| e.to_string())
         });
@@ -789,7 +929,15 @@ impl HistStore for Store {
             let _ = this.update(cx, |s, cx| {
                 match r {
                     Ok(v) => {
-                        let msg = format!("Stains fitted: {}", v.stains.iter().take(2).map(|st| format!("{} ({:.2}, {:.2}, {:.2})", st.name, st.od[0], st.od[1], st.od[2])).collect::<Vec<_>>().join(", "));
+                        let msg = format!(
+                            "Stains fitted: {}",
+                            v.stains
+                                .iter()
+                                .take(2)
+                                .map(|st| format!("{} ({:.2}, {:.2}, {:.2})", st.name, st.od[0], st.od[1], st.od[2]))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        );
                         s.plugins.hist_mut().stains.insert(image, StainChoice::Estimated(v));
                         s.hist_report(true, msg, cx);
                     }
@@ -805,7 +953,11 @@ impl HistStore for Store {
     fn hist_detect_tissue(&mut self, cx: &mut Context<Self>) {
         let Some(image) = self.doc.active_image.clone() else { return };
         let brightfield = !matches!(self.hist_stains(&image), StainChoice::Fluorescence(_));
-        self.hist_run(vec![Action::Tissue { settings: lucem_hist::tissue::TissueSettings { brightfield, ..Default::default() } }], "Finding the tissue", cx);
+        self.hist_run(
+            vec![Action::Tissue { settings: lucem_hist::tissue::TissueSettings { brightfield, ..Default::default() } }],
+            "Finding the tissue",
+            cx,
+        );
     }
 
     /// Detects cells inside the selected region annotations (tile by tile on the device); they
@@ -820,13 +972,26 @@ impl HistStore for Store {
         if let Some(id) = self.plugins.hist().detector.clone() {
             let id = &id;
             match self.ml.nucleus_models().into_iter().find(|(_, m)| &m.id == id) {
-                None => return self.hist_report(false, format!("The nucleus model {id:?} is not found: Settings → Models (or choose Threshold)"), cx),
-                Some((_, m)) if !m.installed => return self.hist_report(false, format!("{} is not installed: Settings → Models → Install", m.name), cx),
+                None => {
+                    return self.hist_report(
+                        false,
+                        format!("The nucleus model {id:?} is not found: Settings → Models (or choose Threshold)"),
+                        cx,
+                    );
+                }
+                Some((_, m)) if !m.installed => {
+                    return self.hist_report(
+                        false,
+                        format!("{} is not installed: Settings → Models → Install", m.name),
+                        cx,
+                    );
+                }
                 Some(_) => {}
             }
         }
         let model = self.plugins.hist_mut().detector.clone();
-        let auto = model.is_none() && self.plugins.hist_mut().auto_threshold && matches!(stains, StainChoice::Fluorescence(_));
+        let auto =
+            model.is_none() && self.plugins.hist_mut().auto_threshold && matches!(stains, StainChoice::Fluorescence(_));
         let action = Action::Cells {
             within: Within::Regions { outlines: regions.into_iter().map(|(o, _)| o).collect() },
             staining: stains.staining(),
@@ -861,13 +1026,28 @@ impl HistStore for Store {
         for tiles in [false, true] {
             let list = if tiles { self.objects.tiles.get(&image) } else { self.objects.cells.get(&image) };
             let Some(objects) = list.filter(|c| !c.is_empty()) else { continue };
-            match train_random_trees(objects, &examples, &FeatureChoice::All, false, None, &lucem_hist::forest::ForestSettings::default()) {
+            match train_random_trees(
+                objects,
+                &examples,
+                &FeatureChoice::All,
+                false,
+                None,
+                &lucem_hist::forest::ForestSettings::default(),
+            ) {
                 Ok(classifier) => actions.push(Action::ClassifyObjects { classifier, tiles }),
                 Err(e) => errors.push(format!("{}: {e}", if tiles { "tiles" } else { "cells" })),
             }
         }
         if actions.is_empty() {
-            return self.hist_report(false, if errors.is_empty() { "Find cells or superpixels first".to_string() } else { format!("{} — draw regions or points of each class over the objects, then train", errors.join("; ")) }, cx);
+            return self.hist_report(
+                false,
+                if errors.is_empty() {
+                    "Find cells or superpixels first".to_string()
+                } else {
+                    format!("{} — draw regions or points of each class over the objects, then train", errors.join("; "))
+                },
+                cx,
+            );
         }
         self.hist_run(actions, "Classifying", cx);
     }
@@ -886,15 +1066,29 @@ impl HistStore for Store {
         let Some(cells) = self.objects.cells.get(&image).filter(|c| !c.is_empty()) else {
             return self.hist_report(false, "Find cells first", cx);
         };
-        let b = cells.iter().map(|c| c.centroid).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1])));
+        let b = cells.iter().map(|c| c.centroid).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
+            (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1]))
+        });
         let s = lucem_hist::density::DensitySettings { pixel_um: 10.0, radius_um: 50.0, ..Default::default() };
         let map = lucem_hist::density::density_map(cells, (b.0, b.1, b.2 + 1.0, b.3 + 1.0), um, &s);
         let spots = lucem_hist::density::hotspots(&map, count, 200.0, 1.0, um);
         let mut commands = Vec::new();
         if self.doc.class("Hotspot").is_none() {
-            commands.push(Command::SetClass { class: ClassDoc { name: "Hotspot".into(), color: [255, 80, 200], visible: true, opacity: 1.0 } });
+            commands.push(Command::SetClass {
+                class: ClassDoc { name: "Hotspot".into(), color: [255, 80, 200], visible: true, opacity: 1.0 },
+            });
         }
-        let annotations: Vec<Annotation> = spots.iter().map(|(p, v)| Annotation { id: String::new(), image: image.clone(), shape: Shape::Point { x: p[0], y: p[1] }, class: "Hotspot".into(), note: format!("{v:.0} cells within 50 µm"), z: None }).collect();
+        let annotations: Vec<Annotation> = spots
+            .iter()
+            .map(|(p, v)| Annotation {
+                id: String::new(),
+                image: image.clone(),
+                shape: Shape::Point { x: p[0], y: p[1] },
+                class: "Hotspot".into(),
+                note: format!("{v:.0} cells within 50 µm"),
+                z: None,
+            })
+            .collect();
         let n = annotations.len();
         commands.push(Command::AddAnnotations { annotations });
         if self.execute(Command::Batch { commands }, cx).is_ok() {
@@ -918,7 +1112,9 @@ impl HistStore for Store {
     fn hist_export_native(&mut self, cx: &mut Context<Self>) {
         let Some(img) = self.doc.active().cloned() else { return };
         let Some(p) = self.pyramids.get(&img.id).cloned() else { return };
-        let Some(um) = p.pixel_size_um else { return self.hist_report(false, "Export needs the image's pixel size (µm)", cx) };
+        let Some(um) = p.pixel_size_um else {
+            return self.hist_report(false, "Export needs the image's pixel size (µm)", cx);
+        };
         let cells = self.objects.cells.get(&img.id).cloned().unwrap_or_default();
         let tiles = self.objects.tiles.get(&img.id).cloned().unwrap_or_default();
         if cells.is_empty() && tiles.is_empty() {
@@ -931,7 +1127,12 @@ impl HistStore for Store {
         let cell_regions = hier.object_parent.clone();
         let tile_h = lucem_app_api::domain::hierarchy::Hierarchy::build(self.doc.annotations_of(&img.id), &tiles);
         let tile_regions = tile_h.object_parent.clone();
-        let regions: Vec<(String, String, Vec<[f64; 2]>)> = self.doc.annotations_of(&img.id).filter(|a| a.shape.is_region()).map(|a| (a.id.clone(), a.class.clone(), a.shape.outline())).collect();
+        let regions: Vec<(String, String, Vec<[f64; 2]>)> = self
+            .doc
+            .annotations_of(&img.id)
+            .filter(|a| a.shape.is_region())
+            .map(|a| (a.id.clone(), a.class.clone(), a.shape.outline()))
+            .collect();
         self.hist_record(lucem_histology::session::Action::Export, cx);
         let provenance = serde_json::json!({
             "lucem": env!("CARGO_PKG_VERSION"),
@@ -954,14 +1155,18 @@ impl HistStore for Store {
             }
             if !cells.is_empty() {
                 output::write_objects(&store, "cells", &cells, &cell_regions, um).map_err(|e| e.to_string())?;
-                output::write_labels(&store, "cells", &cells, false, (p.width(), p.height()), Some(um)).map_err(|e| e.to_string())?;
-                output::write_labels(&store, "nuclei", &cells, true, (p.width(), p.height()), Some(um)).map_err(|e| e.to_string())?;
+                output::write_labels(&store, "cells", &cells, false, (p.width(), p.height()), Some(um))
+                    .map_err(|e| e.to_string())?;
+                output::write_labels(&store, "nuclei", &cells, true, (p.width(), p.height()), Some(um))
+                    .map_err(|e| e.to_string())?;
             }
             if !tiles.is_empty() {
                 output::write_objects(&store, "tiles", &tiles, &tile_regions, um).map_err(|e| e.to_string())?;
             }
-            let shapes: Vec<output::RegionShape> = regions.iter().map(|(id, class, o)| output::RegionShape { id, class, outline: o }).collect();
-            output::write_shapes(&store, &[cells.as_slice(), tiles.as_slice()].concat(), &shapes).map_err(|e| e.to_string())?;
+            let shapes: Vec<output::RegionShape> =
+                regions.iter().map(|(id, class, o)| output::RegionShape { id, class, outline: o }).collect();
+            output::write_shapes(&store, &[cells.as_slice(), tiles.as_slice()].concat(), &shapes)
+                .map_err(|e| e.to_string())?;
             output::write_provenance(&store, &image_path, &provenance).map_err(|e| e.to_string())?;
             Ok::<_, String>((store, cells.len(), tiles.len()))
         });
@@ -969,7 +1174,14 @@ impl HistStore for Store {
             let r = task.await;
             let _ = this.update(cx, |s, cx| {
                 match r {
-                    Ok((store, c, t)) => s.hist_report(true, format!("{c} cells, {t} tiles → {} (labels, Parquet tables, GeoParquet shapes, provenance)", lucem_app_api::domain::paths::short_path(&store)), cx),
+                    Ok((store, c, t)) => s.hist_report(
+                        true,
+                        format!(
+                            "{c} cells, {t} tiles → {} (labels, Parquet tables, GeoParquet shapes, provenance)",
+                            lucem_app_api::domain::paths::short_path(&store)
+                        ),
+                        cx,
+                    ),
                     Err(e) => s.hist_report(false, format!("Export failed: {e}"), cx),
                 }
                 cx.notify();
@@ -990,7 +1202,6 @@ impl HistStore for Store {
             cx.notify();
         }
     }
-
 
     /// Writes the histology settings and the objects of `images` into the project's folder (in
     /// the background); nothing until the project is saved somewhere.
@@ -1057,14 +1268,33 @@ impl HistStore for Store {
         let training: Vec<Annotation> = self
             .doc
             .annotations_of(&image)
-            .filter(|a| matches!(a.shape, Shape::Stroke { erase: true, .. }) || (!NOT_TRAINING.contains(&a.class.as_str()) && (a.shape.is_region() || matches!(a.shape, Shape::Stroke { erase: false, .. }))))
+            .filter(|a| {
+                matches!(a.shape, Shape::Stroke { erase: true, .. })
+                    || (!NOT_TRAINING.contains(&a.class.as_str())
+                        && (a.shape.is_region() || matches!(a.shape, Shape::Stroke { erase: false, .. })))
+            })
             .cloned()
             .collect();
-        let classes: Vec<String> = training.iter().filter(|a| !matches!(a.shape, Shape::Stroke { erase: true, .. })).map(|a| a.class.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let classes: Vec<String> = training
+            .iter()
+            .filter(|a| !matches!(a.shape, Shape::Stroke { erase: true, .. }))
+            .map(|a| a.class.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
         if classes.len() < 2 {
-            return self.hist_report(false, "Draw regions or brush strokes of at least two classes (Tumor, Stroma, …) to train a pixel classifier", cx);
+            return self.hist_report(
+                false,
+                "Draw regions or brush strokes of at least two classes (Tumor, Stroma, …) to train a pixel classifier",
+                cx,
+            );
         }
-        let selected: Vec<Annotation> = self.doc.annotations_of(&image).filter(|a| self.sel.shapes.contains(&a.id) && a.shape.is_region() && !classes.contains(&a.class)).cloned().collect();
+        let selected: Vec<Annotation> = self
+            .doc
+            .annotations_of(&image)
+            .filter(|a| self.sel.shapes.contains(&a.id) && a.shape.is_region() && !classes.contains(&a.class))
+            .cloned()
+            .collect();
         let target_um = self.plugins.hist_mut().pixel_um;
         let z = training.iter().find_map(|a| a.z).unwrap_or(0);
         let Some((_image, p, device, job)) = self.hist_job("Training the pixel classifier", cx) else { return };
@@ -1072,12 +1302,23 @@ impl HistStore for Store {
             let _job = job;
             let um = p.pixel_size_um.unwrap_or(1.0);
             let train_b = union_bounds(training.iter().map(|a| a.shape.outline())).ok_or("nothing to train on")?;
-            let level = lucem_histology::engine::level_for(&p, um, target_um, train_b.2 - train_b.0, train_b.3 - train_b.1, 4096.0);
-            let (channels, [x, y, w, h], ds) = lucem_histology::engine::read_channels(&p, level, z, train_b).map_err(|e| e.to_string())?;
+            let level = lucem_histology::engine::level_for(
+                &p,
+                um,
+                target_um,
+                train_b.2 - train_b.0,
+                train_b.3 - train_b.1,
+                4096.0,
+            );
+            let (channels, [x, y, w, h], ds) =
+                lucem_histology::engine::read_channels(&p, level, z, train_b).map_err(|e| e.to_string())?;
             let refs: Vec<(String, &[f32])> = channels.iter().map(|(n, v)| (n.clone(), v.as_slice())).collect();
             let mut labels = vec![0u8; w * h];
             for (k, class) in classes.iter().enumerate() {
-                let list: Vec<&Annotation> = training.iter().filter(|a| &a.class == class || matches!(a.shape, Shape::Stroke { erase: true, .. })).collect();
+                let list: Vec<&Annotation> = training
+                    .iter()
+                    .filter(|a| &a.class == class || matches!(a.shape, Shape::Stroke { erase: true, .. }))
+                    .collect();
                 let m = lucem_app_api::domain::annotation::rasterize(&list, Some(class), x, y, w, h, ds);
                 for (l, v) in labels.iter_mut().zip(m) {
                     if v != 0 {
@@ -1085,10 +1326,26 @@ impl HistStore for Store {
                     }
                 }
             }
-            let c = lucem_hist::pixel::train(&device.client, &refs, w, h, &labels, &classes, &lucem_hist::pixel::PixelTraining::default()).map_err(|e| e.to_string())?;
+            let c = lucem_hist::pixel::train(
+                &device.client,
+                &refs,
+                w,
+                h,
+                &labels,
+                &classes,
+                &lucem_hist::pixel::PixelTraining::default(),
+            )
+            .map_err(|e| e.to_string())?;
             // Where it classes: the selected regions, else where it was trained
             let within = if selected.is_empty() {
-                Within::Regions { outlines: vec![vec![[train_b.0, train_b.1], [train_b.2, train_b.1], [train_b.2, train_b.3], [train_b.0, train_b.3]]] }
+                Within::Regions {
+                    outlines: vec![vec![
+                        [train_b.0, train_b.1],
+                        [train_b.2, train_b.1],
+                        [train_b.2, train_b.3],
+                        [train_b.0, train_b.3],
+                    ]],
+                }
             } else {
                 Within::Regions { outlines: selected.iter().map(|a| a.shape.outline()).collect() }
             };
@@ -1097,7 +1354,11 @@ impl HistStore for Store {
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |s, cx| match r {
-                Ok((classifier, within)) => s.hist_run(vec![Action::PixelClasses { classifier, pixel_um: target_um, within }], "Classing pixels", cx),
+                Ok((classifier, within)) => s.hist_run(
+                    vec![Action::PixelClasses { classifier, pixel_um: target_um, within }],
+                    "Classing pixels",
+                    cx,
+                ),
                 Err(e) => s.hist_report(false, format!("Pixel classifier: {e}"), cx),
             });
         })
@@ -1107,7 +1368,9 @@ impl HistStore for Store {
     /// The shown image's class map as region annotations of its classes (undoable).
     fn hist_class_regions(&mut self, cx: &mut Context<Self>) {
         let Some(image) = self.doc.active_image.clone() else { return };
-        let Some(m) = self.objects.class_maps.get(&image) else { return self.hist_report(false, "Train the pixel classifier first", cx) };
+        let Some(m) = self.objects.class_maps.get(&image) else {
+            return self.hist_report(false, "Train the pixel classifier first", cx);
+        };
         let um = self.pyramids.get(&image).and_then(|p| p.pixel_size_um).unwrap_or(1.0);
         let px_um2 = (m.ds * um) * (m.ds * um);
         // Pieces under 100 µm² dropped, holes under 100 µm² filled
@@ -1116,7 +1379,14 @@ impl HistStore for Store {
         let mut annotations = Vec::new();
         for (k, class) in m.classes.iter().enumerate() {
             for poly in lucem_hist::pixel::class_regions(&m.map, grid, k as u8 + 1, min_px, min_px) {
-                annotations.push(Annotation { id: String::new(), image: image.clone(), shape: Shape::Polygon { points: poly }, class: class.clone(), note: "pixel classifier".into(), z: None });
+                annotations.push(Annotation {
+                    id: String::new(),
+                    image: image.clone(),
+                    shape: Shape::Polygon { points: poly },
+                    class: class.clone(),
+                    note: "pixel classifier".into(),
+                    z: None,
+                });
             }
         }
         if annotations.is_empty() {
@@ -1124,7 +1394,11 @@ impl HistStore for Store {
         }
         let n = annotations.len();
         if self.execute(Command::AddAnnotations { annotations }, cx).is_ok() {
-            self.hist_report(true, format!("{n} class region(s) added (note \"pixel classifier\"); Ctrl+Z removes them"), cx);
+            self.hist_report(
+                true,
+                format!("{n} class region(s) added (note \"pixel classifier\"); Ctrl+Z removes them"),
+                cx,
+            );
         }
     }
 
@@ -1144,7 +1418,11 @@ impl HistStore for Store {
         if regions.is_empty() {
             return self.hist_report(false, "Select one or more region annotations to cut into superpixels", cx);
         }
-        let action = Action::Superpixels { within: Within::Regions { outlines: regions.into_iter().map(|(o, _)| o).collect() }, settings: self.plugins.hist_mut().superpixel.clone(), pixel_um: self.plugins.hist_mut().pixel_um };
+        let action = Action::Superpixels {
+            within: Within::Regions { outlines: regions.into_iter().map(|(o, _)| o).collect() },
+            settings: self.plugins.hist_mut().superpixel.clone(),
+            pixel_um: self.plugins.hist_mut().pixel_um,
+        };
         self.hist_run(vec![action], "Making superpixels", cx);
     }
 
@@ -1155,9 +1433,10 @@ impl HistStore for Store {
     }
 }
 
-
 fn union_bounds(outlines: impl Iterator<Item = Vec<[f64; 2]>>) -> Option<(f64, f64, f64, f64)> {
-    outlines.map(|o| lucem::objects::polygon::bounds(&o)).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+    outlines
+        .map(|o| lucem::objects::polygon::bounds(&o))
+        .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
 }
 
 /// Fetches a compact simplified sample of `kind` (`cells`, `tiles`) in 1 single RPC for quick
@@ -1189,7 +1468,12 @@ mod tests {
     fn histology_is_read_back_from_the_project_folder() {
         let folder = std::env::temp_dir().join(format!("lucem-hist-roundtrip-{}", std::process::id()));
         std::fs::create_dir_all(histology_dir(&folder)).unwrap();
-        let doc = HistDoc { stains: [("img1".to_string(), StainChoice::Fluorescence(2))].into_iter().collect(), auto_threshold: false, pixel_um: 4.0, ..Default::default() };
+        let doc = HistDoc {
+            stains: [("img1".to_string(), StainChoice::Fluorescence(2))].into_iter().collect(),
+            auto_threshold: false,
+            pixel_um: 4.0,
+            ..Default::default()
+        };
         std::fs::write(histology_dir(&folder).join("settings.json"), serde_json::to_string(&doc).unwrap()).unwrap();
         let (st, errors) = load_folder(&folder);
         std::fs::remove_dir_all(&folder).ok();

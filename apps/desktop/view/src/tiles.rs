@@ -36,7 +36,13 @@ pub struct ChannelDisplay {
 
 impl ChannelDisplay {
     pub fn new(color: [u8; 3], window: (f32, f32)) -> Self {
-        Self { visible: true, color: [color[0] as f32 / 255.0, color[1] as f32 / 255.0, color[2] as f32 / 255.0], min: window.0, max: window.1, gamma: 1.0 }
+        Self {
+            visible: true,
+            color: [color[0] as f32 / 255.0, color[1] as f32 / 255.0, color[2] as f32 / 255.0],
+            min: window.0,
+            max: window.1,
+            gamma: 1.0,
+        }
     }
 }
 
@@ -117,7 +123,9 @@ impl RawCache {
 /// spin with `try_lock` so the browser main thread never throws
 /// `RuntimeError: Atomics.wait cannot be called in this context`.
 #[inline]
-fn lock_main_safe<T>(m: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>, std::sync::PoisonError<std::sync::MutexGuard<'_, T>>> {
+fn lock_main_safe<T>(
+    m: &Mutex<T>,
+) -> Result<std::sync::MutexGuard<'_, T>, std::sync::PoisonError<std::sync::MutexGuard<'_, T>>> {
     #[cfg(not(target_family = "wasm"))]
     {
         m.lock()
@@ -142,7 +150,11 @@ fn shared_raw_cache(pyramid: &Arc<Pyramid>) -> Arc<Mutex<RawCache>> {
     let new = || Arc::new(Mutex::new(RawCache { map: HashMap::new(), bytes: 0, budget: RAW_BUDGET, clock: 0 }));
     let Ok(mut caches) = lock_main_safe(&CACHES) else { return new() };
     caches.retain(|(p, c)| p.strong_count() > 0 && c.strong_count() > 0);
-    if let Some(c) = caches.iter().find(|(p, _)| p.upgrade().is_some_and(|p| Arc::ptr_eq(&p, pyramid))).and_then(|(_, c)| c.upgrade()) {
+    if let Some(c) = caches
+        .iter()
+        .find(|(p, _)| p.upgrade().is_some_and(|p| Arc::ptr_eq(&p, pyramid)))
+        .and_then(|(_, c)| c.upgrade())
+    {
         return c;
     }
     let c = new();
@@ -187,10 +199,16 @@ impl TileService {
         for i in 0..threads.max(1) {
             let (shared, tx) = (shared.clone(), tx.clone());
             #[cfg(not(target_family = "wasm"))]
-            thread::Builder::new().name(format!("lucem-tiles-{i}")).spawn(move || worker(shared, tx)).expect("failed to spawn a tile worker");
+            thread::Builder::new()
+                .name(format!("lucem-tiles-{i}"))
+                .spawn(move || worker(shared, tx))
+                .expect("failed to spawn a tile worker");
             // A page's workers: where the tiles wait for the server and are coloured
             #[cfg(target_family = "wasm")]
-            wasm_thread::Builder::new().name(format!("lucem-tiles-{i}")).spawn(move || worker(shared, tx)).expect("failed to start a tile worker");
+            wasm_thread::Builder::new()
+                .name(format!("lucem-tiles-{i}"))
+                .spawn(move || worker(shared, tx))
+                .expect("failed to start a tile worker");
         }
         (Self { shared }, rx)
     }
@@ -224,7 +242,8 @@ impl TileService {
         let Ok(mut raw) = self.shared.raw.try_lock() else { return vec![None; py.channels.len()] };
         (0..py.channels.len())
             .map(|c| {
-                raw.get(&RawKey { level, z, channel: c, tx, ty }).and_then(|(d, w, _)| d.get((y - ty * l.tile_h) * w + (x - tx * l.tile_w)).copied())
+                raw.get(&RawKey { level, z, channel: c, tx, ty })
+                    .and_then(|(d, w, _)| d.get((y - ty * l.tile_h) * w + (x - tx * l.tile_w)).copied())
             })
             .collect()
     }
@@ -232,7 +251,16 @@ impl TileService {
     /// A region of plane `z` of one channel at `level` (that level's pixels, clipped), from the
     /// raw cache; tiles not cached yet are read and kept.
     #[allow(clippy::too_many_arguments)]
-    pub fn read_region(&self, level: usize, z: usize, channel: usize, x0: usize, y0: usize, w: usize, h: usize) -> Result<Vec<f32>, String> {
+    pub fn read_region(
+        &self,
+        level: usize,
+        z: usize,
+        channel: usize,
+        x0: usize,
+        y0: usize,
+        w: usize,
+        h: usize,
+    ) -> Result<Vec<f32>, String> {
         read_region(&self.shared.pyramid, &self.shared.raw, level, z, channel, x0, y0, w, h)
     }
 
@@ -241,7 +269,16 @@ impl TileService {
     /// cached yet). Never performs disk or network I/O, so it is safe on the UI thread (including
     /// `wasm32`) for interactive tools like Magic Wand.
     #[allow(clippy::too_many_arguments)]
-    pub fn read_region_cached(&self, level: usize, z: usize, channel: usize, x0: usize, y0: usize, w: usize, h: usize) -> Option<Vec<f32>> {
+    pub fn read_region_cached(
+        &self,
+        level: usize,
+        z: usize,
+        channel: usize,
+        x0: usize,
+        y0: usize,
+        w: usize,
+        h: usize,
+    ) -> Option<Vec<f32>> {
         let py = &self.shared.pyramid;
         let l = py.levels.get(level)?;
         let (x1, y1) = ((x0 + w).min(l.width), (y0 + h).min(l.height));
@@ -275,7 +312,8 @@ impl TileService {
                     if ratio <= 0.0 {
                         continue;
                     }
-                    let cz = ((z as f64 * l.z_downsample / cl_info.z_downsample) as usize).min(cl_info.depth.saturating_sub(1));
+                    let cz = ((z as f64 * l.z_downsample / cl_info.z_downsample) as usize)
+                        .min(cl_info.depth.saturating_sub(1));
                     let ctx = ((ax0 as f64 / ratio) as usize) / cl_info.tile_w;
                     let cty = ((ay0 as f64 / ratio) as usize) / cl_info.tile_h;
                     let ck = RawKey { level: cl, z: cz, channel, tx: ctx, ty: cty };
@@ -320,7 +358,16 @@ pub struct RegionReader {
 impl RegionReader {
     /// As [`TileService::read_region`].
     #[allow(clippy::too_many_arguments)]
-    pub fn read_region(&self, level: usize, z: usize, channel: usize, x0: usize, y0: usize, w: usize, h: usize) -> Result<Vec<f32>, String> {
+    pub fn read_region(
+        &self,
+        level: usize,
+        z: usize,
+        channel: usize,
+        x0: usize,
+        y0: usize,
+        w: usize,
+        h: usize,
+    ) -> Result<Vec<f32>, String> {
         read_region(&self.pyramid, &self.raw, level, z, channel, x0, y0, w, h)
     }
 
@@ -330,7 +377,17 @@ impl RegionReader {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn read_region(py: &Arc<Pyramid>, raw: &Mutex<RawCache>, level: usize, z: usize, channel: usize, x0: usize, y0: usize, w: usize, h: usize) -> Result<Vec<f32>, String> {
+fn read_region(
+    py: &Arc<Pyramid>,
+    raw: &Mutex<RawCache>,
+    level: usize,
+    z: usize,
+    channel: usize,
+    x0: usize,
+    y0: usize,
+    w: usize,
+    h: usize,
+) -> Result<Vec<f32>, String> {
     let l = py.levels.get(level).ok_or_else(|| format!("no level {level}"))?.clone();
     let mut out = vec![0.0f32; w * h];
     let (x1, y1) = ((x0 + w).min(l.width), (y0 + h).min(l.height));
@@ -381,15 +438,18 @@ fn worker(shared: Arc<Shared>, tx: async_channel::Sender<TileResult>) {
                     return;
                 }
                 if let Some(r) = q.as_mut()
-                    && let Some(k) = r.keys.pop_front() {
-                        break (k, r.rev, r.displays.clone());
-                    }
+                    && let Some(k) = r.keys.pop_front()
+                {
+                    break (k, r.rev, r.displays.clone());
+                }
                 q = shared.ready.wait(q).expect("tile queue");
             }
         };
         let (key, rev, displays) = job;
         let result = match make_tile(&shared, key, &displays) {
-            Ok((w, h, bgra)) => TileResult::Ready(TileImage { key, rev, width: w, height: h, image: bgra_image(w, h, bgra) }),
+            Ok((w, h, bgra)) => {
+                TileResult::Ready(TileImage { key, rev, width: w, height: h, image: bgra_image(w, h, bgra) })
+            }
             Err(e) => TileResult::Failed(key, e),
         };
         // Unbounded: never waits (send_blocking does not exist in a browser build)
@@ -532,7 +592,8 @@ fn hsv(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
 /// Wraps BGRA8 bytes as a GPUI image.
 pub fn bgra_image(width: usize, height: usize, bgra: Vec<u8>) -> Arc<RenderImage> {
     let (w, h) = (width.max(1) as u32, height.max(1) as u32);
-    let buf: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::from_raw(w, h, bgra).unwrap_or_else(|| ImageBuffer::from_pixel(1, 1, Rgba([0, 0, 0, 0])));
+    let buf: ImageBuffer<Rgba<u8>, Vec<u8>> =
+        ImageBuffer::from_raw(w, h, bgra).unwrap_or_else(|| ImageBuffer::from_pixel(1, 1, Rgba([0, 0, 0, 0])));
     Arc::new(RenderImage::new(SmallVec::from_elem(Frame::new(buf), 1)))
 }
 

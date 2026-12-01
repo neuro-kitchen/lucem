@@ -2,18 +2,14 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::DeviceArray;
 
 use super::kernels::{random_normal_kernel, random_uniform_kernel};
 use crate::error::OpsResult;
 
 /// Fills `output` with deterministic uniform random values in `[0.0, 1.0)` seeded by `seed`.
-pub fn fill_uniform<F: ImageFloat>(
-    client: &Client,
-    output: &DeviceArray<F>,
-    seed: u64,
-) -> OpsResult<()> {
+pub fn fill_uniform<F: ImageFloat>(client: &Client, output: &DeviceArray<F>, seed: u64) -> OpsResult<()> {
     if output.is_empty() {
         return Ok(());
     }

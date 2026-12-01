@@ -132,8 +132,12 @@ pub enum Event {
         fraction: Option<f32>,
     },
     /// The request's answer (its JSON depends on the request).
-    Done { result: serde_json::Value },
-    Error { message: String },
+    Done {
+        result: serde_json::Value,
+    },
+    Error {
+        message: String,
+    },
 }
 
 impl Event {
@@ -153,7 +157,10 @@ mod tests {
             model: "sam2-hiera-tiny".into(),
             image: RasterRef { path: "/tmp/i.rgb".into(), width: 4, height: 2, channels: 3 },
             image_key: "abc".into(),
-            prompts: vec![Prompt::Point { x: 1.0, y: 1.0, positive: true }, Prompt::Box { x0: 0.0, y0: 0.0, x1: 3.0, y1: 1.0 }],
+            prompts: vec![
+                Prompt::Point { x: 1.0, y: 1.0, positive: true },
+                Prompt::Box { x0: 0.0, y0: 0.0, x1: 3.0, y1: 1.0 },
+            ],
             multimask: false,
             out_dir: "/tmp".into(),
         };

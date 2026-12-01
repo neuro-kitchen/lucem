@@ -7,7 +7,7 @@ use lucem_core::compute::LaunchGeometry;
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{binary_1d_kernel, binary_2d_footprint_kernel, hit_or_miss_combine_kernel};
-use crate::core::{check, components, elementwise, StructuringElement};
+use crate::core::{StructuringElement, check, components, elementwise};
 use crate::error::{OpsError, OpsResult};
 
 /// Settings for binary morphology operations.
@@ -58,11 +58,7 @@ fn single_binary_step(
     check::ndim_in("binary_morphology", input.shape(), &[2], "2")?;
     let se = if is_dilation { footprint.mirrored() } else { footprint.clone() };
     let eff_origins: Vec<i32> = if is_dilation {
-        origins
-            .iter()
-            .zip(footprint.dims())
-            .map(|(&o, &sz)| -o - i32::from(sz.is_multiple_of(2)))
-            .collect()
+        origins.iter().zip(footprint.dims()).map(|(&o, &sz)| -o - i32::from(sz.is_multiple_of(2))).collect()
     } else {
         origins.to_vec()
     };
@@ -115,28 +111,12 @@ pub fn binary_step_into(
         None => vec![0; input.ndim()],
     };
     if settings.iterations == 1 {
-        return single_binary_step(
-            client,
-            input,
-            footprint,
-            output,
-            settings.border_value,
-            &origins,
-            is_dilation,
-        );
+        return single_binary_step(client, input, footprint, output, settings.border_value, &origins, is_dilation);
     }
     let ping = ws.array::<u32>("bin_ping", input.shape())?;
     single_binary_step(client, input, footprint, &ping, settings.border_value, &origins, is_dilation)?;
     if settings.iterations == 2 {
-        return single_binary_step(
-            client,
-            &ping,
-            footprint,
-            output,
-            settings.border_value,
-            &origins,
-            is_dilation,
-        );
+        return single_binary_step(client, &ping, footprint, output, settings.border_value, &origins, is_dilation);
     }
     let pong = ws.array::<u32>("bin_pong", input.shape())?;
     let mut src_is_ping = true;
@@ -273,10 +253,7 @@ pub fn fill_holes(
         }
     }
 
-    let filled: Vec<u32> = labels
-        .into_iter()
-        .map(|l| u32::from(l == 0 || !border_labels.contains(&l)))
-        .collect();
+    let filled: Vec<u32> = labels.into_iter().map(|l| u32::from(l == 0 || !border_labels.contains(&l))).collect();
     Ok(DeviceArray::from_host(client, input.shape().clone(), filled)?)
 }
 

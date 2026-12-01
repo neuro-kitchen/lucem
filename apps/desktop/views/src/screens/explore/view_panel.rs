@@ -7,18 +7,19 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::base::dock::{Panel as BasePanel, PanelEvent};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{Panel, PanelControl};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    div, px, AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Render, SharedString,
-    Styled as _, Subscription, WeakEntity, Window,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
+    IntoElement, MouseButton, ParentElement as _, Render, SharedString, Styled as _, Subscription, WeakEntity, Window,
+    div, px,
 };
 
 use crate::data::store::{AppEvent, Store, ViewKind};
-use kitchen_pipeline::PipelineWorkspace;
 use crate::ui::theme::{self, color};
+use kitchen_pipeline::PipelineWorkspace;
 
 use super::canvas::{CanvasEvent, ImageCanvas};
 use super::explore_screen::ExploreView;
@@ -44,7 +45,14 @@ pub struct ViewPanel {
 }
 
 impl ViewPanel {
-    pub fn new(store: Entity<Store>, explore: WeakEntity<ExploreView>, kind: ViewKind, count: Rc<Cell<usize>>, first: bool, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        store: Entity<Store>,
+        explore: WeakEntity<ExploreView>,
+        kind: ViewKind,
+        count: Rc<Cell<usize>>,
+        first: bool,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let readers = store.read(cx).prefs.tile_threads;
         let plane = cx.new(|cx| {
             let mut c = ImageCanvas::new(store.clone(), cx);
@@ -71,7 +79,18 @@ impl ViewPanel {
                 });
             }),
         ];
-        let mut this = Self { store, explore, kind: ViewKind::Plane, plane, ortho: None, volume: None, channels: None, count, focus: cx.focus_handle(), _subs: subs };
+        let mut this = Self {
+            store,
+            explore,
+            kind: ViewKind::Plane,
+            plane,
+            ortho: None,
+            volume: None,
+            channels: None,
+            count,
+            focus: cx.focus_handle(),
+            _subs: subs,
+        };
         this.set_kind(kind, cx);
         this
     }
@@ -87,7 +106,9 @@ impl ViewPanel {
         match kind {
             ViewKind::Ortho if self.ortho.is_none() => self.ortho = Some(cx.new(|cx| OrthoView::new(store, cx))),
             ViewKind::Volume if self.volume.is_none() => self.volume = Some(cx.new(|cx| VolumeView::new(store, cx))),
-            ViewKind::Channels if self.channels.is_none() => self.channels = Some(cx.new(|cx| ChannelsView::new(store, cx))),
+            ViewKind::Channels if self.channels.is_none() => {
+                self.channels = Some(cx.new(|cx| ChannelsView::new(store, cx)))
+            }
             _ => {}
         }
         self.kind = kind;
@@ -97,7 +118,8 @@ impl ViewPanel {
     /// The tab's title: the kind and the image.
     fn title_text(&self, cx: &App) -> String {
         let s = self.store.read(cx);
-        let id = if self.kind == ViewKind::Plane { self.plane.read(cx).image_id(s) } else { s.doc.active_image.clone() };
+        let id =
+            if self.kind == ViewKind::Plane { self.plane.read(cx).image_id(s) } else { s.doc.active_image.clone() };
         let name = id.and_then(|i| s.doc.image(&i).map(|i| i.name.clone()));
         let pinned = self.kind == ViewKind::Plane && self.plane.read(cx).pinned.is_some();
         match name {
@@ -121,13 +143,26 @@ impl Render for ViewPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = self.store.read(cx);
         let body: AnyElement = if !Self::allowed(s, self.kind) {
-            v_flex().size_full().items_center().justify_center().text_sm().text_color(color::text_muted()).child(format!("{}: this image has no depth (no z axis)", self.kind.title())).into_any_element()
+            v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .text_sm()
+                .text_color(color::text_muted())
+                .child(format!("{}: this image has no depth (no z axis)", self.kind.title()))
+                .into_any_element()
         } else {
             match self.kind {
                 ViewKind::Plane => self.plane.clone().into_any_element(),
-                ViewKind::Ortho => self.ortho.clone().map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
-                ViewKind::Volume => self.volume.clone().map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
-                ViewKind::Channels => self.channels.clone().map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
+                ViewKind::Ortho => {
+                    self.ortho.clone().map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
+                }
+                ViewKind::Volume => {
+                    self.volume.clone().map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
+                }
+                ViewKind::Channels => {
+                    self.channels.clone().map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
+                }
             }
         };
         div()
@@ -211,9 +246,13 @@ impl Panel for ViewPanel {
         let mut m = menu.label("Show");
         for kind in ViewKind::ALL {
             let me = me.clone();
-            m = m.item(PopupMenuItem::new(kind.title()).checked(self.kind == kind).disabled(!Self::allowed(s, kind)).on_click(move |_, _, cx| {
-                let _ = me.update(cx, |p, cx| p.set_kind(kind, cx));
-            }));
+            m = m.item(
+                PopupMenuItem::new(kind.title()).checked(self.kind == kind).disabled(!Self::allowed(s, kind)).on_click(
+                    move |_, _, cx| {
+                        let _ = me.update(cx, |p, cx| p.set_kind(kind, cx));
+                    },
+                ),
+            );
         }
         // A plane can keep showing one image while another is selected (two images side by side)
         m = m.separator().label("Image");
@@ -230,12 +269,16 @@ impl Panel for ViewPanel {
         }
         for img in &s.doc.images {
             let (canvas, id) = (canvas.clone(), img.id.clone());
-            m = m.item(PopupMenuItem::new(img.name.clone()).checked(pinned.as_deref() == Some(img.id.as_str())).on_click(move |_, _, cx| {
-                canvas.update(cx, |c, cx| {
-                    c.pinned = Some(id.clone());
-                    cx.notify();
-                })
-            }));
+            m = m.item(
+                PopupMenuItem::new(img.name.clone()).checked(pinned.as_deref() == Some(img.id.as_str())).on_click(
+                    move |_, _, cx| {
+                        canvas.update(cx, |c, cx| {
+                            c.pinned = Some(id.clone());
+                            cx.notify();
+                        })
+                    },
+                ),
+            );
         }
         let ex = self.explore.clone();
         let close = self.explore.clone();
@@ -301,7 +344,8 @@ impl ChannelsView {
             let others = all.clone();
             self.cell_subs.push(cx.subscribe(c, move |_, from, e: &CanvasEvent, cx| {
                 let CanvasEvent::Camera { zoom, center } = *e;
-                let others: Vec<Entity<ImageCanvas>> = others.iter().filter(|o| o.entity_id() != from.entity_id()).cloned().collect();
+                let others: Vec<Entity<ImageCanvas>> =
+                    others.iter().filter(|o| o.entity_id() != from.entity_id()).cloned().collect();
                 cx.defer(move |cx| {
                     for o in others {
                         o.update(cx, |c, cx| c.set_camera(zoom, center, cx));
@@ -324,7 +368,10 @@ impl Render for ChannelsView {
             let mut r = div().flex().flex_row().flex_1().min_h_0();
             for (ch, canvas) in row {
                 let (name, color) = match ch {
-                    Some(c) => img.channels.get(*c).map_or((format!("Channel {c}"), [255, 255, 255]), |d| (d.label.clone(), d.color)),
+                    Some(c) => img
+                        .channels
+                        .get(*c)
+                        .map_or((format!("Channel {c}"), [255, 255, 255]), |d| (d.label.clone(), d.color)),
                     None => ("All channels".to_string(), [255, 255, 255]),
                 };
                 r = r.child(

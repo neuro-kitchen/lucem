@@ -5,21 +5,17 @@
 //! downstream device kernels never synchronize with the host) and a host scalar convenience entry.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, to_f64, ImageFloat};
-use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, cast_all, to_f64};
+use lucem_core::memory::DeviceArray;
 
 use super::kernels::otsu_from_hist_kernel;
 use crate::core::{histogram, reduce};
 use crate::error::{OpsError, OpsResult};
 
 /// Computes the Otsu threshold on the device as a 1-element [`DeviceArray<F>`].
-pub fn otsu_device<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-    nbins: usize,
-) -> OpsResult<DeviceArray<F>> {
+pub fn otsu_device<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, nbins: usize) -> OpsResult<DeviceArray<F>> {
     let (counts, centers) = histogram::histogram(client, input, nbins, None)?;
     let n = centers.len();
     let min_val = centers.first().copied().unwrap_or(0.0);
@@ -126,10 +122,7 @@ pub fn multi_otsu<F: ImageFloat>(
 }
 
 /// Global mean threshold as a 1-element [`DeviceArray<F>`].
-pub fn mean_threshold_device<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-) -> OpsResult<DeviceArray<F>> {
+pub fn mean_threshold_device<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> OpsResult<DeviceArray<F>> {
     let (mean, _) = reduce::mean_var_device(client, input, 0)?;
     Ok(mean)
 }
@@ -228,11 +221,7 @@ pub fn li<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, nbins: usize) 
 }
 
 /// Li threshold as a 1-element [`DeviceArray<F>`].
-pub fn li_device<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-    nbins: usize,
-) -> OpsResult<DeviceArray<F>> {
+pub fn li_device<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, nbins: usize) -> OpsResult<DeviceArray<F>> {
     let t = li(client, input, nbins)?;
     Ok(DeviceArray::from_host(client, Shape::vector(1), cast_all::<F>(&[t]))?)
 }
@@ -280,11 +269,7 @@ pub fn yen<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, nbins: usize)
 }
 
 /// Yen threshold as a 1-element [`DeviceArray<F>`].
-pub fn yen_device<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-    nbins: usize,
-) -> OpsResult<DeviceArray<F>> {
+pub fn yen_device<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, nbins: usize) -> OpsResult<DeviceArray<F>> {
     let t = yen(client, input, nbins)?;
     Ok(DeviceArray::from_host(client, Shape::vector(1), cast_all::<F>(&[t]))?)
 }
@@ -360,9 +345,7 @@ pub fn minimum_threshold<F: ImageFloat>(
     }
 
     let find_peaks = |arr: &[f64]| -> Vec<usize> {
-        (1..arr.len() - 1)
-            .filter(|&i| arr[i] > arr[i - 1] && arr[i] >= arr[i + 1])
-            .collect()
+        (1..arr.len() - 1).filter(|&i| arr[i] > arr[i - 1] && arr[i] >= arr[i + 1]).collect()
     };
 
     for _ in 0..max_num_iter.max(1) {
@@ -421,4 +404,3 @@ mod tests {
     }
     runtime_test!(test_global_thresholds, global_thresholds_separate_bimodal_signal);
 }
-

@@ -3,15 +3,14 @@
 use cubecl::prelude::*;
 use lucem_core::{
     compute::LaunchGeometry,
-    element::{cast, ImageFloat},
+    element::{ImageFloat, cast},
     memory::DeviceArray,
 };
 
 use crate::error::{OpsError, OpsResult};
 
 use super::kernels::noise::{
-    add_gaussian_noise_kernel, add_impulse_noise_kernel, add_poisson_noise_kernel,
-    add_speckle_noise_kernel,
+    add_gaussian_noise_kernel, add_impulse_noise_kernel, add_poisson_noise_kernel, add_speckle_noise_kernel,
 };
 
 /// Noise distribution model for [`add_noise`].
@@ -107,10 +106,7 @@ pub fn add_noise<F: ImageFloat>(
                 total as u32,
             );
         },
-        NoiseModel::SaltAndPepper {
-            amount,
-            salt_vs_pepper,
-        } => unsafe {
+        NoiseModel::SaltAndPepper { amount, salt_vs_pepper } => unsafe {
             add_impulse_noise_kernel::launch::<F>(
                 client,
                 geom.cube_count,

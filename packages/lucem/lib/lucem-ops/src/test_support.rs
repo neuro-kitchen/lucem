@@ -45,7 +45,15 @@ pub fn host_pad_index(p: isize, len: usize, mode: PadMode) -> Option<usize> {
 }
 
 /// Reads sample `p` along an axis starting at `base` with stride `stride` and length `len` using `mode`.
-pub fn host_read_padded(data: &[f64], base: usize, stride: usize, p: isize, len: usize, cval: f64, mode: PadMode) -> f64 {
+pub fn host_read_padded(
+    data: &[f64],
+    base: usize,
+    stride: usize,
+    p: isize,
+    len: usize,
+    cval: f64,
+    mode: PadMode,
+) -> f64 {
     match host_pad_index(p, len, mode) {
         Some(idx) => data[base + idx * stride],
         None => cval,

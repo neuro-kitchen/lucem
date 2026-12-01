@@ -201,22 +201,55 @@ pub fn fast9_score_kernel<F: lucem_core::element::ImageFloat>(
                 let k = step % 16u32;
                 let mut dy = 0i32;
                 let mut dx = 0i32;
-                if k == 0u32 { dy = -3i32; dx = 0i32; }
-                else if k == 1u32 { dy = -3i32; dx = 1i32; }
-                else if k == 2u32 { dy = -2i32; dx = 2i32; }
-                else if k == 3u32 { dy = -1i32; dx = 3i32; }
-                else if k == 4u32 { dy = 0i32; dx = 3i32; }
-                else if k == 5u32 { dy = 1i32; dx = 3i32; }
-                else if k == 6u32 { dy = 2i32; dx = 2i32; }
-                else if k == 7u32 { dy = 3i32; dx = 1i32; }
-                else if k == 8u32 { dy = 3i32; dx = 0i32; }
-                else if k == 9u32 { dy = 3i32; dx = -1i32; }
-                else if k == 10u32 { dy = 2i32; dx = -2i32; }
-                else if k == 11u32 { dy = 1i32; dx = -3i32; }
-                else if k == 12u32 { dy = 0i32; dx = -3i32; }
-                else if k == 13u32 { dy = -1i32; dx = -3i32; }
-                else if k == 14u32 { dy = -2i32; dx = -2i32; }
-                else { dy = -3i32; dx = -1i32; }
+                if k == 0u32 {
+                    dy = -3i32;
+                    dx = 0i32;
+                } else if k == 1u32 {
+                    dy = -3i32;
+                    dx = 1i32;
+                } else if k == 2u32 {
+                    dy = -2i32;
+                    dx = 2i32;
+                } else if k == 3u32 {
+                    dy = -1i32;
+                    dx = 3i32;
+                } else if k == 4u32 {
+                    dy = 0i32;
+                    dx = 3i32;
+                } else if k == 5u32 {
+                    dy = 1i32;
+                    dx = 3i32;
+                } else if k == 6u32 {
+                    dy = 2i32;
+                    dx = 2i32;
+                } else if k == 7u32 {
+                    dy = 3i32;
+                    dx = 1i32;
+                } else if k == 8u32 {
+                    dy = 3i32;
+                    dx = 0i32;
+                } else if k == 9u32 {
+                    dy = 3i32;
+                    dx = -1i32;
+                } else if k == 10u32 {
+                    dy = 2i32;
+                    dx = -2i32;
+                } else if k == 11u32 {
+                    dy = 1i32;
+                    dx = -3i32;
+                } else if k == 12u32 {
+                    dy = 0i32;
+                    dx = -3i32;
+                } else if k == 13u32 {
+                    dy = -1i32;
+                    dx = -3i32;
+                } else if k == 14u32 {
+                    dy = -2i32;
+                    dx = -2i32;
+                } else {
+                    dy = -3i32;
+                    dx = -1i32;
+                }
 
                 let val = image[((y + dy) * width + (x + dx)) as usize];
                 if val > hi {

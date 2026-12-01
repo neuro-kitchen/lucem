@@ -49,10 +49,8 @@ pub fn discover_recipes() -> Vec<(PathBuf, Recipe)> {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
-            let is_recipe = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with(".lucem-recipe.json"));
+            let is_recipe =
+                path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(".lucem-recipe.json"));
             if !is_recipe {
                 continue;
             }
@@ -82,16 +80,10 @@ pub fn load_recipe(path: &Path) -> Result<Recipe, String> {
 
 /// Saves a recipe into `<config>/lucem/recipes/<slug>.lucem-recipe.json`.
 pub fn save_recipe(recipe: &Recipe) -> Result<PathBuf, String> {
-    let dir = crate::data::prefs::Prefs::dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("recipes");
+    let dir = crate::data::prefs::Prefs::dir().unwrap_or_else(std::env::temp_dir).join("recipes");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let slug: String = recipe
-        .name
-        .to_ascii_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
+    let slug: String =
+        recipe.name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
     let path = dir.join(format!("{}.lucem-recipe.json", slug.trim_matches('_')));
     let json = serde_json::to_string_pretty(recipe).map_err(|e| e.to_string())?;
     std::fs::write(&path, json).map_err(|e| e.to_string())?;
@@ -139,12 +131,7 @@ mod tests {
             name: "Nuclei Clean".into(),
             family: "Segment".into(),
             description: "Denoise and label nuclei".into(),
-            steps: vec![
-                Op::GaussianBlur { sigma: 1.5 },
-                Op::LiThreshold { bins: 256 },
-                Op::FillHoles {},
-                Op::Label {},
-            ],
+            steps: vec![Op::GaussianBlur { sigma: 1.5 }, Op::LiThreshold { bins: 256 }, Op::FillHoles {}, Op::Label {}],
         };
         let text = serde_json::to_string_pretty(&recipe).unwrap();
         let parsed: Recipe = serde_json::from_str(&text).unwrap();

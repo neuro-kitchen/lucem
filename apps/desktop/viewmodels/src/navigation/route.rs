@@ -19,7 +19,8 @@ pub enum Workspace {
 }
 
 impl Workspace {
-    pub const ALL: [Workspace; 5] = [Workspace::Explore, Workspace::Pipeline, Workspace::Analyze, Workspace::Code, Workspace::Figure];
+    pub const ALL: [Workspace; 5] =
+        [Workspace::Explore, Workspace::Pipeline, Workspace::Analyze, Workspace::Code, Workspace::Figure];
 
     pub fn title(self) -> &'static str {
         match self {

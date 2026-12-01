@@ -28,11 +28,7 @@ pub fn grey_weighted_2d_kernel<F: lucem_core::element::ImageFloat>(
         let w_u = width as u32;
         let y = (e / w_u) as i32;
         let x = (e % w_u) as i32;
-        let mut best = if comptime!(is_dilation) {
-            negative_infinity::<F>()
-        } else {
-            positive_infinity::<F>()
-        };
+        let mut best = if comptime!(is_dilation) { negative_infinity::<F>() } else { positive_infinity::<F>() };
         let mut k = 0u32;
         while k < n_active {
             let dy = offsets[(k * 2u32) as usize];
@@ -43,16 +39,8 @@ pub fn grey_weighted_2d_kernel<F: lucem_core::element::ImageFloat>(
             let sx = i32::max(px, 0i32) as u32;
             let raw = input[(sy * w_u + sx) as usize];
             let v = if py < 0i32 || px < 0i32 { cval } else { raw };
-            let cand = if comptime!(is_dilation) {
-                v + weights[k as usize]
-            } else {
-                v - weights[k as usize]
-            };
-            best = if comptime!(is_dilation) {
-                F::max(best, cand)
-            } else {
-                F::min(best, cand)
-            };
+            let cand = if comptime!(is_dilation) { v + weights[k as usize] } else { v - weights[k as usize] };
+            best = if comptime!(is_dilation) { F::max(best, cand) } else { F::min(best, cand) };
             k += 1u32;
         }
         output[idx] = best;

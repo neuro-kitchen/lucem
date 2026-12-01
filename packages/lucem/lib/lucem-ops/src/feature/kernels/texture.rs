@@ -121,8 +121,7 @@ pub fn lbp_2d_kernel<F: lucem_core::element::ImageFloat>(
             let v10 = image[(y1c * width + x0c) as usize];
             let v11 = image[(y1c * width + x1c) as usize];
 
-            let sample = (one - fy) * ((one - fx) * v00 + fx * v01)
-                + fy * ((one - fx) * v10 + fx * v11);
+            let sample = (one - fy) * ((one - fx) * v00 + fx * v01) + fy * ((one - fx) * v10 + fx * v11);
             if (sample + eps) >= center {
                 code |= 1u32 << p;
             }

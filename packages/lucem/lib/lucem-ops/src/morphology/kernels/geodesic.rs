@@ -60,11 +60,7 @@ pub fn geodesic_step_2d_kernel<F: lucem_core::element::ImageFloat>(
                 best = if comptime!(is_erosion) { F::min(best, v) } else { F::max(best, v) };
             }
         }
-        let clamped = if comptime!(is_erosion) {
-            F::max(best, mask[idx])
-        } else {
-            F::min(best, mask[idx])
-        };
+        let clamped = if comptime!(is_erosion) { F::max(best, mask[idx]) } else { F::min(best, mask[idx]) };
         dst_marker[idx] = clamped;
         if clamped != cur {
             Atomic::store(&changed[0], 1u32);

@@ -121,14 +121,26 @@ pub fn info(s: &Spec) -> ModelInfo {
 }
 
 /// The settings kept in the safetensors' metadata (the archive's `default_*` attributes).
-const PARAM_KEYS: [&str; 7] = ["default_mask_threshold", "default_peak_distance", "default_seed_threshold", "default_overlap_threshold", "default_window_size", "default_cleanup_fragments", "default_min_size"];
+const PARAM_KEYS: [&str; 7] = [
+    "default_mask_threshold",
+    "default_peak_distance",
+    "default_seed_threshold",
+    "default_overlap_threshold",
+    "default_window_size",
+    "default_cleanup_fragments",
+    "default_min_size",
+];
 
 fn bytes(v: &[f32]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
 /// Writes a TorchScript archive's tensors and settings as safetensors.
-pub fn convert(archive: &torchscript::Archive, mut metadata: HashMap<String, String>, out: &Path) -> Result<(), String> {
+pub fn convert(
+    archive: &torchscript::Archive,
+    mut metadata: HashMap<String, String>,
+    out: &Path,
+) -> Result<(), String> {
     for k in PARAM_KEYS {
         let v = archive.scalars.get(k).ok_or_else(|| format!("the archive has no {k}"))?;
         metadata.insert(k.to_string(), v.to_string());
@@ -136,13 +148,24 @@ pub fn convert(archive: &torchscript::Archive, mut metadata: HashMap<String, Str
     if archive.scalars.get("cells_and_nuclei").copied().unwrap_or(0.0) != 0.0 {
         return Err("this model finds cells and nuclei (the channel-invariant network): not supported yet".into());
     }
-    let data: Vec<(String, Vec<usize>, Vec<u8>)> = archive.tensors.iter().filter(|(k, _)| k.starts_with("fcn.") || k.starts_with("pixel_classifier.")).map(|(k, t)| (k.clone(), t.shape.clone(), bytes(&t.data))).collect();
-    let views: Vec<(String, TensorView)> = data.iter().map(|(n, s, b)| TensorView::new(Dtype::F32, s.clone(), b).map(|v| (n.clone(), v)).map_err(|e| format!("{n}: {e}"))).collect::<Result<_, _>>()?;
+    let data: Vec<(String, Vec<usize>, Vec<u8>)> = archive
+        .tensors
+        .iter()
+        .filter(|(k, _)| k.starts_with("fcn.") || k.starts_with("pixel_classifier."))
+        .map(|(k, t)| (k.clone(), t.shape.clone(), bytes(&t.data)))
+        .collect();
+    let views: Vec<(String, TensorView)> = data
+        .iter()
+        .map(|(n, s, b)| {
+            TensorView::new(Dtype::F32, s.clone(), b).map(|v| (n.clone(), v)).map_err(|e| format!("{n}: {e}"))
+        })
+        .collect::<Result<_, _>>()?;
     if let Some(dir) = out.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     let tmp = out.with_extension("tmp");
-    safetensors::tensor::serialize_to_file(views, Some(metadata), &tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    safetensors::tensor::serialize_to_file(views, Some(metadata), &tmp)
+        .map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, out).map_err(|e| format!("{}: {e}", out.display()))
 }
 
@@ -170,9 +193,15 @@ pub fn install(s: &Spec, progress: &mut dyn FnMut(u64, u64)) -> Result<(), Strin
 fn read_header(path: &Path) -> Result<(BTreeMap<String, Vec<usize>>, Params), String> {
     let raw = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let (_, meta) = safetensors::SafeTensors::read_metadata(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
-    let shapes: BTreeMap<String, Vec<usize>> = meta.tensors().into_iter().map(|(name, info)| (name, info.shape.clone())).collect();
+    let shapes: BTreeMap<String, Vec<usize>> =
+        meta.tensors().into_iter().map(|(name, info)| (name, info.shape.clone())).collect();
     let m = meta.metadata().clone().unwrap_or_default();
-    let get = |k: &str| -> Result<f64, String> { m.get(k).ok_or_else(|| format!("{}: no {k} in the metadata", path.display()))?.parse::<f64>().map_err(|e| format!("{k}: {e}")) };
+    let get = |k: &str| -> Result<f64, String> {
+        m.get(k)
+            .ok_or_else(|| format!("{}: no {k} in the metadata", path.display()))?
+            .parse::<f64>()
+            .map_err(|e| format!("{k}: {e}"))
+    };
     let params = Params {
         mask_threshold: get("default_mask_threshold")? as f32,
         peak_distance: get("default_peak_distance")? as usize,
@@ -192,9 +221,18 @@ fn classifier(p: &net::ProbabilityNet) -> Result<post::PixelClassifier, String> 
     for fc in [&p.fc1, &p.fc2, &p.fc3] {
         let w = fc.weight.val();
         let [i, o] = w.dims();
-        let w: Vec<f32> = w.try_into_data().map_err(|e| format!("the pixel classifier: {e:?}"))?.try_to_vec::<f32>().map_err(|e| format!("{e:?}"))?;
+        let w: Vec<f32> = w
+            .try_into_data()
+            .map_err(|e| format!("the pixel classifier: {e:?}"))?
+            .try_to_vec::<f32>()
+            .map_err(|e| format!("{e:?}"))?;
         let b: Vec<f32> = match &fc.bias {
-            Some(b) => b.val().try_into_data().map_err(|e| format!("the pixel classifier: {e:?}"))?.try_to_vec::<f32>().map_err(|e| format!("{e:?}"))?,
+            Some(b) => b
+                .val()
+                .try_into_data()
+                .map_err(|e| format!("the pixel classifier: {e:?}"))?
+                .try_to_vec::<f32>()
+                .map_err(|e| format!("{e:?}"))?,
             None => vec![0.0; o],
         };
         let t: Vec<f32> = (0..o).flat_map(|r| (0..i).map(move |c| (r, c))).map(|(r, c)| w[c * o + r]).collect();
@@ -221,7 +259,9 @@ fn configure_runtime() {
         config.compilation.cache = std::env::var("LUCEM_KERNEL_CACHE").map_or(true, |v| v.trim() != "0");
         match std::env::var_os("LUCEM_CACHE_DIR") {
             Some(dir) if !dir.is_empty() => config.environment.path = CacheConfig::Directory(dir.into()),
-            _ if matches!(config.environment.path, CacheConfig::Target) => config.environment.path = CacheConfig::Global,
+            _ if matches!(config.environment.path, CacheConfig::Target) => {
+                config.environment.path = CacheConfig::Global
+            }
             _ => {}
         }
         let _ = CubeClRuntimeConfig::try_set(config);
@@ -237,17 +277,22 @@ fn timing() -> bool {
 /// The Burn device: `LUCEM_BACKEND` (`cuda`, `wgpu`, `cpu`), else wgpu's default adapter.
 pub fn device() -> Result<Device, String> {
     configure_runtime();
-    let want = std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).unwrap_or_default().to_lowercase();
+    let want =
+        std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).unwrap_or_default().to_lowercase();
     match want.as_str() {
         #[cfg(feature = "cuda")]
         // Opening CUDA without its driver panics on the device thread: ask the system first
-        "cuda" if cfg!(target_os = "linux") && !Path::new("/proc/driver/nvidia/version").exists() => Err("LUCEM_BACKEND=cuda: the NVIDIA driver is not loaded".into()),
+        "cuda" if cfg!(target_os = "linux") && !Path::new("/proc/driver/nvidia/version").exists() => {
+            Err("LUCEM_BACKEND=cuda: the NVIDIA driver is not loaded".into())
+        }
         #[cfg(feature = "cuda")]
         "cuda" => Ok(Device::cuda(0)),
         #[cfg(feature = "cpu")]
         "cpu" => Ok(Device::cpu()),
         #[cfg(feature = "cuda")]
-        "" | "auto" if !cfg!(target_os = "linux") || Path::new("/proc/driver/nvidia/version").exists() => Ok(Device::cuda(0)),
+        "" | "auto" if !cfg!(target_os = "linux") || Path::new("/proc/driver/nvidia/version").exists() => {
+            Ok(Device::cuda(0))
+        }
         #[cfg(feature = "wgpu")]
         "" | "auto" | "wgpu" | "vulkan" => Ok(Device::wgpu(DeviceKind::DefaultDevice)),
         other => Err(format!("LUCEM_BACKEND={other:?}: this build runs on {}", runtimes().join(", "))),
@@ -255,7 +300,11 @@ pub fn device() -> Result<Device, String> {
 }
 
 fn runtimes() -> Vec<&'static str> {
-    [("wgpu", cfg!(feature = "wgpu")), ("cuda", cfg!(feature = "cuda")), ("cpu", cfg!(feature = "cpu"))].into_iter().filter(|(_, on)| *on).map(|(n, _)| n).collect()
+    [("wgpu", cfg!(feature = "wgpu")), ("cuda", cfg!(feature = "cuda")), ("cpu", cfg!(feature = "cpu"))]
+        .into_iter()
+        .filter(|(_, on)| *on)
+        .map(|(n, _)| n)
+        .collect()
 }
 
 /// The `q`-th percentile (0–100) of `n` byte values counted in `hist`, interpolated linearly
@@ -371,7 +420,12 @@ impl Precision {
         match std::env::var("LUCEM_INSTANSEG_PRECISION").unwrap_or_default().to_lowercase().as_str() {
             "f32" => Precision::F32,
             "f16" => Precision::F16,
-            _ if std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).is_ok_and(|r| r.eq_ignore_ascii_case("cpu")) => Precision::F32,
+            _ if std::env::var("LUCEM_BACKEND")
+                .or_else(|_| std::env::var("LUCEM_RUNTIME"))
+                .is_ok_and(|r| r.eq_ignore_ascii_case("cpu")) =>
+            {
+                Precision::F32
+            }
             _ => Precision::F16,
         }
     }
@@ -412,10 +466,17 @@ impl InstanSeg {
         let (shapes, params) = read_header(path)?;
         let config = net::UNetConfig::from_shapes(&shapes)?;
         if config.channels != s.channels {
-            return Err(format!("{}: the weights take {} channel(s), the model {}", s.name, config.channels, s.channels));
+            return Err(format!(
+                "{}: the weights take {} channel(s), the model {}",
+                s.name, config.channels, s.channels
+            ));
         }
         if config.outputs() != 5 {
-            return Err(format!("{}: the network gives {} channels, expected 5 (embedding, sigma, seeds)", s.name, config.outputs()));
+            return Err(format!(
+                "{}: the network gives {} channels, expected 5 (embedding, sigma, seeds)",
+                s.name,
+                config.outputs()
+            ));
         }
         let precision = Precision::from_env();
         // BatchNorm folded in f32, the classifier read in f32, then the network cast
@@ -437,16 +498,32 @@ impl InstanSeg {
     }
 
     /// The network's output (`[5, h, w]`) for `planes` (`[channels, h, w]`, normalized).
-    pub fn network(&self, planes: &[f32], w: usize, h: usize, t: Tiling, progress: &mut dyn FnMut(usize, usize)) -> Result<Vec<f32>, String> {
+    pub fn network(
+        &self,
+        planes: &[f32],
+        w: usize,
+        h: usize,
+        t: Tiling,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<Vec<f32>, String> {
         self.network_timed(planes, w, h, t, progress, &mut Timings::default())
     }
 
     /// [`Self::network`], adding where its time went to `times`.
-    pub fn network_timed(&self, planes: &[f32], w: usize, h: usize, t: Tiling, progress: &mut dyn FnMut(usize, usize), times: &mut Timings) -> Result<Vec<f32>, String> {
+    pub fn network_timed(
+        &self,
+        planes: &[f32],
+        w: usize,
+        h: usize,
+        t: Tiling,
+        progress: &mut dyn FnMut(usize, usize),
+        times: &mut Timings,
+    ) -> Result<Vec<f32>, String> {
         // Default batch=1 keeps peak VRAM low on shared 8 GB desktop/browser GPUs (zero PCIe
         // VRAM swapping) with ONE canonical shape `[1, C, 512, 512]`. Set `LUCEM_ML_BATCH=4` on
         // dedicated high-VRAM servers for 4-tile volume batching.
-        let max_batch: usize = std::env::var("LUCEM_ML_BATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 8);
+        let max_batch: usize =
+            std::env::var("LUCEM_ML_BATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 8);
         let no = self.config.outputs();
         let nc = self.config.channels;
         let mut out = vec![0f32; no * w * h];
@@ -510,10 +587,16 @@ impl InstanSeg {
             let attempt = |buf: &[f32]| -> Result<(Vec<f32>, f64, f64), String> {
                 let t1 = Instant::now();
                 let x = match self.precision {
-                    Precision::F32 => Tensor::<4>::from_data(TensorData::new(buf.to_vec(), [bsz, nc, ph, pw]), &self.device),
+                    Precision::F32 => {
+                        Tensor::<4>::from_data(TensorData::new(buf.to_vec(), [bsz, nc, ph, pw]), &self.device)
+                    }
                     Precision::F16 => {
-                        let halfs: Vec<burn::tensor::f16> = buf.iter().map(|&v| burn::tensor::f16::from_f32(v)).collect();
-                        Tensor::<4>::from_data(TensorData::new(halfs, [bsz, nc, ph, pw]), (&self.device, burn::tensor::DType::F16))
+                        let halfs: Vec<burn::tensor::f16> =
+                            buf.iter().map(|&v| burn::tensor::f16::from_f32(v)).collect();
+                        Tensor::<4>::from_data(
+                            TensorData::new(halfs, [bsz, nc, ph, pw]),
+                            (&self.device, burn::tensor::DType::F16),
+                        )
                     }
                 };
                 let y = self.model.fcn.forward(x);
@@ -522,13 +605,20 @@ impl InstanSeg {
                 }
                 let compute = ms(t1);
                 let t2 = Instant::now();
-                let y = y.try_into_data().map_err(|e| format!("reading the network's output: {e:?}"))?.convert::<f32>().try_to_vec::<f32>().map_err(|e| format!("{e:?}"))?;
+                let y = y
+                    .try_into_data()
+                    .map_err(|e| format!("reading the network's output: {e:?}"))?
+                    .convert::<f32>()
+                    .try_to_vec::<f32>()
+                    .map_err(|e| format!("{e:?}"))?;
                 Ok((y, compute, ms(t2)))
             };
             let (y, compute, readback) = match attempt(&batch_buf) {
                 Ok(r) => r,
                 Err(e) if crate::gemm_cannot_launch(&e) && net::disable_gemm() => {
-                    eprintln!("instanseg: the matrix-product convolutions failed on this device, using Burn's own ({e})");
+                    eprintln!(
+                        "instanseg: the matrix-product convolutions failed on this device, using Burn's own ({e})"
+                    );
                     attempt(&batch_buf).map_err(crate::explain)?
                 }
                 Err(e) => return Err(crate::explain(e)),
@@ -544,7 +634,8 @@ impl InstanSeg {
                 for c in 0..no {
                     for yy in sp.y0..sp.y1 {
                         let ly = yy - sp.ry0;
-                        let src = &y[out_base + (c * ph + ly) * pw + (sp.x0 - sp.rx0)..out_base + (c * ph + ly) * pw + (sp.x1 - sp.rx0)];
+                        let src = &y[out_base + (c * ph + ly) * pw + (sp.x0 - sp.rx0)
+                            ..out_base + (c * ph + ly) * pw + (sp.x1 - sp.rx0)];
                         out[c * w * h + yy * w + sp.x0..c * w * h + yy * w + sp.x1].copy_from_slice(src);
                     }
                 }
@@ -563,7 +654,14 @@ impl InstanSeg {
     }
 
     /// The nuclei of an image at the model's own scale (the model's channels, interleaved).
-    pub fn segment(&self, pixels: &[u8], w: usize, h: usize, t: Tiling, progress: &mut dyn FnMut(usize, usize)) -> Result<(Vec<u32>, Vec<Found>), String> {
+    pub fn segment(
+        &self,
+        pixels: &[u8],
+        w: usize,
+        h: usize,
+        t: Tiling,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<(Vec<u32>, Vec<Found>), String> {
         let (labels, found, times) = self.segment_timed(pixels, w, h, t, progress)?;
         if timing() {
             eprintln!("instanseg: {times:?} ({} nuclei)", found.len());
@@ -572,7 +670,14 @@ impl InstanSeg {
     }
 
     /// [`Self::segment`] and where its time went.
-    pub fn segment_timed(&self, pixels: &[u8], w: usize, h: usize, t: Tiling, progress: &mut dyn FnMut(usize, usize)) -> Result<(Vec<u32>, Vec<Found>, Timings), String> {
+    pub fn segment_timed(
+        &self,
+        pixels: &[u8],
+        w: usize,
+        h: usize,
+        t: Tiling,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<(Vec<u32>, Vec<Found>, Timings), String> {
         let c = self.spec.channels;
         if pixels.len() != w * h * c {
             return Err(format!("{} bytes, not {w} × {h} × {c}", pixels.len()));
@@ -590,12 +695,23 @@ impl InstanSeg {
 
     /// The nuclei of an image (`pixel_um`: its pixel size, when known: resampled to the model's
     /// 0.5 µm, and the labels back).
-    pub fn instances(&self, pixels: &[u8], w: usize, h: usize, pixel_um: Option<f64>, progress: &mut dyn FnMut(usize, usize)) -> Result<Instances, String> {
+    pub fn instances(
+        &self,
+        pixels: &[u8],
+        w: usize,
+        h: usize,
+        pixel_um: Option<f64>,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<Instances, String> {
         let t0 = Instant::now();
         let scale = pixel_um.filter(|p| *p > 0.0).map_or(1.0, |p| p / MODEL_PIXEL_UM);
         let resample = (scale - 1.0).abs() > 0.1;
         let c = self.spec.channels;
-        let (sw, sh) = if resample { (((w as f64) * scale).round().max(64.0) as usize, ((h as f64) * scale).round().max(64.0) as usize) } else { (w, h) };
+        let (sw, sh) = if resample {
+            (((w as f64) * scale).round().max(64.0) as usize, ((h as f64) * scale).round().max(64.0) as usize)
+        } else {
+            (w, h)
+        };
         let scaled;
         let input = if resample {
             scaled = resize_pixels(pixels, w, h, sw, sh, c);
@@ -655,7 +771,9 @@ pub(crate) fn gemm_cannot_launch(e: &str) -> bool {
 /// A run's failure in words a user can act on.
 pub(crate) fn explain(e: String) -> String {
     if e.contains("Out of Memory") || e.contains("out of memory") || e.contains("OutOfMemory") {
-        format!("the GPU ran out of memory (another program, or another runtime of the same GPU, holds much of it): close it, choose a smaller region, or set LUCEM_BACKEND=cpu ({e})")
+        format!(
+            "the GPU ran out of memory (another program, or another runtime of the same GPU, holds much of it): close it, choose a smaller region, or set LUCEM_BACKEND=cpu ({e})"
+        )
     } else {
         e
     }
@@ -667,7 +785,9 @@ mod tests {
 
     #[test]
     fn only_launch_limits_switch_the_convolutions_and_out_of_memory_is_explained() {
-        assert!(gemm_cannot_launch("Unable to launch matmul because a required feature is unavailable: Cube count too big (1, 131072, 1)"));
+        assert!(gemm_cannot_launch(
+            "Unable to launch matmul because a required feature is unavailable: Cube count too big (1, 131072, 1)"
+        ));
         assert!(!gemm_cannot_launch("wgpu error: Out of Memory"));
         assert!(explain("wgpu error: Out of Memory".into()).starts_with("the GPU ran out of memory"));
         assert_eq!(explain("something else".into()), "something else");
@@ -679,7 +799,16 @@ mod tests {
         let hl = u16::from_le_bytes([b[8], b[9]]) as usize;
         let header = std::str::from_utf8(&b[10..10 + hl]).unwrap();
         assert!(header.contains("'<f4'") && header.contains("'fortran_order': False"), "{header}");
-        let shape: Vec<usize> = header.split("'shape': (").nth(1).unwrap().split(')').next().unwrap().split(',').filter_map(|s| s.trim().parse().ok()).collect();
+        let shape: Vec<usize> = header
+            .split("'shape': (")
+            .nth(1)
+            .unwrap()
+            .split(')')
+            .next()
+            .unwrap()
+            .split(',')
+            .filter_map(|s| s.trim().parse().ok())
+            .collect();
         (shape, b[10 + hl..].as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect())
     }
 
@@ -711,7 +840,11 @@ mod tests {
                 *pairs.entry((x, y)).or_default() += 1;
             }
         }
-        let matched: Vec<(u32, u32)> = pairs.iter().filter(|&(&(x, y), &i)| i as f64 / (area_a[&x] + area_b[&y] - i) as f64 >= 0.5).map(|(&k, _)| k).collect();
+        let matched: Vec<(u32, u32)> = pairs
+            .iter()
+            .filter(|&(&(x, y), &i)| i as f64 / (area_a[&x] + area_b[&y] - i) as f64 >= 0.5)
+            .map(|(&k, _)| k)
+            .collect();
         let ma = matched.iter().map(|p| p.0).collect::<std::collections::HashSet<_>>().len();
         let mb = matched.iter().map(|p| p.1).collect::<std::collections::HashSet<_>>().len();
         (ma as f64 / area_a.len().max(1) as f64, mb as f64 / area_b.len().max(1) as f64)
@@ -734,9 +867,11 @@ mod tests {
     }
 
     fn published(s: &'static Spec, folder: &str) {
-        let dir = PathBuf::from(std::env::var("LUCEM_INSTANSEG_TEST_DIR").expect("LUCEM_INSTANSEG_TEST_DIR")).join(folder);
+        let dir =
+            PathBuf::from(std::env::var("LUCEM_INSTANSEG_TEST_DIR").expect("LUCEM_INSTANSEG_TEST_DIR")).join(folder);
         let archive = torchscript::read(&std::fs::read(dir.join("instanseg.pt")).unwrap()).unwrap();
-        let tmp = std::env::temp_dir().join(format!("lucem-instanseg-test-{}-{}.safetensors", folder, std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("lucem-instanseg-test-{}-{}.safetensors", folder, std::process::id()));
         convert(&archive, HashMap::new(), &tmp).unwrap();
         let model = InstanSeg::load_file(s, &tmp, device().unwrap()).unwrap();
         std::fs::remove_file(&tmp).ok();
@@ -744,7 +879,10 @@ mod tests {
         let (so, expected) = npy(&dir.join("test-output_instance_segmentation.npy"));
         let (c, h, w) = (si[1], si[2], si[3]);
         assert_eq!((c, so[2], so[3]), (s.channels, h, w));
-        let pixels: Vec<u8> = (0..h * w).flat_map(|i| (0..c).map(move |k| (k, i))).map(|(k, i)| input[k * h * w + i].round().clamp(0.0, 255.0) as u8).collect();
+        let pixels: Vec<u8> = (0..h * w)
+            .flat_map(|i| (0..c).map(move |k| (k, i)))
+            .map(|(k, i)| input[k * h * w + i].round().clamp(0.0, 255.0) as u8)
+            .collect();
         let (labels, found) = model.segment(&pixels, w, h, Tiling::default(), &mut |_, _| {}).unwrap();
         let expected: Vec<u32> = expected.iter().map(|&v| v as u32).collect();
         let n_expected = expected.iter().copied().filter(|&l| l > 0).collect::<std::collections::HashSet<_>>().len();
@@ -758,8 +896,16 @@ mod tests {
                 unmatched.push((l, pix.len()));
             }
         }
-        eprintln!("{folder}: ours without a match (label, px): {unmatched:?}; min_size in the archive: {:?}", archive.scalars.get("default_min_size"));
-        eprintln!("{folder}: {} nuclei (published {n_expected}); matched {:.1} % of ours, {:.1} % of theirs", found.len(), ours * 100.0, theirs * 100.0);
+        eprintln!(
+            "{folder}: ours without a match (label, px): {unmatched:?}; min_size in the archive: {:?}",
+            archive.scalars.get("default_min_size")
+        );
+        eprintln!(
+            "{folder}: {} nuclei (published {n_expected}); matched {:.1} % of ours, {:.1} % of theirs",
+            found.len(),
+            ours * 100.0,
+            theirs * 100.0
+        );
         assert!(ours > 0.95 && theirs > 0.95, "{folder}: matched {ours:.3} / {theirs:.3}");
     }
 }

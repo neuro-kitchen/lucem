@@ -7,14 +7,7 @@ use lucem_core::compute::element_position;
 /// Maps an IEEE-754 `f32` value's bit pattern to a monotone `u32` key and increments its 8-bit
 /// digit bin for pass `shift` (`0`, `8`, `16`, `24`) when `(key & mask) == prefix`.
 #[cube(launch)]
-pub fn radix_pass_hist_kernel(
-    input: &[f32],
-    bins: &mut [Atomic<u32>],
-    prefix: u32,
-    mask: u32,
-    shift: u32,
-    len: u32,
-) {
+pub fn radix_pass_hist_kernel(input: &[f32], bins: &mut [Atomic<u32>], prefix: u32, mask: u32, shift: u32, len: u32) {
     let i = element_position();
     if (i as u32) < len {
         let bits = u32::reinterpret(input[i]);

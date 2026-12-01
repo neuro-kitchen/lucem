@@ -5,11 +5,7 @@ use lucem_core::compute::element_position;
 
 /// Convert sRGB `[H, W, 3]` to luminance `[H, W]` using ITU-R BT.709 weights (`0.2125 R + 0.7154 G + 0.0721 B`).
 #[cube(launch)]
-pub(crate) fn rgb_to_gray_kernel<F: lucem_core::element::ImageFloat>(
-    rgb: &[F],
-    gray: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn rgb_to_gray_kernel<F: lucem_core::element::ImageFloat>(rgb: &[F], gray: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -22,11 +18,7 @@ pub(crate) fn rgb_to_gray_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Replicate a grayscale image `[H, W]` into 3-channel RGB `[H, W, 3]`.
 #[cube(launch)]
-pub(crate) fn gray_to_rgb_kernel<F: lucem_core::element::ImageFloat>(
-    gray: &[F],
-    rgb: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn gray_to_rgb_kernel<F: lucem_core::element::ImageFloat>(gray: &[F], rgb: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let v = gray[idx as usize];
@@ -84,11 +76,7 @@ pub(crate) fn apply_color_matrix_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Convert RGB `[0, 1]` to HSV (`H, S, V` in `[0, 1]`).
 #[cube(launch)]
-pub(crate) fn rgb_to_hsv_kernel<F: lucem_core::element::ImageFloat>(
-    rgb: &[F],
-    hsv: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn rgb_to_hsv_kernel<F: lucem_core::element::ImageFloat>(rgb: &[F], hsv: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -100,11 +88,7 @@ pub(crate) fn rgb_to_hsv_kernel<F: lucem_core::element::ImageFloat>(
         let c_min = F::min(r, F::min(g, b));
         let delta = c_max - c_min;
 
-        let s = if c_max > F::new(1e-10) {
-            delta / c_max
-        } else {
-            F::new(0.0)
-        };
+        let s = if c_max > F::new(1e-10) { delta / c_max } else { F::new(0.0) };
 
         let mut h = if delta <= F::new(1e-10) {
             F::new(0.0)
@@ -127,11 +111,7 @@ pub(crate) fn rgb_to_hsv_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Convert HSV (`H, S, V` in `[0, 1]`) to RGB `[0, 1]`.
 #[cube(launch)]
-pub(crate) fn hsv_to_rgb_kernel<F: lucem_core::element::ImageFloat>(
-    hsv: &[F],
-    rgb: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn hsv_to_rgb_kernel<F: lucem_core::element::ImageFloat>(hsv: &[F], rgb: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -178,11 +158,7 @@ pub(crate) fn hsv_to_rgb_kernel<F: lucem_core::element::ImageFloat>(
 
 #[cube]
 fn srgb_to_linear<F: Float>(c: F) -> F {
-    if c > F::new(0.04045) {
-        F::powf((c + F::new(0.055)) / F::new(1.055), F::new(2.4))
-    } else {
-        c / F::new(12.92)
-    }
+    if c > F::new(0.04045) { F::powf((c + F::new(0.055)) / F::new(1.055), F::new(2.4)) } else { c / F::new(12.92) }
 }
 
 #[cube]
@@ -240,29 +216,17 @@ pub(crate) fn xyz_to_rgb_kernel<F: lucem_core::element::ImageFloat>(
 
 #[cube]
 fn lab_f<F: Float>(t: F) -> F {
-    if t > F::new(0.008_856_452) {
-        F::powf(t, F::new(1.0 / 3.0))
-    } else {
-        F::new(7.787_037) * t + F::new(16.0 / 116.0)
-    }
+    if t > F::new(0.008_856_452) { F::powf(t, F::new(1.0 / 3.0)) } else { F::new(7.787_037) * t + F::new(16.0 / 116.0) }
 }
 
 #[cube]
 fn lab_f_inv<F: Float>(t: F) -> F {
-    if t > F::new(0.206_896_56) {
-        t * t * t
-    } else {
-        (t - F::new(16.0 / 116.0)) / F::new(7.787_037)
-    }
+    if t > F::new(0.206_896_56) { t * t * t } else { (t - F::new(16.0 / 116.0)) / F::new(7.787_037) }
 }
 
 /// Convert CIE XYZ (D65: `Xn=0.95047, Yn=1.0, Zn=1.08883`) to CIE L*a*b*.
 #[cube(launch)]
-pub(crate) fn xyz_to_lab_kernel<F: lucem_core::element::ImageFloat>(
-    xyz: &[F],
-    lab: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn xyz_to_lab_kernel<F: lucem_core::element::ImageFloat>(xyz: &[F], lab: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -277,11 +241,7 @@ pub(crate) fn xyz_to_lab_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Convert CIE L*a*b* to CIE XYZ (D65).
 #[cube(launch)]
-pub(crate) fn lab_to_xyz_kernel<F: lucem_core::element::ImageFloat>(
-    lab: &[F],
-    xyz: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn lab_to_xyz_kernel<F: lucem_core::element::ImageFloat>(lab: &[F], xyz: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -299,11 +259,7 @@ pub(crate) fn lab_to_xyz_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Convert CIE XYZ (D65) to CIE L*u*v*.
 #[cube(launch)]
-pub(crate) fn xyz_to_luv_kernel<F: lucem_core::element::ImageFloat>(
-    xyz: &[F],
-    luv: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn xyz_to_luv_kernel<F: lucem_core::element::ImageFloat>(xyz: &[F], luv: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -318,16 +274,8 @@ pub(crate) fn xyz_to_luv_kernel<F: lucem_core::element::ImageFloat>(
         };
 
         let denom = x + F::new(15.0) * y + F::new(3.0) * z;
-        let u_p = if denom > F::new(1e-12) {
-            F::new(4.0) * x / denom
-        } else {
-            F::new(0.0)
-        };
-        let v_p = if denom > F::new(1e-12) {
-            F::new(9.0) * y / denom
-        } else {
-            F::new(0.0)
-        };
+        let u_p = if denom > F::new(1e-12) { F::new(4.0) * x / denom } else { F::new(0.0) };
+        let v_p = if denom > F::new(1e-12) { F::new(9.0) * y / denom } else { F::new(0.0) };
 
         let un = F::new(0.197_83);
         let vn = F::new(0.468_319_98);
@@ -339,11 +287,7 @@ pub(crate) fn xyz_to_luv_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Convert CIE L*u*v* to CIE XYZ (D65).
 #[cube(launch)]
-pub(crate) fn luv_to_xyz_kernel<F: lucem_core::element::ImageFloat>(
-    luv: &[F],
-    xyz: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn luv_to_xyz_kernel<F: lucem_core::element::ImageFloat>(luv: &[F], xyz: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -366,8 +310,7 @@ pub(crate) fn luv_to_xyz_kernel<F: lucem_core::element::ImageFloat>(
                 l / F::new(903.296_3)
             };
             let x = y * F::new(9.0) * up / F::max(F::new(4.0) * vp, F::new(1e-12));
-            let z = y * (F::new(12.0) - F::new(3.0) * up - F::new(20.0) * vp)
-                / F::max(F::new(4.0) * vp, F::new(1e-12));
+            let z = y * (F::new(12.0) - F::new(3.0) * up - F::new(20.0) * vp) / F::max(F::new(4.0) * vp, F::new(1e-12));
             xyz[base] = x;
             xyz[base + 1usize] = y;
             xyz[base + 2usize] = z;
@@ -377,11 +320,7 @@ pub(crate) fn luv_to_xyz_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Convert CIE L*a*b* to cylindrical CIE L*C*h° (`h` in radians `[0, 2π)`).
 #[cube(launch)]
-pub(crate) fn lab_to_lch_kernel<F: lucem_core::element::ImageFloat>(
-    lab: &[F],
-    lch: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn lab_to_lch_kernel<F: lucem_core::element::ImageFloat>(lab: &[F], lch: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -403,11 +342,7 @@ pub(crate) fn lab_to_lch_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Convert cylindrical CIE L*C*h° (`h` in radians) to CIE L*a*b*.
 #[cube(launch)]
-pub(crate) fn lch_to_lab_kernel<F: lucem_core::element::ImageFloat>(
-    lch: &[F],
-    lab: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn lch_to_lab_kernel<F: lucem_core::element::ImageFloat>(lch: &[F], lab: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -422,11 +357,7 @@ pub(crate) fn lch_to_lab_kernel<F: lucem_core::element::ImageFloat>(
 
 /// Convert sRGB `[0, 1]` to ITU-R BT.601 YCbCr (`Y in [16, 235]`, `Cb, Cr in [16, 240]`).
 #[cube(launch)]
-pub(crate) fn rgb_to_ycbcr_kernel<F: lucem_core::element::ImageFloat>(
-    rgb: &[F],
-    ycbcr: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn rgb_to_ycbcr_kernel<F: lucem_core::element::ImageFloat>(rgb: &[F], ycbcr: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -434,20 +365,14 @@ pub(crate) fn rgb_to_ycbcr_kernel<F: lucem_core::element::ImageFloat>(
         let g = rgb[base + 1usize];
         let b = rgb[base + 2usize];
         ycbcr[base] = F::new(16.0) + F::new(65.481) * r + F::new(128.553) * g + F::new(24.966) * b;
-        ycbcr[base + 1usize] =
-            F::new(128.0) - F::new(37.797) * r - F::new(74.203) * g + F::new(112.0) * b;
-        ycbcr[base + 2usize] =
-            F::new(128.0) + F::new(112.0) * r - F::new(93.786) * g - F::new(18.214) * b;
+        ycbcr[base + 1usize] = F::new(128.0) - F::new(37.797) * r - F::new(74.203) * g + F::new(112.0) * b;
+        ycbcr[base + 2usize] = F::new(128.0) + F::new(112.0) * r - F::new(93.786) * g - F::new(18.214) * b;
     }
 }
 
 /// Convert ITU-R BT.601 YCbCr back to sRGB `[0, 1]`.
 #[cube(launch)]
-pub(crate) fn ycbcr_to_rgb_kernel<F: lucem_core::element::ImageFloat>(
-    ycbcr: &[F],
-    rgb: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn ycbcr_to_rgb_kernel<F: lucem_core::element::ImageFloat>(ycbcr: &[F], rgb: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;

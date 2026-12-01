@@ -1,14 +1,7 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::threshold`.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
-use lucem_ops::threshold::{
-    hysteresis_threshold, niblack, otsu_device, sauvola, yen_device, WindowThreshold,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
+use lucem_ops::threshold::{WindowThreshold, hysteresis_threshold, niblack, otsu_device, sauvola, yen_device};
 
 fn bench_threshold_suite(client: &Client) {
     let iters = 3usize;

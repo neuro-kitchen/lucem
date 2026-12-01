@@ -62,7 +62,10 @@ pub struct PlotLayout {
 impl Layout {
     /// The layout saved in a project folder (the default when there is none or it does not read).
     pub fn load(folder: &Path) -> Self {
-        std::fs::read_to_string(folder.join(LAYOUT_FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        std::fs::read_to_string(folder.join(LAYOUT_FILE))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self, folder: &Path) -> std::io::Result<()> {
@@ -82,7 +85,12 @@ mod tests {
         assert_eq!(Layout::load(&dir), Layout::default());
         let mut l = Layout::default();
         l.explore.views = vec!["Plane".into(), "3D".into()];
-        l.analyze.plots.push(PlotLayout { kind: "Scatter".into(), x: Some("area".into()), y: Some("perimeter".into()), group: None });
+        l.analyze.plots.push(PlotLayout {
+            kind: "Scatter".into(),
+            x: Some("area".into()),
+            y: Some("perimeter".into()),
+            group: None,
+        });
         l.analyze.side = false;
         l.save(&dir).unwrap();
         assert_eq!(Layout::load(&dir), l);

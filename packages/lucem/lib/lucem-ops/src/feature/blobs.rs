@@ -3,15 +3,13 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, cast, to_f64};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::doh_scale_kernel;
-use crate::core::{check, elementwise, reduce, PadMode};
+use crate::core::{PadMode, check, elementwise, reduce};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::gaussian::{
-    difference_of_gaussians_into, gaussian_blur_into, gaussian_laplace_into, GaussianBlur,
-};
+use crate::filter::gaussian::{GaussianBlur, difference_of_gaussians_into, gaussian_blur_into, gaussian_laplace_into};
 
 /// A detected multi-scale blob in a 2-D image.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -181,12 +179,7 @@ fn extract_scale_space_blobs(
         }
     }
 
-    raw.sort_by(|a, b| {
-        b.response
-            .total_cmp(&a.response)
-            .then_with(|| a.y.cmp(&b.y))
-            .then_with(|| a.x.cmp(&b.x))
-    });
+    raw.sort_by(|a, b| b.response.total_cmp(&a.response).then_with(|| a.y.cmp(&b.y)).then_with(|| a.x.cmp(&b.x)));
 
     let mut kept: Vec<Blob> = Vec::with_capacity(raw.len());
     'cand: for blob in raw {
@@ -218,16 +211,7 @@ pub fn blobs_log<F: ImageFloat>(
     let mut cube = Vec::with_capacity(sigmas.len());
 
     for &sigma in &sigmas {
-        gaussian_laplace_into(
-            client,
-            image,
-            &[sigma, sigma],
-            &raw_log,
-            PadMode::Reflect,
-            0.0,
-            4.0,
-            &mut ws,
-        )?;
+        gaussian_laplace_into(client, image, &[sigma, sigma], &raw_log, PadMode::Reflect, 0.0, 4.0, &mut ws)?;
         elementwise::scale_offset_into(client, &raw_log, &scaled, -(sigma * sigma), 0.0)?;
         cube.push(scaled.to_host(client).into_iter().map(to_f64).collect());
     }
@@ -388,7 +372,7 @@ mod tests {
         assert!(!dog_blobs.is_empty(), "DoG found no blobs ({})", client.name());
         assert_eq!((dog_blobs[0].y, dog_blobs[0].x), (12, 12), "{}", client.name());
 
-        let doh_blobs = blobs_doh(client, &img, & BlobDetector { threshold: 0.01, ..cfg }).unwrap();
+        let doh_blobs = blobs_doh(client, &img, &BlobDetector { threshold: 0.01, ..cfg }).unwrap();
         assert!(!doh_blobs.is_empty(), "DoH found no blobs ({})", client.name());
         assert_eq!((doh_blobs[0].y, doh_blobs[0].x), (12, 12), "{}", client.name());
     }

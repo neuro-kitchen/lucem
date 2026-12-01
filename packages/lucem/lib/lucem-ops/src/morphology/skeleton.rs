@@ -2,9 +2,9 @@
 //! radius, and 2-D convex hull rasterization.
 
 use cubecl::prelude::*;
+use lucem_core::Shape;
 use lucem_core::compute::LaunchGeometry;
 use lucem_core::memory::{DeviceArray, Workspace};
-use lucem_core::Shape;
 
 use super::geodesic::RECONSTRUCT_POLL_INTERVAL;
 use super::kernels::zhang_suen_subpass_kernel;
@@ -78,10 +78,7 @@ pub fn skeletonize(client: &Client, input: &DeviceArray<u32>) -> OpsResult<Devic
 
 /// Computes the 2-D medial axis skeleton and the exact Euclidean distance transform at every pixel:
 /// returns `(skeleton_mask, distance_map)`.
-pub fn medial_axis(
-    client: &Client,
-    input: &DeviceArray<u32>,
-) -> OpsResult<(DeviceArray<u32>, DeviceArray<f32>)> {
+pub fn medial_axis(client: &Client, input: &DeviceArray<u32>) -> OpsResult<(DeviceArray<u32>, DeviceArray<f32>)> {
     let skel = skeletonize(client, input)?;
     let dist = distance::euclidean_distance::<u32, f32>(client, input, None)?;
     Ok((skel, dist))

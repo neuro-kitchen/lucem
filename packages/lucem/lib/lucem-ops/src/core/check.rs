@@ -1,8 +1,8 @@
 //! Shared argument validation for image operations.
 
 use cubecl::prelude::CubeElement;
-use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
+use lucem_core::memory::DeviceArray;
 
 use crate::error::{OpsError, OpsResult};
 
@@ -45,15 +45,8 @@ pub fn expect_shape(
 }
 
 /// Verifies that `input` and `output` do not share the same underlying device buffer.
-pub fn not_aliased<A: CubeElement, B: CubeElement>(
-    input: &DeviceArray<A>,
-    output: &DeviceArray<B>,
-) -> OpsResult<()> {
-    if input.shares_buffer_with(output) {
-        Err(OpsError::AliasedBuffers)
-    } else {
-        Ok(())
-    }
+pub fn not_aliased<A: CubeElement, B: CubeElement>(input: &DeviceArray<A>, output: &DeviceArray<B>) -> OpsResult<()> {
+    if input.shares_buffer_with(output) { Err(OpsError::AliasedBuffers) } else { Ok(()) }
 }
 
 /// Verifies that `origin` lies in `-(size as i32 / 2) ..= ((size - 1) as i32 / 2)`.
@@ -63,11 +56,7 @@ pub fn origin(origin: i32, size: usize) -> OpsResult<()> {
     }
     let min = -((size / 2) as i32);
     let max = ((size - 1) / 2) as i32;
-    if (min..=max).contains(&origin) {
-        Ok(())
-    } else {
-        Err(OpsError::InvalidOrigin { origin, size, min, max })
-    }
+    if (min..=max).contains(&origin) { Ok(()) } else { Err(OpsError::InvalidOrigin { origin, size, min, max }) }
 }
 
 /// Verifies that a host slice of weights is non-empty and every weight is finite.

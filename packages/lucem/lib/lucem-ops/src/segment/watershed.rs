@@ -6,7 +6,7 @@ use std::collections::BinaryHeap;
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, to_f64};
 use lucem_core::memory::DeviceArray;
 
 use super::kernels::watershed_steepest_init_2d_kernel;
@@ -25,10 +25,7 @@ pub struct WatershedOptions {
 
 impl Default for WatershedOptions {
     fn default() -> Self {
-        Self {
-            compactness: 0.0,
-            watershed_line: false,
-        }
+        Self { compactness: 0.0, watershed_line: false }
     }
 }
 
@@ -126,18 +123,14 @@ pub fn watershed<F: ImageFloat>(
 
     for idx in 0..n {
         if let Some(ref m) = host_mask
-            && m[idx] == 0 {
-                labels[idx] = 0;
-                continue;
-            }
+            && m[idx] == 0
+        {
+            labels[idx] = 0;
+            continue;
+        }
         if labels[idx] > 0 {
             origin_of[idx] = idx;
-            heap.push(FloodEntry {
-                cost: host_relief[idx],
-                order: seq,
-                idx,
-                origin_idx: idx,
-            });
+            heap.push(FloodEntry { cost: host_relief[idx], order: seq, idx, origin_idx: idx });
             seq += 1;
         }
     }
@@ -203,9 +196,10 @@ pub fn watershed<F: ImageFloat>(
                 continue;
             }
             if let Some(ref m) = host_mask
-                && m[n_idx] == 0 {
-                    continue;
-                }
+                && m[n_idx] == 0
+            {
+                continue;
+            }
             if labels[n_idx] == 0 {
                 let mut dist = 0.0;
                 if options.compactness > 0.0 {
@@ -223,12 +217,7 @@ pub fn watershed<F: ImageFloat>(
                 } else {
                     labels[n_idx] = cur_label;
                 }
-                heap.push(FloodEntry {
-                    cost,
-                    order: seq,
-                    idx: n_idx,
-                    origin_idx: top.origin_idx,
-                });
+                heap.push(FloodEntry { cost, order: seq, idx: n_idx, origin_idx: top.origin_idx });
                 seq += 1;
             }
         }
@@ -283,12 +272,7 @@ pub fn watershed_ift<F: ImageFloat>(
     for idx in 0..n {
         if labels[idx] > 0 {
             cost[idx] = vals[idx];
-            heap.push(FloodEntry {
-                cost: vals[idx],
-                order: seq,
-                idx,
-                origin_idx: idx,
-            });
+            heap.push(FloodEntry { cost: vals[idx], order: seq, idx, origin_idx: idx });
             seq += 1;
         }
     }
@@ -319,12 +303,7 @@ pub fn watershed_ift<F: ImageFloat>(
             if edge_cost < cost[v] {
                 cost[v] = edge_cost;
                 labels[v] = lbl;
-                heap.push(FloodEntry {
-                    cost: edge_cost,
-                    order: seq,
-                    idx: v,
-                    origin_idx: top.origin_idx,
-                });
+                heap.push(FloodEntry { cost: edge_cost, order: seq, idx: v, origin_idx: top.origin_idx });
                 seq += 1;
             }
         }
@@ -356,9 +335,7 @@ mod tests {
         let r_arr = DeviceArray::from_host(client, Shape::new([3, 5]), relief).unwrap();
         let m_arr = DeviceArray::from_host(client, Shape::new([3, 5]), markers).unwrap();
 
-        let ws = watershed(client, &r_arr, &m_arr, None, None, &WatershedOptions::default())
-            .unwrap()
-            .to_host(client);
+        let ws = watershed(client, &r_arr, &m_arr, None, None, &WatershedOptions::default()).unwrap().to_host(client);
         assert_eq!(ws[0], 1, "{}", client.name());
         assert_eq!(ws[1], 1);
         assert_eq!(ws[3], 2);

@@ -2,12 +2,12 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
-use super::gaussian::{gaussian_blur_into, GaussianBlur};
+use super::gaussian::{GaussianBlur, gaussian_blur_into};
 use super::kernels::{frangi_2d_scale_kernel, meijering_2d_scale_kernel, sato_2d_scale_kernel};
-use crate::core::{check, eigen, PadMode};
+use crate::core::{PadMode, check, eigen};
 use crate::error::{OpsError, OpsResult};
 
 /// Settings for multi-scale ridge filters ([`frangi`], [`sato`], [`meijering`]).

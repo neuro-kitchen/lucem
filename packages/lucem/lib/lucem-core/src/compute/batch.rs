@@ -18,11 +18,7 @@ pub const fn canonical_tile_side(core: usize, halo: usize, step: usize) -> usize
 /// `{1, max_batch}` so partial tail batches never introduce extra autotune shapes.
 #[inline]
 pub const fn canonical_batch_size(actual: usize, max_batch: usize) -> usize {
-    if actual <= 1 || max_batch <= 1 {
-        1
-    } else {
-        max_batch
-    }
+    if actual <= 1 || max_batch <= 1 { 1 } else { max_batch }
 }
 
 /// One tile's core and halo coordinates inside a 2D plane `(width, height)`.

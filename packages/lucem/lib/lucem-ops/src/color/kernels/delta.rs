@@ -9,12 +9,7 @@ use lucem_core::compute::element_position;
 
 /// Euclidean CIE76 color difference in L*a*b* space.
 #[cube(launch)]
-pub(crate) fn cie76_kernel<F: lucem_core::element::ImageFloat>(
-    lab1: &[F],
-    lab2: &[F],
-    out: &mut [F],
-    num_pixels: u32,
-) {
+pub(crate) fn cie76_kernel<F: lucem_core::element::ImageFloat>(lab1: &[F], lab2: &[F], out: &mut [F], num_pixels: u32) {
     let idx = element_position() as u32;
     if idx < num_pixels {
         let base = (idx * 3u32) as usize;
@@ -138,8 +133,7 @@ pub(crate) fn ciede2000_kernel<F: lucem_core::element::ImageFloat>(
             0.5f32 * (h1p + h2p - 360.0f32)
         };
 
-        let t = 1.0f32
-            - 0.17f32 * f32::cos((hp_bar - 30.0f32) * rad_per_deg)
+        let t = 1.0f32 - 0.17f32 * f32::cos((hp_bar - 30.0f32) * rad_per_deg)
             + 0.24f32 * f32::cos(2.0f32 * hp_bar * rad_per_deg)
             + 0.32f32 * f32::cos((3.0f32 * hp_bar + 6.0f32) * rad_per_deg)
             - 0.20f32 * f32::cos((4.0f32 * hp_bar - 63.0f32) * rad_per_deg);
@@ -201,11 +195,7 @@ pub(crate) fn cmc_kernel<F: lucem_core::element::ImageFloat>(
         };
         let c1_4 = c1 * c1 * c1 * c1;
         let f = f32::sqrt(c1_4 / (c1_4 + 1900.0f32));
-        let s_l = if l1 < 16.0f32 {
-            0.511f32
-        } else {
-            (0.040975f32 * l1) / (1.0f32 + 0.01765f32 * l1)
-        };
+        let s_l = if l1 < 16.0f32 { 0.511f32 } else { (0.040975f32 * l1) / (1.0f32 + 0.01765f32 * l1) };
         let s_c = (0.0638f32 * c1) / (1.0f32 + 0.0131f32 * c1) + 0.638f32;
         let s_h = s_c * (f * t + 1.0f32 - f);
 

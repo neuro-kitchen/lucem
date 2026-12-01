@@ -5,11 +5,11 @@
 
 use std::rc::Rc;
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::Sizable as _;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    div, px, AnyElement, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    AnyElement, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
 use kitchen_ui::widgets::scrub_field;
 
@@ -46,7 +46,14 @@ impl ScrubState {
         Self { active_id: None, input, commit: None, _sub }
     }
 
-    pub fn begin_edit(&mut self, id: String, initial: String, on_commit: Rc<dyn Fn(f64, &mut Window, &mut App)>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn begin_edit(
+        &mut self,
+        id: String,
+        initial: String,
+        on_commit: Rc<dyn Fn(f64, &mut Window, &mut App)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.active_id = Some(id);
         self.commit = Some(on_commit);
         self.input.update(cx, |i, cx| {
@@ -94,16 +101,11 @@ pub fn scrub_number(
     div()
         .id(tip_id)
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tooltip).build(window, cx))
-        .child(scrub_field(
-            field_id,
-            display.into(),
-            on_step,
-            move |window, cx| {
-                let initial = edit_value.clone();
-                let cb = on_set.clone();
-                let edit_id = id.clone();
-                st_edit.update(cx, |s, cx| s.begin_edit(edit_id, initial, cb, window, cx));
-            },
-        ))
+        .child(scrub_field(field_id, display.into(), on_step, move |window, cx| {
+            let initial = edit_value.clone();
+            let cb = on_set.clone();
+            let edit_id = id.clone();
+            st_edit.update(cx, |s, cx| s.begin_edit(edit_id, initial, cb, window, cx));
+        }))
         .into_any_element()
 }

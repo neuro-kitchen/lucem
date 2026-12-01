@@ -10,18 +10,18 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use lucem_core::cubecl::prelude::Client;
 use lucem::io::Pyramid;
+use lucem_core::cubecl::prelude::Client;
 use serde::{Deserialize, Serialize};
 
+use crate::session::{Action, Within};
+use lucem_hist::HistObject;
 use lucem_hist::area::ClassArea;
 use lucem_hist::classify::ObjectClassifier;
 use lucem_hist::density::{DensityMap, DensityValue};
-use lucem_hist::error::{invalid, HistResult};
+use lucem_hist::error::{HistResult, invalid};
 use lucem_hist::objects::Polygon;
-use crate::session::{Action, Within};
-use lucem_hist::slide::{auto_threshold, cells_in_region, SlideRegion, Staining, Tiling};
-use lucem_hist::HistObject;
+use lucem_hist::slide::{SlideRegion, Staining, Tiling, auto_threshold, cells_in_region};
 
 /// What the steps so far left on one image.
 #[derive(Debug, Default, Clone)]
@@ -64,13 +64,39 @@ pub struct Density {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "step", rename_all = "snake_case")]
 pub enum Outcome {
-    Tissue { regions: usize, area_mm2: f64, threshold: f64 },
-    Cells { found: usize, total: usize, threshold: Option<f64> },
-    Classified { tiles: bool, counts: BTreeMap<String, usize> },
-    Intensity { total: usize, positive_percent: f64, one_plus: usize, two_plus: usize, three_plus: usize, h_score: f64 },
-    PixelClasses { areas: Vec<ClassArea> },
-    Superpixels { found: usize, total: usize },
-    Density { max: f32, label: String },
+    Tissue {
+        regions: usize,
+        area_mm2: f64,
+        threshold: f64,
+    },
+    Cells {
+        found: usize,
+        total: usize,
+        threshold: Option<f64>,
+    },
+    Classified {
+        tiles: bool,
+        counts: BTreeMap<String, usize>,
+    },
+    Intensity {
+        total: usize,
+        positive_percent: f64,
+        one_plus: usize,
+        two_plus: usize,
+        three_plus: usize,
+        h_score: f64,
+    },
+    PixelClasses {
+        areas: Vec<ClassArea>,
+    },
+    Superpixels {
+        found: usize,
+        total: usize,
+    },
+    Density {
+        max: f32,
+        label: String,
+    },
     /// Writing is the front end's (the output store); nothing to compute.
     Export,
 }
@@ -80,13 +106,31 @@ impl Outcome {
     pub fn summary(&self) -> String {
         match self {
             Outcome::Tissue { regions: 0, .. } => "No tissue found".into(),
-            Outcome::Tissue { regions, area_mm2, threshold } => format!("{regions} tissue region(s), {area_mm2:.2} mm² (threshold {threshold:.3})"),
-            Outcome::Cells { found, threshold, .. } => format!("{found} cell(s) found{}", threshold.map(|t| format!(" (threshold {t:.1})")).unwrap_or_default()),
-            Outcome::Classified { tiles, counts } => format!("Classified {}: {}", if *tiles { "tiles" } else { "cells" }, counts.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ")),
-            Outcome::Intensity { total, positive_percent, one_plus, two_plus, three_plus, h_score } => {
-                format!("Positive {positive_percent:.1} % of {total} (1+ {one_plus}, 2+ {two_plus}, 3+ {three_plus}; H-score {h_score:.0})")
+            Outcome::Tissue { regions, area_mm2, threshold } => {
+                format!("{regions} tissue region(s), {area_mm2:.2} mm² (threshold {threshold:.3})")
             }
-            Outcome::PixelClasses { areas } => format!("Pixel classes: {}", areas.iter().map(|a| format!("{} {:.3} mm² ({:.1} %)", a.class, a.area_um2 / 1e6, a.percent)).collect::<Vec<_>>().join(", ")),
+            Outcome::Cells { found, threshold, .. } => format!(
+                "{found} cell(s) found{}",
+                threshold.map(|t| format!(" (threshold {t:.1})")).unwrap_or_default()
+            ),
+            Outcome::Classified { tiles, counts } => format!(
+                "Classified {}: {}",
+                if *tiles { "tiles" } else { "cells" },
+                counts.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ")
+            ),
+            Outcome::Intensity { total, positive_percent, one_plus, two_plus, three_plus, h_score } => {
+                format!(
+                    "Positive {positive_percent:.1} % of {total} (1+ {one_plus}, 2+ {two_plus}, 3+ {three_plus}; H-score {h_score:.0})"
+                )
+            }
+            Outcome::PixelClasses { areas } => format!(
+                "Pixel classes: {}",
+                areas
+                    .iter()
+                    .map(|a| format!("{} {:.3} mm² ({:.1} %)", a.class, a.area_um2 / 1e6, a.percent))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             Outcome::Superpixels { found, .. } => format!("{found} superpixel(s)"),
             Outcome::Density { max, label } => format!("Density map: {label}, up to {max:.1}"),
             Outcome::Export => "Exported".into(),
@@ -125,7 +169,10 @@ pub struct PluginModels {
 impl PluginModels {
     fn find(&mut self, id: &str) -> HistResult<(String, usize)> {
         let found = self.found.get_or_insert_with(|| lucem_ml::discover().into_iter().filter_map(Result::ok).collect());
-        found.iter().find_map(|p| p.models.iter().find(|m| m.id == id).map(|m| (p.program.clone(), m.channels as usize))).ok_or_else(|| invalid(format!("no plugin offers the model {id}")))
+        found
+            .iter()
+            .find_map(|p| p.models.iter().find(|m| m.id == id).map(|m| (p.program.clone(), m.channels as usize)))
+            .ok_or_else(|| invalid(format!("no plugin offers the model {id}")))
     }
 }
 
@@ -209,14 +256,19 @@ pub fn read_channels(p: &Pyramid, level: usize, z: usize, b: (f64, f64, f64, f64
         .enumerate()
         .map(|(c, ch)| {
             let scale = 1.0 / ch.range.1.max(1e-6);
-            p.read_region_at(level, c, z, x, y, w, h).map(|v| (ch.label.clone(), v.into_iter().map(|v| v * scale).collect())).map_err(|e| invalid(e.to_string()))
+            p.read_region_at(level, c, z, x, y, w, h)
+                .map(|v| (ch.label.clone(), v.into_iter().map(|v| v * scale).collect()))
+                .map_err(|e| invalid(e.to_string()))
         })
         .collect::<HistResult<_>>()?;
     Ok((channels, [x, y, w, h], ds))
 }
 
 fn union_bounds(outlines: &[Polygon]) -> Option<(f64, f64, f64, f64)> {
-    outlines.iter().map(|o| lucem_hist::polygon::bounds(o)).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+    outlines
+        .iter()
+        .map(|o| lucem_hist::polygon::bounds(o))
+        .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
 }
 
 fn renumber(objects: &mut [HistObject]) {
@@ -242,13 +294,28 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
     (ctx.progress)(action.title(), None);
     match action {
         Action::Tissue { settings } => {
-            let level = (0..p.levels.len()).find(|&l| p.levels[l].width.max(p.levels[l].height) <= 4096).unwrap_or(p.coarsest());
+            let level = (0..p.levels.len())
+                .find(|&l| p.levels[l].width.max(p.levels[l].height) <= 4096)
+                .unwrap_or(p.coarsest());
             let l = p.levels[level].clone();
             let n_ch = if settings.brightfield { 3.min(p.channels.len()) } else { p.channels.len() };
-            let planes: Vec<Vec<f32>> = (0..n_ch).map(|c| p.read_region_at(level, c, ctx.z, 0, 0, l.width, l.height).map_err(|e| invalid(e.to_string()))).collect::<HistResult<_>>()?;
-            let scale: Vec<f32> = (0..n_ch).map(|c| if settings.brightfield { 255.0 / p.channels[c].range.1.max(1e-6) } else { 1.0 }).collect();
-            let img: Vec<f32> = (0..l.width * l.height).flat_map(|i| (0..n_ch).map(move |c| (i, c))).map(|(i, c)| planes[c][i] * scale[c]).collect();
-            let t = lucem_hist::tissue::detect(&img, n_ch, lucem_hist::raster::Grid::new(l.width, l.height, [0.0, 0.0], l.downsample), um, settings);
+            let planes: Vec<Vec<f32>> = (0..n_ch)
+                .map(|c| p.read_region_at(level, c, ctx.z, 0, 0, l.width, l.height).map_err(|e| invalid(e.to_string())))
+                .collect::<HistResult<_>>()?;
+            let scale: Vec<f32> = (0..n_ch)
+                .map(|c| if settings.brightfield { 255.0 / p.channels[c].range.1.max(1e-6) } else { 1.0 })
+                .collect();
+            let img: Vec<f32> = (0..l.width * l.height)
+                .flat_map(|i| (0..n_ch).map(move |c| (i, c)))
+                .map(|(i, c)| planes[c][i] * scale[c])
+                .collect();
+            let t = lucem_hist::tissue::detect(
+                &img,
+                n_ch,
+                lucem_hist::raster::Grid::new(l.width, l.height, [0.0, 0.0], l.downsample),
+                um,
+                settings,
+            );
             let area_mm2 = t.regions.iter().filter_map(|r| r.get("Area µm^2")).sum::<f64>() / 1e6;
             a.tissue = t.regions.into_iter().map(|r| r.roi).collect();
             Ok(Outcome::Tissue { regions: a.tissue.len(), area_mm2, threshold: t.threshold })
@@ -262,7 +329,11 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
                 None => None,
             };
             // Models read at about their own scale (≤ 0.55 µm per pixel), the threshold at full
-            let level = if model.is_some() { crate::models::model_level(&p.levels.iter().map(|l| l.downsample).collect::<Vec<_>>(), um) } else { 0 };
+            let level = if model.is_some() {
+                crate::models::model_level(&p.levels.iter().map(|l| l.downsample).collect::<Vec<_>>(), um)
+            } else {
+                0
+            };
             let ds = p.levels[level].downsample;
             let (lw, lh) = (p.levels[level].width as f64, p.levels[level].height as f64);
             let (z, cancel) = (ctx.z, ctx.cancel);
@@ -273,22 +344,39 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
                 let (x0, y0, x1, y1) = lucem_hist::polygon::bounds(outline);
                 let mut settings = detection.clone();
                 if let (true, Staining::Fluorescence { nuclear }, None) = (*auto, staining, model) {
-                    let cl = (0..p.levels.len()).find(|&k| (x1 - x0).max(y1 - y0) / p.levels[k].downsample <= 2048.0).unwrap_or(p.coarsest());
+                    let cl = (0..p.levels.len())
+                        .find(|&k| (x1 - x0).max(y1 - y0) / p.levels[k].downsample <= 2048.0)
+                        .unwrap_or(p.coarsest());
                     let c = &p.levels[cl];
                     let (cx0, cy0) = ((x0.max(0.0) / c.downsample) as usize, (y0.max(0.0) / c.downsample) as usize);
-                    let (cw, chh) = ((((x1 - x0) / c.downsample).ceil() as usize).max(1), (((y1 - y0) / c.downsample).ceil() as usize).max(1));
+                    let (cw, chh) = (
+                        (((x1 - x0) / c.downsample).ceil() as usize).max(1),
+                        (((y1 - y0) / c.downsample).ceil() as usize).max(1),
+                    );
                     let v = p.read_region_at(cl, *nuclear, z, cx0, cy0, cw, chh).map_err(|e| invalid(e.to_string()))?;
                     settings.threshold = auto_threshold(&v, settings.background_radius_um > 0.0).0;
                     threshold = Some(settings.threshold);
                 }
                 let (rx0, ry0) = ((x0.max(0.0) / ds).floor(), (y0.max(0.0) / ds).floor());
-                let region = SlideRegion { x0: rx0 as usize, y0: ry0 as usize, width: ((x1 / ds).min(lw) - rx0).max(0.0).ceil() as usize, height: ((y1 / ds).min(lh) - ry0).max(0.0).ceil() as usize, downsample: ds, pixel_um: um, within: Some(outline.clone()) };
+                let region = SlideRegion {
+                    x0: rx0 as usize,
+                    y0: ry0 as usize,
+                    width: ((x1 / ds).min(lw) - rx0).max(0.0).ceil() as usize,
+                    height: ((y1 / ds).min(lh) - ry0).max(0.0).ceil() as usize,
+                    downsample: ds,
+                    pixel_um: um,
+                    within: Some(outline.clone()),
+                };
                 let mut read = |x: usize, y: usize, w: usize, h: usize| -> HistResult<Vec<Vec<f32>>> {
                     cancelled(cancel)?;
-                    (0..p.channels.len()).map(|c| p.read_region_at(level, c, z, x, y, w, h).map_err(|e| invalid(e.to_string()))).collect()
+                    (0..p.channels.len())
+                        .map(|c| p.read_region_at(level, c, z, x, y, w, h).map_err(|e| invalid(e.to_string())))
+                        .collect()
                 };
                 let progress = &mut *ctx.progress;
-                let mut tiles_done = |d: usize, t: usize| progress(&format!("Finding cells: tile {d} of {t}"), Some(d as f32 / t.max(1) as f32));
+                let mut tiles_done = |d: usize, t: usize| {
+                    progress(&format!("Finding cells: tile {d} of {t}"), Some(d as f32 / t.max(1) as f32))
+                };
                 let mut found = match (model, model_channels) {
                     (Some(id), Some(channels)) => {
                         let nuclear = match staining {
@@ -297,10 +385,34 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
                         };
                         let models = &mut *ctx.models;
                         let mut send = |req: &lucem_ml::Request| models.request(id, req);
-                        let mut labeller = |raw: &[Vec<f32>], w: usize, h: usize| crate::models::model_nuclei(&mut send, id, channels, nuclear, raw, &ranges, w, h, um * ds);
-                        cells_in_region(ctx.client, &mut read, &names, &ranges, staining, &region, &settings, Tiling { tile: 2048, overlap: 64 }, Some(&mut labeller), &mut tiles_done)?
+                        let mut labeller = |raw: &[Vec<f32>], w: usize, h: usize| {
+                            crate::models::model_nuclei(&mut send, id, channels, nuclear, raw, &ranges, w, h, um * ds)
+                        };
+                        cells_in_region(
+                            ctx.client,
+                            &mut read,
+                            &names,
+                            &ranges,
+                            staining,
+                            &region,
+                            &settings,
+                            Tiling { tile: 2048, overlap: 64 },
+                            Some(&mut labeller),
+                            &mut tiles_done,
+                        )?
                     }
-                    _ => cells_in_region(ctx.client, &mut read, &names, &ranges, staining, &region, &settings, Tiling::default(), None, &mut tiles_done)?,
+                    _ => cells_in_region(
+                        ctx.client,
+                        &mut read,
+                        &names,
+                        &ranges,
+                        staining,
+                        &region,
+                        &settings,
+                        Tiling::default(),
+                        None,
+                        &mut tiles_done,
+                    )?,
                 };
                 found_all.append(&mut found);
             }
@@ -334,14 +446,24 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             }
             lucem_hist::intensity::classify(&mut a.cells, thresholds);
             let s = lucem_hist::intensity::summarize(a.cells.iter());
-            Ok(Outcome::Intensity { total: s.total, positive_percent: s.positive_percent, one_plus: s.one_plus, two_plus: s.two_plus, three_plus: s.three_plus, h_score: s.h_score })
+            Ok(Outcome::Intensity {
+                total: s.total,
+                positive_percent: s.positive_percent,
+                one_plus: s.one_plus,
+                two_plus: s.two_plus,
+                three_plus: s.three_plus,
+                h_score: s.h_score,
+            })
         }
         Action::Superpixels { within, settings, pixel_um } => {
             let regions = outlines(within, a, &whole);
             let mut found_all: Vec<HistObject> = Vec::new();
             for (i, outline) in regions.iter().enumerate() {
                 cancelled(ctx.cancel)?;
-                (ctx.progress)(&format!("Superpixels: region {} of {}", i + 1, regions.len()), Some(i as f32 / regions.len().max(1) as f32));
+                (ctx.progress)(
+                    &format!("Superpixels: region {} of {}", i + 1, regions.len()),
+                    Some(i as f32 / regions.len().max(1) as f32),
+                );
                 let b = lucem_hist::polygon::bounds(outline);
                 let level = level_for(p, um, *pixel_um, b.2 - b.0, b.3 - b.1, 4096.0);
                 let (channels, [x, y, w, h], ds) = read_channels(p, level, ctx.z, b)?;
@@ -385,16 +507,31 @@ pub fn apply(ctx: &mut Ctx, a: &mut Analysis, action: &Action) -> HistResult<Out
             }
             let px_um2 = (ds * um) * (ds * um);
             let areas = lucem_hist::area::class_areas(&map, &classifier.classes, inside.as_deref(), px_um2);
-            a.class_map = Some(ClassMap { origin, ds, width: w, height: h, map, classes: classifier.classes.clone(), areas: areas.clone() });
+            a.class_map = Some(ClassMap {
+                origin,
+                ds,
+                width: w,
+                height: h,
+                map,
+                classes: classifier.classes.clone(),
+                areas: areas.clone(),
+            });
             Ok(Outcome::PixelClasses { areas })
         }
         Action::Density { settings: s } => {
             if a.cells.is_empty() {
                 return Err(invalid("find cells first"));
             }
-            let b = a.cells.iter().map(|c| c.centroid).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, q| (b.0.min(q[0]), b.1.min(q[1]), b.2.max(q[0]), b.3.max(q[1])));
+            let b = a.cells.iter().map(|c| c.centroid).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, q| {
+                (b.0.min(q[0]), b.1.min(q[1]), b.2.max(q[0]), b.3.max(q[1]))
+            });
             let pad = s.radius_um / um;
-            let map = lucem_hist::density::density_map(&a.cells, (b.0 - pad, b.1 - pad, b.2 + pad + 1.0, b.3 + pad + 1.0), um, s);
+            let map = lucem_hist::density::density_map(
+                &a.cells,
+                (b.0 - pad, b.1 - pad, b.2 + pad + 1.0, b.3 + pad + 1.0),
+                um,
+                s,
+            );
             let max = map.values.iter().copied().fold(0.0f32, f32::max);
             if max <= 0.0 {
                 return Err(invalid("no cell counted (check the class chosen)"));

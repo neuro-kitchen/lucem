@@ -28,7 +28,6 @@ impl Selection {
     }
 }
 
-
 impl Store {
     /// Selects a row of the Layers panel, or adds it to (or takes it out of) the selection.
     pub fn select_layer(&mut self, key: String, additive: bool, cx: &mut Context<Self>) {
@@ -114,7 +113,8 @@ impl Store {
         };
         let inside = |x: f64, y: f64| x >= x0 && x <= x1 && y >= y0 && y <= y1;
         let Some(image) = self.doc.active_image.clone() else { return };
-        let mut shapes: std::collections::BTreeSet<String> = if add { self.sel.shapes.iter().cloned().collect() } else { Default::default() };
+        let mut shapes: std::collections::BTreeSet<String> =
+            if add { self.sel.shapes.iter().cloned().collect() } else { Default::default() };
         for a in self.doc.annotations_of(&image) {
             let (ax0, ay0, ax1, ay1) = a.shape.bounds();
             if inside((ax0 + ax1) / 2.0, (ay0 + ay1) / 2.0) {

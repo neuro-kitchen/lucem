@@ -2,16 +2,16 @@
 //! `pyramid_reduce`, `pyramid_expand`, `gaussian_pyramid`, and `laplacian_pyramid`.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{downsample_mean_2d_kernel, resize_mean_2d_kernel};
-use super::warp::{resize, WarpSettings};
-use crate::core::{check, elementwise, PadMode};
+use super::warp::{WarpSettings, resize};
+use crate::core::{PadMode, check, elementwise};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::gaussian::{gaussian_blur_into, GaussianBlur};
+use crate::filter::gaussian::{GaussianBlur, gaussian_blur_into};
 
 /// Downsamples a 2-D image by integer block factors `[factor_y, factor_x]` by averaging each tile,
 /// padding partial border tiles with `mode` and `cval`.
@@ -176,10 +176,12 @@ pub fn pyramid_expand<F: ImageFloat>(
 ) -> OpsResult<DeviceArray<F>> {
     check::ndim_in("pyramid_expand", image.shape(), &[2], "2")?;
     let sigma = settings.resolved_sigma()?;
-    let [out_h, out_w] = output_shape.unwrap_or_else(|| [
-        ((image.dims()[0] as f64) * settings.downscale).ceil().max(1.0) as usize,
-        ((image.dims()[1] as f64) * settings.downscale).ceil().max(1.0) as usize,
-    ]);
+    let [out_h, out_w] = output_shape.unwrap_or_else(|| {
+        [
+            ((image.dims()[0] as f64) * settings.downscale).ceil().max(1.0) as usize,
+            ((image.dims()[1] as f64) * settings.downscale).ceil().max(1.0) as usize,
+        ]
+    });
 
     let upsampled = resize(
         client,
@@ -250,12 +252,7 @@ pub fn laplacian_pyramid<F: ImageFloat>(
     for i in 0..(g_pyr.len() - 1) {
         let fine = &g_pyr[i];
         let coarse = &g_pyr[i + 1];
-        let expanded = pyramid_expand(
-            client,
-            coarse,
-            Some([fine.dims()[0], fine.dims()[1]]),
-            settings,
-        )?;
+        let expanded = pyramid_expand(client, coarse, Some([fine.dims()[0], fine.dims()[1]]), settings)?;
         let diff = DeviceArray::<F>::empty(client, fine.shape().clone())?;
         elementwise::linear_combination_into(client, fine, &expanded, &diff, 1.0, -1.0, 0.0)?;
         l_pyr.push(diff);

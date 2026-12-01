@@ -9,12 +9,12 @@
 
 use std::time::Instant;
 
+use lucem_core::Shape;
 use lucem_core::compute::bench::sync;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
 
-use crate::ops::{catalog, Op, PortType, Value};
+use crate::ops::{Op, PortType, Value, catalog};
 
 /// Image sides tuned by default.
 pub const DEFAULT_SIDES: [usize; 3] = [256, 1024, 2048];
@@ -55,10 +55,16 @@ fn input(client: &Client, port: PortType, side: usize, pixels: &[f32]) -> Result
     let e = |e: lucem_core::CoreError| e.to_string();
     Ok(match port {
         PortType::Image => Value::Image(DeviceArray::from_host(client, shape(), pixels.to_vec()).map_err(e)?),
-        PortType::Mask => Value::Mask(DeviceArray::from_host(client, shape(), pixels.iter().map(|&v| u32::from(v > 0.5)).collect()).map_err(e)?),
+        PortType::Mask => Value::Mask(
+            DeviceArray::from_host(client, shape(), pixels.iter().map(|&v| u32::from(v > 0.5)).collect()).map_err(e)?,
+        ),
         PortType::Labels => {
             let cells = side.div_ceil(16);
-            let labels = pixels.iter().enumerate().map(|(i, &v)| if v > 0.5 { ((i / side / 16) * cells + (i % side / 16) + 1) as u32 } else { 0 }).collect();
+            let labels = pixels
+                .iter()
+                .enumerate()
+                .map(|(i, &v)| if v > 0.5 { ((i / side / 16) * cells + (i % side / 16) + 1) as u32 } else { 0 })
+                .collect();
             Value::Labels(DeviceArray::from_host(client, shape(), labels).map_err(e)?)
         }
         PortType::Table => return Err("a table cannot be an input".into()),
@@ -66,7 +72,8 @@ fn input(client: &Client, port: PortType, side: usize, pixels: &[f32]) -> Result
 }
 
 fn run_one(client: &Client, op: &Op, side: usize, pixels: &[f32]) -> Result<(), String> {
-    let inputs = op.inputs().iter().map(|(port, _)| input(client, *port, side, pixels)).collect::<Result<Vec<_>, _>>()?;
+    let inputs =
+        op.inputs().iter().map(|(port, _)| input(client, *port, side, pixels)).collect::<Result<Vec<_>, _>>()?;
     op.run(client, &inputs)?;
     sync(client);
     Ok(())
@@ -84,7 +91,8 @@ pub fn autotune(client: &Client, sides: &[usize], mut progress: impl FnMut(usize
         for op in &ops {
             // A panic inside a kernel launch (an unsupported size on this device) is a failure of
             // this operator here, not of the whole tuning
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_one(client, op, side, &pixels))).unwrap_or_else(|_| Err("panicked".into()));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_one(client, op, side, &pixels)))
+                .unwrap_or_else(|_| Err("panicked".into()));
             if let Err(why) = r {
                 failed.push((op.tag().to_string(), side, why));
             }

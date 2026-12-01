@@ -10,11 +10,11 @@
 use lucem_core::cubecl::prelude::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::cells::{cells_from_nuclei, detect_cells, CellDetection, CellImage};
-use crate::error::{invalid, HistResult};
+use crate::cells::{CellDetection, CellImage, cells_from_nuclei, detect_cells};
+use crate::error::{HistResult, invalid};
 use crate::objects::{HistObject, Polygon};
 use crate::polygon;
-use crate::stains::{deconvolve, StainVectors};
+use crate::stains::{StainVectors, deconvolve};
 
 /// A tile ready for detection: the values nuclei are found on, and the channels measured.
 pub type Prepared = (Vec<f32>, Vec<(String, Vec<f32>)>);
@@ -39,10 +39,19 @@ impl Staining {
                     return Err(invalid("brightfield needs an RGB image (3 channels)"));
                 }
                 let n = raw[0].len();
-                let scale: Vec<f32> = (0..3).map(|c| 255.0 / ranges.get(c).copied().filter(|r| *r > 0.0).unwrap_or(255.0)).collect();
-                let rgb: Vec<u8> = (0..n).flat_map(|i| (0..3).map(move |c| (i, c))).map(|(i, c)| (raw[c][i] * scale[c]).round().clamp(0.0, 255.0) as u8).collect();
+                let scale: Vec<f32> =
+                    (0..3).map(|c| 255.0 / ranges.get(c).copied().filter(|r| *r > 0.0).unwrap_or(255.0)).collect();
+                let rgb: Vec<u8> = (0..n)
+                    .flat_map(|i| (0..3).map(move |c| (i, c)))
+                    .map(|(i, c)| (raw[c][i] * scale[c]).round().clamp(0.0, 255.0) as u8)
+                    .collect();
                 let planes = deconvolve(&rgb, stains)?;
-                let measured: Vec<(String, Vec<f32>)> = planes.iter().zip(&stains.stains).filter(|(_, s)| s.name != "Residual").map(|(p, s)| (format!("{} OD", s.name), p.clone())).collect();
+                let measured: Vec<(String, Vec<f32>)> = planes
+                    .iter()
+                    .zip(&stains.stains)
+                    .filter(|(_, s)| s.name != "Residual")
+                    .map(|(p, s)| (format!("{} OD", s.name), p.clone()))
+                    .collect();
                 Ok((planes[0].clone(), measured))
             }
             Staining::Fluorescence { nuclear } => {
@@ -107,14 +116,35 @@ pub type Labeller<'a> = dyn FnMut(&[Vec<f32>], usize, usize) -> HistResult<Vec<u
 /// Detects the cells of a region, tile by tile; `progress(done, total)` after each tile. Cell
 /// ids run `1..` over the whole region.
 #[allow(clippy::too_many_arguments)]
-pub fn detect_cells_in_region(client: &Client, read: &mut ReadTile, names: &[String], ranges: &[f32], staining: &Staining, region: &SlideRegion, settings: &CellDetection, tiling: Tiling, progress: &mut dyn FnMut(usize, usize)) -> HistResult<Vec<HistObject>> {
+pub fn detect_cells_in_region(
+    client: &Client,
+    read: &mut ReadTile,
+    names: &[String],
+    ranges: &[f32],
+    staining: &Staining,
+    region: &SlideRegion,
+    settings: &CellDetection,
+    tiling: Tiling,
+    progress: &mut dyn FnMut(usize, usize),
+) -> HistResult<Vec<HistObject>> {
     cells_in_region(client, read, names, ranges, staining, region, settings, tiling, None, progress)
 }
 
 /// As [`detect_cells_in_region`], the nuclei found by `labeller` (a model) when given, else by
 /// the threshold of `settings`; the cells grow from them and are measured the same way.
 #[allow(clippy::too_many_arguments)]
-pub fn cells_in_region(client: &Client, read: &mut ReadTile, names: &[String], ranges: &[f32], staining: &Staining, region: &SlideRegion, settings: &CellDetection, tiling: Tiling, mut labeller: Option<&mut Labeller>, progress: &mut dyn FnMut(usize, usize)) -> HistResult<Vec<HistObject>> {
+pub fn cells_in_region(
+    client: &Client,
+    read: &mut ReadTile,
+    names: &[String],
+    ranges: &[f32],
+    staining: &Staining,
+    region: &SlideRegion,
+    settings: &CellDetection,
+    tiling: Tiling,
+    mut labeller: Option<&mut Labeller>,
+    progress: &mut dyn FnMut(usize, usize),
+) -> HistResult<Vec<HistObject>> {
     if region.width == 0 || region.height == 0 {
         return Ok(Vec::new());
     }
@@ -127,7 +157,10 @@ pub fn cells_in_region(client: &Client, read: &mut ReadTile, names: &[String], r
             // The core of this tile, and the tile read around it (level pixels)
             let (cx0, cy0) = (region.x0 + tx * core, region.y0 + ty * core);
             let (cx1, cy1) = ((cx0 + core).min(region.x0 + region.width), (cy0 + core).min(region.y0 + region.height));
-            let (rx0, ry0) = (cx0.saturating_sub(tiling.overlap).max(region.x0.saturating_sub(tiling.overlap)), cy0.saturating_sub(tiling.overlap).max(region.y0.saturating_sub(tiling.overlap)));
+            let (rx0, ry0) = (
+                cx0.saturating_sub(tiling.overlap).max(region.x0.saturating_sub(tiling.overlap)),
+                cy0.saturating_sub(tiling.overlap).max(region.y0.saturating_sub(tiling.overlap)),
+            );
             let (rx1, ry1) = (cx1 + tiling.overlap, cy1 + tiling.overlap);
             let (w, h) = (rx1 - rx0, ry1 - ry0);
             let raw = read(rx0, ry0, w, h)?;
@@ -135,7 +168,15 @@ pub fn cells_in_region(client: &Client, read: &mut ReadTile, names: &[String], r
                 return Err(invalid("the image reader returned a tile of the wrong size"));
             }
             let (detection, channels) = staining.prepare(&raw, names, ranges)?;
-            let img = CellImage { width: w, height: h, detection: &detection, channels: channels.iter().map(|(n, v)| (n.clone(), v.as_slice())).collect(), origin: [rx0 as f64 * region.downsample, ry0 as f64 * region.downsample], downsample: region.downsample, pixel_um: region.pixel_um };
+            let img = CellImage {
+                width: w,
+                height: h,
+                detection: &detection,
+                channels: channels.iter().map(|(n, v)| (n.clone(), v.as_slice())).collect(),
+                origin: [rx0 as f64 * region.downsample, ry0 as f64 * region.downsample],
+                downsample: region.downsample,
+                pixel_um: region.pixel_um,
+            };
             let found = match labeller.as_mut() {
                 Some(l) => {
                     let nuclei = l(&raw, w, h)?;
@@ -186,25 +227,63 @@ mod tests {
                 }
             }
         }
-        let s = CellDetection { background_radius_um: 0.0, sigma_um: 0.5, threshold: 0.5, min_area_um2: 3.0, max_area_um2: 60.0, cell_expansion_um: 1.0, ..CellDetection::default() };
+        let s = CellDetection {
+            background_radius_um: 0.0,
+            sigma_um: 0.5,
+            threshold: 0.5,
+            min_area_um2: 3.0,
+            max_area_um2: 60.0,
+            cell_expansion_um: 1.0,
+            ..CellDetection::default()
+        };
         let region = SlideRegion { x0: 0, y0: 0, width: w, height: h, downsample: 1.0, pixel_um: 0.5, within: None };
         let mut read = |x0: usize, y0: usize, tw: usize, th: usize| -> HistResult<Vec<Vec<f32>>> {
-            Ok(vec![(0..tw * th).map(|i| {
-                let (x, y) = (x0 + i % tw, y0 + i / tw);
-                if x < w && y < h { img[y * w + x] } else { 0.0 }
-            }).collect()])
+            Ok(vec![
+                (0..tw * th)
+                    .map(|i| {
+                        let (x, y) = (x0 + i % tw, y0 + i / tw);
+                        if x < w && y < h { img[y * w + x] } else { 0.0 }
+                    })
+                    .collect(),
+            ])
         };
         let staining = Staining::Fluorescence { nuclear: 0 };
         let names = ["DAPI".to_string()];
         let mut ticks = 0;
-        let cells = detect_cells_in_region(client, &mut read, &names, &[1.0], &staining, &region, &s, Tiling { tile: 64, overlap: 12 }, &mut |_, _| ticks += 1).unwrap();
+        let cells = detect_cells_in_region(
+            client,
+            &mut read,
+            &names,
+            &[1.0],
+            &staining,
+            &region,
+            &s,
+            Tiling { tile: 64, overlap: 12 },
+            &mut |_, _| ticks += 1,
+        )
+        .unwrap();
         assert!(ticks > 4);
         assert_eq!(cells.len(), n, "{}: {} cells, {n} nuclei", client.name(), cells.len());
         let areas: Vec<f64> = cells.iter().map(|c| c.get("Nucleus: Area µm^2").unwrap()).collect();
-        assert!(areas.iter().all(|a| (a - areas[0]).abs() < 1.0), "{}: a cell was cut by a tile: {areas:?}", client.name());
+        assert!(
+            areas.iter().all(|a| (a - areas[0]).abs() < 1.0),
+            "{}: a cell was cut by a tile: {areas:?}",
+            client.name()
+        );
         // Inside a drawn region only
         let within = SlideRegion { within: Some(vec![[0.0, 0.0], [60.0, 0.0], [60.0, 60.0], [0.0, 60.0]]), ..region };
-        let some = detect_cells_in_region(client, &mut read, &names, &[1.0], &staining, &within, &s, Tiling { tile: 64, overlap: 12 }, &mut |_, _| {}).unwrap();
+        let some = detect_cells_in_region(
+            client,
+            &mut read,
+            &names,
+            &[1.0],
+            &staining,
+            &within,
+            &s,
+            Tiling { tile: 64, overlap: 12 },
+            &mut |_, _| {},
+        )
+        .unwrap();
         assert_eq!(some.len(), 9, "{}", client.name());
     }
 

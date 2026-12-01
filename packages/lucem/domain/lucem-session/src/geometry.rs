@@ -68,7 +68,13 @@ fn trace(at: &dyn Fn(isize, isize) -> bool, x0: isize, y0: isize) -> Vec<[f64; 2
         };
         // Keep the object on the right: turn left if ahead-left is in, go straight if only
         // ahead-right is in, else turn right
-        d = if al { (d + 3) % 4 } else if ar { d } else { (d + 1) % 4 };
+        d = if al {
+            (d + 3) % 4
+        } else if ar {
+            d
+        } else {
+            (d + 1) % 4
+        };
         match d {
             0 => x += 1,
             1 => y += 1,

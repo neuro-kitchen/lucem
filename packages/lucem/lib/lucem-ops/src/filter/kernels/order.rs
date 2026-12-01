@@ -91,17 +91,7 @@ pub fn extrema_2d_footprint_kernel<F: lucem_core::element::ImageFloat>(
 /// Branch-free 19-comparator sorting network returning the exact median of 9 values (`med9`).
 #[cube]
 #[allow(clippy::too_many_arguments)]
-pub fn med9<F: Float>(
-    v0: F,
-    v1: F,
-    v2: F,
-    v3: F,
-    v4: F,
-    v5: F,
-    v6: F,
-    v7: F,
-    v8: F,
-) -> F {
+pub fn med9<F: Float>(v0: F, v1: F, v2: F, v3: F, v4: F, v5: F, v6: F, v7: F, v8: F) -> F {
     let mut a0 = v0;
     let mut a1 = v1;
     let mut a2 = v2;
@@ -112,26 +102,48 @@ pub fn med9<F: Float>(
     let mut a7 = v7;
     let mut a8 = v8;
 
-    let (t1, t2) = (F::min(a1, a2), F::max(a1, a2)); a1 = t1; a2 = t2;
-    let (t4, t5) = (F::min(a4, a5), F::max(a4, a5)); a4 = t4; a5 = t5;
-    let (t7, t8) = (F::min(a7, a8), F::max(a7, a8)); a7 = t7; a8 = t8;
+    let (t1, t2) = (F::min(a1, a2), F::max(a1, a2));
+    a1 = t1;
+    a2 = t2;
+    let (t4, t5) = (F::min(a4, a5), F::max(a4, a5));
+    a4 = t4;
+    a5 = t5;
+    let (t7, t8) = (F::min(a7, a8), F::max(a7, a8));
+    a7 = t7;
+    a8 = t8;
 
-    let (t0, t1b) = (F::min(a0, a1), F::max(a0, a1)); a0 = t0; a1 = t1b;
-    let (t3, t4b) = (F::min(a3, a4), F::max(a3, a4)); a3 = t3; a4 = t4b;
-    let (t6, t7b) = (F::min(a6, a7), F::max(a6, a7)); a6 = t6; a7 = t7b;
+    let (t0, t1b) = (F::min(a0, a1), F::max(a0, a1));
+    a0 = t0;
+    a1 = t1b;
+    let (t3, t4b) = (F::min(a3, a4), F::max(a3, a4));
+    a3 = t3;
+    a4 = t4b;
+    let (t6, t7b) = (F::min(a6, a7), F::max(a6, a7));
+    a6 = t6;
+    a7 = t7b;
 
-    let (t1c, t2b) = (F::min(a1, a2), F::max(a1, a2)); a1 = t1c; a2 = t2b;
-    let (t4c, t5b) = (F::min(a4, a5), F::max(a4, a5)); a4 = t4c; a5 = t5b;
-    let (t7c, t8b) = (F::min(a7, a8), F::max(a7, a8)); a7 = t7c; a8 = t8b;
+    let (t1c, t2b) = (F::min(a1, a2), F::max(a1, a2));
+    a1 = t1c;
+    a2 = t2b;
+    let (t4c, t5b) = (F::min(a4, a5), F::max(a4, a5));
+    a4 = t4c;
+    a5 = t5b;
+    let (t7c, t8b) = (F::min(a7, a8), F::max(a7, a8));
+    a7 = t7c;
+    a8 = t8b;
 
     a3 = F::max(a0, a3);
     a5 = F::min(a5, a8);
-    let (t4d, t7d) = (F::min(a4, a7), F::max(a4, a7)); a4 = t4d; a7 = t7d;
+    let (t4d, t7d) = (F::min(a4, a7), F::max(a4, a7));
+    a4 = t4d;
+    a7 = t7d;
     a6 = F::max(a3, a6);
     a4 = F::max(a1, a4);
     a2 = F::min(a2, a5);
     a4 = F::min(a4, a7);
-    let (t4e, t2c) = (F::min(a4, a2), F::max(a4, a2)); a4 = t4e; a2 = t2c;
+    let (t4e, t2c) = (F::min(a4, a2), F::max(a4, a2));
+    a4 = t4e;
+    a2 = t2c;
     a4 = F::max(a6, a4);
     F::min(a4, a2)
 }
@@ -191,9 +203,7 @@ pub fn median_3x3_kernel<F: lucem_core::element::ImageFloat>(
                 }
                 dy_i += 1i32;
             }
-            output[idx] = med9::<F>(
-                vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7], vals[8],
-            );
+            output[idx] = med9::<F>(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7], vals[8]);
         }
     }
 }

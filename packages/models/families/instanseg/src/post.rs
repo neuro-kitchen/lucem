@@ -126,7 +126,8 @@ pub fn peaks(map: &[f32], h: usize, w: usize, d: usize, min: f32) -> Vec<(usize,
                     continue;
                 }
                 // The first maximum (row-major) of the window must be this pixel
-                let (y0, y1, x0, x1) = (y.saturating_sub(d), (y + d + 1).min(h), x.saturating_sub(d), (x + d + 1).min(w));
+                let (y0, y1, x0, x1) =
+                    (y.saturating_sub(d), (y + d + 1).min(h), x.saturating_sub(d), (x + d + 1).min(w));
                 let mut first = true;
                 'scan: for yy in y0..y1 {
                     for xx in x0..x1 {
@@ -160,7 +161,9 @@ pub fn peaks(map: &[f32], h: usize, w: usize, d: usize, min: f32) -> Vec<(usize,
 /// The 8-neighbours of `i` in a `w × h` grid.
 fn neighbours(i: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
     let (y, x) = (i / w, i % w);
-    (y.saturating_sub(1)..(y + 2).min(h)).flat_map(move |yy| (x.saturating_sub(1)..(x + 2).min(w)).map(move |xx| yy * w + xx)).filter(move |&j| j != i)
+    (y.saturating_sub(1)..(y + 2).min(h))
+        .flat_map(move |yy| (x.saturating_sub(1)..(x + 2).min(w)).map(move |xx| yy * w + xx))
+        .filter(move |&j| j != i)
 }
 
 /// `mask` (`w × h`) grown from `seeds` within itself, 8-connected. As InstanSeg's (a 3 × 3 max
@@ -168,7 +171,8 @@ fn neighbours(i: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
 /// seed, so a seed just under the threshold still grows.
 fn flood_fill(mask: &[bool], seeds: &[bool], w: usize, h: usize) -> Vec<bool> {
     let mut out = vec![false; w * h];
-    let mut stack: Vec<usize> = (0..w * h).filter(|&i| mask[i] && (seeds[i] || neighbours(i, w, h).any(|j| seeds[j]))).collect();
+    let mut stack: Vec<usize> =
+        (0..w * h).filter(|&i| mask[i] && (seeds[i] || neighbours(i, w, h).any(|j| seeds[j]))).collect();
     for &i in &stack {
         out[i] = true;
     }
@@ -249,7 +253,8 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     let plane = |c: usize| &out.data[c * n..(c + 1) * n];
     let clock = std::time::Instant::now();
     let mut stages: Vec<(&str, f64)> = Vec::new();
-    let lap = |name: &'static str, stages: &mut Vec<(&str, f64)>| stages.push((name, clock.elapsed().as_secs_f64() * 1e3));
+    let lap =
+        |name: &'static str, stages: &mut Vec<(&str, f64)>| stages.push((name, clock.elapsed().as_secs_f64() * 1e3));
     let seeds_map: Vec<f32> = plane(4).iter().map(|v| v / 15.0 + 0.5).collect();
     let (s0, s1) = (plane(2), plane(3));
     // The embedding, once per pixel (each pixel is in about ten windows)
@@ -271,40 +276,47 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     // logit), by index
     let windows: Vec<(usize, usize, Vec<(u32, f32)>)> = seeds
         .par_iter()
-        .map(
-            |&(cy, cx)| {
-                let (ty, tx) = (cy.clamp(ws, h - ws) - ws, cx.clamp(ws, w - ws) - ws);
-                let (c0, c1) = (fx[cy * w + cx], fy[cy * w + cx]);
-                // Logits, not probabilities: the same order and thresholds without an exponential
-                let mut prob = vec![0f32; side * side];
-                let (mut dx, mut dy) = ([0f32; ROW], [0f32; ROW]);
-                for wy in 0..side {
-                    let row = (ty + wy) * w + tx;
-                    for start in (0..side).step_by(ROW) {
-                        let len = ROW.min(side - start);
-                        let at = row + start;
-                        for p in 0..len {
-                            dx[p] = fx[at + p] - c0;
-                            dy[p] = fy[at + p] - c1;
-                        }
-                        let o = wy * side + start;
-                        classifier.logits_row(&dx[..len], &dy[..len], &s0[at..at + len], &s1[at..at + len], &mut prob[o..o + len]);
+        .map(|&(cy, cx)| {
+            let (ty, tx) = (cy.clamp(ws, h - ws) - ws, cx.clamp(ws, w - ws) - ws);
+            let (c0, c1) = (fx[cy * w + cx], fy[cy * w + cx]);
+            // Logits, not probabilities: the same order and thresholds without an exponential
+            let mut prob = vec![0f32; side * side];
+            let (mut dx, mut dy) = ([0f32; ROW], [0f32; ROW]);
+            for wy in 0..side {
+                let row = (ty + wy) * w + tx;
+                for start in (0..side).step_by(ROW) {
+                    let len = ROW.min(side - start);
+                    let at = row + start;
+                    for p in 0..len {
+                        dx[p] = fx[at + p] - c0;
+                        dy[p] = fy[at + p] - c1;
+                    }
+                    let o = wy * side + start;
+                    classifier.logits_row(
+                        &dx[..len],
+                        &dy[..len],
+                        &s0[at..at + len],
+                        &s1[at..at + len],
+                        &mut prob[o..o + len],
+                    );
+                }
+            }
+            if p.cleanup_fragments {
+                let mask: Vec<bool> = prob.iter().map(|&v| v >= threshold).collect();
+                let filled = grow_from(&mask, (cy - ty) * side + (cx - tx), side, side);
+                let closed = fill_holes_near(&filled, side);
+                for i in 0..side * side {
+                    if !filled[i] {
+                        prob[i] = if closed[i] { threshold } else { f32::NEG_INFINITY };
                     }
                 }
-                if p.cleanup_fragments {
-                    let mask: Vec<bool> = prob.iter().map(|&v| v >= threshold).collect();
-                    let filled = grow_from(&mask, (cy - ty) * side + (cx - tx), side, side);
-                    let closed = fill_holes_near(&filled, side);
-                    for i in 0..side * side {
-                        if !filled[i] {
-                            prob[i] = if closed[i] { threshold } else { f32::NEG_INFINITY };
-                        }
-                    }
-                }
-                let fg: Vec<(u32, f32)> = (0..side * side).filter(|&i| prob[i] >= threshold).map(|i| (((ty + i / side) * w + tx + i % side) as u32, prob[i])).collect();
-                (ty, tx, fg)
-            },
-        )
+            }
+            let fg: Vec<(u32, f32)> = (0..side * side)
+                .filter(|&i| prob[i] >= threshold)
+                .map(|i| (((ty + i / side) * w + tx + i % side) as u32, prob[i]))
+                .collect();
+            (ty, tx, fg)
+        })
         .collect();
     lap("windows", &mut stages);
     // Each pixel to its most probable seed (ties: the lower label, as InstanSeg's stable sorts)
@@ -385,7 +397,8 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     // Each group's area, then labels 1..=n for the groups of at least `min_size` pixels, in order
     // of their first pixel (row-major)
     let mut group_area = vec![0usize; windows.len()];
-    let group_of: Vec<u32> = (0..n).map(|i| if best[i].1 == 0 { u32::MAX } else { find(&mut parent, best[i].1 - 1) }).collect();
+    let group_of: Vec<u32> =
+        (0..n).map(|i| if best[i].1 == 0 { u32::MAX } else { find(&mut parent, best[i].1 - 1) }).collect();
     for &g in &group_of {
         if g != u32::MAX {
             group_area[g as usize] += 1;
@@ -416,7 +429,18 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     lap("labels", &mut stages);
     if std::env::var_os("LUCEM_INSTANSEG_TIMING").is_some() {
         let mut last = 0.0;
-        eprintln!("instanseg post: {}", stages.iter().map(|(n, t)| { let d = t - last; last = *t; format!("{n} {d:.1} ms") }).collect::<Vec<_>>().join(", "));
+        eprintln!(
+            "instanseg post: {}",
+            stages
+                .iter()
+                .map(|(n, t)| {
+                    let d = t - last;
+                    last = *t;
+                    format!("{n} {d:.1} ms")
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
     (labels, found)
 }
@@ -441,7 +465,12 @@ mod tests {
         // Wide enough that background lies beyond three dilations of the ring (InstanSeg's
         // "outside"): in a window without any, everything counts as enclosed
         let s = 15;
-        let ring: Vec<bool> = (0..s * s).map(|i| { let (y, x) = (i / s, i % s); (5..=9).contains(&y) && (5..=9).contains(&x) && !(y == 7 && x == 7) }).collect();
+        let ring: Vec<bool> = (0..s * s)
+            .map(|i| {
+                let (y, x) = (i / s, i % s);
+                (5..=9).contains(&y) && (5..=9).contains(&x) && !(y == 7 && x == 7)
+            })
+            .collect();
         let filled = fill_holes_near(&ring, s);
         assert_eq!(filled, fill_holes(&ring, s, s), "the cropped fill is the whole window's");
         assert!(filled[7 * s + 7] && !filled[0]);

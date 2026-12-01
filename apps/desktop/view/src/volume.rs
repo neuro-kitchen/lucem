@@ -3,7 +3,7 @@
 //! own display window; the caller blends channels in their colours.
 
 use cubecl::prelude::*;
-use lucem_core::compute::{element_position, LaunchGeometry};
+use lucem_core::compute::{LaunchGeometry, element_position};
 use lucem_core::element::ImageFloat;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{Shape, Zyx};
@@ -31,7 +31,12 @@ impl VolumeClip {
     pub const FULL: Self = Self { x: [0.0, 1.0], y: [0.0, 1.0], z: [0.0, 1.0] };
 
     pub fn is_full(&self) -> bool {
-        self.x[0] <= 0.001 && self.x[1] >= 0.999 && self.y[0] <= 0.001 && self.y[1] >= 0.999 && self.z[0] <= 0.001 && self.z[1] >= 0.999
+        self.x[0] <= 0.001
+            && self.x[1] >= 0.999
+            && self.y[0] <= 0.001
+            && self.y[1] >= 0.999
+            && self.z[0] <= 0.001
+            && self.z[1] >= 0.999
     }
 }
 
@@ -75,7 +80,18 @@ impl Default for OrbitCamera {
 
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raymarch_kernel<F: ImageFloat>(volume: &[F], p: &[F], out: &mut [F], width: u32, height: u32, nz: u32, ny: u32, nx: u32, steps: u32, mode: u32) {
+pub(crate) fn raymarch_kernel<F: ImageFloat>(
+    volume: &[F],
+    p: &[F],
+    out: &mut [F],
+    width: u32,
+    height: u32,
+    nz: u32,
+    ny: u32,
+    nx: u32,
+    steps: u32,
+    mode: u32,
+) {
     let idx = element_position() as u32;
     if idx < width * height {
         let col = idx % width;
@@ -125,7 +141,16 @@ pub(crate) fn raymarch_kernel<F: ImageFloat>(volume: &[F], p: &[F], out: &mut [F
 /// Renders `volume` (`dims`, `[d, h, w]`; `spacing`, the size of a voxel along z, y, x) into a
 /// `width × height` image with values 0–1 after `window`.
 #[allow(clippy::too_many_arguments)]
-pub fn render_volume(client: &Client, volume: &DeviceArray<f32>, dims: Zyx, spacing: [f32; 3], camera: OrbitCamera, (width, height): (usize, usize), window: (f32, f32), mode: VolumeMode) -> Result<DeviceArray<f32>, String> {
+pub fn render_volume(
+    client: &Client,
+    volume: &DeviceArray<f32>,
+    dims: Zyx,
+    spacing: [f32; 3],
+    camera: OrbitCamera,
+    (width, height): (usize, usize),
+    window: (f32, f32),
+    mode: VolumeMode,
+) -> Result<DeviceArray<f32>, String> {
     let [d, h, w] = dims;
     if volume.len() != d * h * w || width == 0 || height == 0 {
         return Err("the volume or the image is empty or of the wrong size".into());
@@ -153,7 +178,21 @@ pub fn render_volume(client: &Client, volume: &DeviceArray<f32>, dims: Zyx, spac
     let p = DeviceArray::<f32>::from_host(client, Shape::vector(params.len()), params).map_err(e)?;
     let out = DeviceArray::<f32>::empty(client, Shape::new([height, width])).map_err(e)?;
     let geom = LaunchGeometry::elementwise(client, width * height);
-    raymarch_kernel::launch::<f32>(client, geom.cube_count, geom.cube_dim, volume.binding(), p.binding(), out.binding(), width as u32, height as u32, d as u32, h as u32, w as u32, steps, if mode == VolumeMode::MaximumIntensity { 0 } else { 1 });
+    raymarch_kernel::launch::<f32>(
+        client,
+        geom.cube_count,
+        geom.cube_dim,
+        volume.binding(),
+        p.binding(),
+        out.binding(),
+        width as u32,
+        height as u32,
+        d as u32,
+        h as u32,
+        w as u32,
+        steps,
+        if mode == VolumeMode::MaximumIntensity { 0 } else { 1 },
+    );
     Ok(out)
 }
 
@@ -183,7 +222,17 @@ const CHANNEL_PARAMS: usize = 7;
 /// centres at integers), nearest (`smooth == 0`) or trilinear. Positions are clamped to the box.
 #[cube]
 #[allow(clippy::too_many_arguments, unused_assignments)]
-fn sample_voxel<F: ImageFloat>(volume: &[F], base: u32, gx: F, gy: F, gz: F, nx: u32, ny: u32, nz: u32, smooth: u32) -> F {
+fn sample_voxel<F: ImageFloat>(
+    volume: &[F],
+    base: u32,
+    gx: F,
+    gy: F,
+    gz: F,
+    nx: u32,
+    ny: u32,
+    nz: u32,
+    smooth: u32,
+) -> F {
     let zero = F::new(0.0f32);
     let one = F::new(1.0f32);
     let half = F::new(0.5f32);
@@ -368,9 +417,16 @@ fn camera_setup(dims: Zyx, spacing: [f32; 3], camera: OrbitCamera, (width, heigh
 
 /// Where a point of the volume lands in a `width × height` render: `frac` is `[z, y, x]` as
 /// fractions of the box (0 and 1 are its faces); the result is in image pixels.
-pub fn project_point(dims: Zyx, spacing: [f32; 3], camera: OrbitCamera, (width, height): (usize, usize), frac: [f32; 3]) -> [f32; 2] {
+pub fn project_point(
+    dims: Zyx,
+    spacing: [f32; 3],
+    camera: OrbitCamera,
+    (width, height): (usize, usize),
+    frac: [f32; 3],
+) -> [f32; 2] {
     let c = camera_setup(dims, spacing, camera, (width, height));
-    let world = [(2.0 * frac[2] - 1.0) * c.half[0], (2.0 * frac[1] - 1.0) * c.half[1], (2.0 * frac[0] - 1.0) * c.half[2]];
+    let world =
+        [(2.0 * frac[2] - 1.0) * c.half[0], (2.0 * frac[1] - 1.0) * c.half[1], (2.0 * frac[0] - 1.0) * c.half[2]];
     let dot = |a: [f32; 3]| a[0] * world[0] + a[1] * world[1] + a[2] * world[2];
     let (u, v) = (dot(c.right) / c.scale, dot(c.up) / c.scale);
     [u + width as f32 / 2.0, height as f32 / 2.0 - v]
@@ -433,7 +489,19 @@ pub fn render_volume_rgba(
     mode: VolumeMode,
     quality: VolumeQuality,
 ) -> Result<DeviceArray<u32>, String> {
-    render_volume_rgba_clipped(client, volume, extra, dims, spacing, camera, VolumeClip::FULL, size, channels, mode, quality)
+    render_volume_rgba_clipped(
+        client,
+        volume,
+        extra,
+        dims,
+        spacing,
+        camera,
+        VolumeClip::FULL,
+        size,
+        channels,
+        mode,
+        quality,
+    )
 }
 
 /// Same as [`render_volume_rgba`], restricted to the six-sided [`VolumeClip`] sub-box on GPU.
@@ -482,7 +550,15 @@ pub fn render_volume_rgba_clipped(
     let mut table = Vec::with_capacity(channels.len() * CHANNEL_PARAMS);
     for ch in channels {
         let span = (ch.window.1 - ch.window.0).abs().max(1e-12);
-        table.extend_from_slice(&[if ch.visible { 1.0 } else { 0.0 }, ch.window.0, 1.0 / span, ch.color[0], ch.color[1], ch.color[2], 1.0 / ch.gamma.max(0.05)]);
+        table.extend_from_slice(&[
+            if ch.visible { 1.0 } else { 0.0 },
+            ch.window.0,
+            1.0 / span,
+            ch.color[0],
+            ch.color[1],
+            ch.color[2],
+            1.0 / ch.gamma.max(0.05),
+        ]);
     }
     let e = |err: lucem_core::CoreError| err.to_string();
     let p = DeviceArray::<f32>::from_host(client, Shape::vector(params.len()), params).map_err(e)?;
@@ -572,7 +648,9 @@ pub fn render_volume_rgba_cpu(
         .iter()
         .enumerate()
         .filter(|(_, ch)| ch.visible)
-        .map(|(i, ch)| (i, ch.window.0, 1.0 / (ch.window.1 - ch.window.0).abs().max(1e-12), ch.color, 1.0 / ch.gamma.max(0.05)))
+        .map(|(i, ch)| {
+            (i, ch.window.0, 1.0 / (ch.window.1 - ch.window.0).abs().max(1e-12), ch.color, 1.0 / ch.gamma.max(0.05))
+        })
         .collect();
     for row in 0..height {
         let v = (height as f32 * 0.5 - row as f32 - 0.5) * c.scale;
@@ -663,11 +741,28 @@ mod tests {
             let red = VolumeChannel { visible: true, window: (0.0, 1.0), color: [1.0, 0.0, 0.0], gamma: 1.0 };
             let blue = VolumeChannel { color: [0.0, 0.0, 1.0], ..red };
             for quality in [VolumeQuality::Fast, VolumeQuality::Fine] {
-                let px = render_volume_rgba(&client, &v, None, [n, n, n], [1.0; 3], OrbitCamera::default(), (48, 48), &[red, blue], VolumeMode::MaximumIntensity, quality).unwrap().to_host(&client);
+                let px = render_volume_rgba(
+                    &client,
+                    &v,
+                    None,
+                    [n, n, n],
+                    [1.0; 3],
+                    OrbitCamera::default(),
+                    (48, 48),
+                    &[red, blue],
+                    VolumeMode::MaximumIntensity,
+                    quality,
+                )
+                .unwrap()
+                .to_host(&client);
                 let bytes = unpack_bgra(&px);
                 let centre = (24 * 48 + 24) * 4;
                 assert_eq!(bytes[centre + 3], 255, "{target}: opaque");
-                assert!(bytes[centre + 2] > 200, "{target} {quality:?}: red at the centre, {:?}", &bytes[centre..centre + 4]);
+                assert!(
+                    bytes[centre + 2] > 200,
+                    "{target} {quality:?}: red at the centre, {:?}",
+                    &bytes[centre..centre + 4]
+                );
                 assert_eq!(bytes[centre], 0, "{target}: no blue (the second channel is empty)");
                 assert_eq!(&bytes[0..3], &[0, 0, 0], "{target}: black corner");
             }
@@ -691,12 +786,28 @@ mod tests {
                     for i in 0..12 {
                         let t0 = std::time::Instant::now();
                         let camera = OrbitCamera { yaw: i as f32 * 0.1, ..OrbitCamera::default() };
-                        let px = render_volume_rgba(&client, &v, None, [n, n, n], [1.0; 3], camera, (image, image), &[ch, ch], mode, quality).unwrap().to_host(&client);
+                        let px = render_volume_rgba(
+                            &client,
+                            &v,
+                            None,
+                            [n, n, n],
+                            [1.0; 3],
+                            camera,
+                            (image, image),
+                            &[ch, ch],
+                            mode,
+                            quality,
+                        )
+                        .unwrap()
+                        .to_host(&client);
                         assert_eq!(px.len(), image * image);
                         times.push(t0.elapsed().as_secs_f64() * 1000.0);
                     }
                     times.sort_by(f64::total_cmp);
-                    println!("{target}: 2 × {n}³ voxels to {image}² px, {mode:?} {quality:?}: median {:.1} ms, worst {:.1} ms", times[6], times[11]);
+                    println!(
+                        "{target}: 2 × {n}³ voxels to {image}² px, {mode:?} {quality:?}: median {:.1} ms, worst {:.1} ms",
+                        times[6], times[11]
+                    );
                 }
             }
         }
@@ -730,7 +841,18 @@ mod tests {
                 for i in 0..12 {
                     let t0 = std::time::Instant::now();
                     let camera = OrbitCamera { yaw: i as f32 * 0.1, ..OrbitCamera::default() };
-                    let host = render_volume(&client, &v, [n, n, n], [1.0; 3], camera, (image, image), (0.0, 1.0), VolumeMode::Composite).unwrap().to_host(&client);
+                    let host = render_volume(
+                        &client,
+                        &v,
+                        [n, n, n],
+                        [1.0; 3],
+                        camera,
+                        (image, image),
+                        (0.0, 1.0),
+                        VolumeMode::Composite,
+                    )
+                    .unwrap()
+                    .to_host(&client);
                     assert_eq!(host.len(), image * image);
                     times.push(t0.elapsed().as_secs_f64() * 1000.0);
                 }
@@ -747,7 +869,10 @@ mod tests {
             let n = 48;
             let v = DeviceArray::from_host(&client, Shape::new([n, n, n]), ball(n)).unwrap();
             for mode in [VolumeMode::MaximumIntensity, VolumeMode::Composite] {
-                let img = render_volume(&client, &v, [n, n, n], [1.0; 3], OrbitCamera::default(), (64, 64), (0.0, 1.0), mode).unwrap().to_host(&client);
+                let img =
+                    render_volume(&client, &v, [n, n, n], [1.0; 3], OrbitCamera::default(), (64, 64), (0.0, 1.0), mode)
+                        .unwrap()
+                        .to_host(&client);
                 assert!(img[32 * 64 + 32] > 0.5, "{target} {mode:?}: centre {}", img[32 * 64 + 32]);
                 assert_eq!(img[0], 0.0, "{target} {mode:?}: corner");
             }

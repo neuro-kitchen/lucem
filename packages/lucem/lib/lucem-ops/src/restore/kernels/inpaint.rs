@@ -107,21 +107,15 @@ pub fn unwrap_phase_2d_poisson_rhs_kernel<F: lucem_core::element::ImageFloat>(
         } else {
             F::new(0.0f32)
         };
-        let dy_bwd = if y > 0u32 {
-            wrap_to_pi::<F>(p0 - phase[(ym1 * width + x) as usize], pi, two_pi)
-        } else {
-            F::new(0.0f32)
-        };
+        let dy_bwd =
+            if y > 0u32 { wrap_to_pi::<F>(p0 - phase[(ym1 * width + x) as usize], pi, two_pi) } else { F::new(0.0f32) };
         let dx_fwd = if x + 1u32 < width {
             wrap_to_pi::<F>(phase[(y * width + xp1) as usize] - p0, pi, two_pi)
         } else {
             F::new(0.0f32)
         };
-        let dx_bwd = if x > 0u32 {
-            wrap_to_pi::<F>(p0 - phase[(y * width + xm1) as usize], pi, two_pi)
-        } else {
-            F::new(0.0f32)
-        };
+        let dx_bwd =
+            if x > 0u32 { wrap_to_pi::<F>(p0 - phase[(y * width + xm1) as usize], pi, two_pi) } else { F::new(0.0f32) };
 
         rhs[idx] = (dy_fwd - dy_bwd) + (dx_fwd - dx_bwd);
     }

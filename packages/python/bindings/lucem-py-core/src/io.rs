@@ -70,11 +70,22 @@ impl Image {
     /// Each level, finest first: `(depth, height, width, tile_d, tile_h, tile_w, downsample)`.
     #[getter]
     fn levels(&self) -> Vec<(usize, usize, usize, usize, usize, usize, f64)> {
-        self.inner.levels.iter().map(|l| (l.depth, l.height, l.width, l.tile_d, l.tile_h, l.tile_w, l.downsample)).collect()
+        self.inner
+            .levels
+            .iter()
+            .map(|l| (l.depth, l.height, l.width, l.tile_d, l.tile_h, l.tile_w, l.downsample))
+            .collect()
     }
 
     /// `size` values from `origin` (`z, y, x`) of `channel`, as float32 `[d, h, w]`.
-    fn read_block<'py>(&self, py: Python<'py>, level: usize, channel: usize, origin: Vec<usize>, size: Vec<usize>) -> PyResult<Bound<'py, PyArrayDyn<f32>>> {
+    fn read_block<'py>(
+        &self,
+        py: Python<'py>,
+        level: usize,
+        channel: usize,
+        origin: Vec<usize>,
+        size: Vec<usize>,
+    ) -> PyResult<Bound<'py, PyArrayDyn<f32>>> {
         let (origin, size) = (zyx(origin, "origin")?, zyx(size, "size")?);
         let inner = self.inner.clone();
         let data = py.detach(move || inner.read_block(level, channel, origin, size)).map_err(py_err)?;
@@ -82,7 +93,14 @@ impl Image {
     }
 
     /// A plane across `axis` (`"z"`, `"y"` or `"x"`) at `index`, as float32 `[h, w]`.
-    fn read_plane<'py>(&self, py: Python<'py>, level: usize, channel: usize, axis: &str, index: usize) -> PyResult<Bound<'py, PyArrayDyn<f32>>> {
+    fn read_plane<'py>(
+        &self,
+        py: Python<'py>,
+        level: usize,
+        channel: usize,
+        axis: &str,
+        index: usize,
+    ) -> PyResult<Bound<'py, PyArrayDyn<f32>>> {
         let axis = match axis {
             "z" => PlaneAxis::Z,
             "y" => PlaneAxis::Y,
@@ -98,7 +116,17 @@ impl Image {
     /// clipped to it), as float32 `[h, w]`.
     #[pyo3(signature = (level, channel, x, y, width, height, z=0))]
     #[allow(clippy::too_many_arguments)]
-    fn read_region<'py>(&self, py: Python<'py>, level: usize, channel: usize, x: usize, y: usize, width: usize, height: usize, z: usize) -> PyResult<Bound<'py, PyArrayDyn<f32>>> {
+    fn read_region<'py>(
+        &self,
+        py: Python<'py>,
+        level: usize,
+        channel: usize,
+        x: usize,
+        y: usize,
+        width: usize,
+        height: usize,
+        z: usize,
+    ) -> PyResult<Bound<'py, PyArrayDyn<f32>>> {
         let inner = self.inner.clone();
         let data = py.detach(move || inner.read_region_at(level, channel, z, x, y, width, height)).map_err(py_err)?;
         array_of(py, &[height, width], data)
@@ -106,7 +134,15 @@ impl Image {
 
     fn __repr__(&self) -> String {
         let l = &self.inner.levels[0];
-        format!("Image({:?}, {} channel(s), {} × {} × {}, {} level(s))", self.inner.name, self.inner.channels.len(), l.depth, l.height, l.width, self.inner.levels.len())
+        format!(
+            "Image({:?}, {} channel(s), {} × {} × {}, {} level(s))",
+            self.inner.name,
+            self.inner.channels.len(),
+            l.depth,
+            l.height,
+            l.width,
+            self.inner.levels.len()
+        )
     }
 }
 
@@ -122,8 +158,24 @@ impl ZarrStore {
     #[new]
     #[pyo3(signature = (path, channels, shape, chunks, dtype="float32", name="image", pixel_size_um=None, z_spacing_um=None))]
     #[allow(clippy::too_many_arguments)]
-    fn new(path: PathBuf, channels: Vec<String>, shape: Vec<usize>, chunks: Vec<usize>, dtype: &str, name: &str, pixel_size_um: Option<f64>, z_spacing_um: Option<f64>) -> PyResult<Self> {
-        let options = WriterOptions { name: name.into(), channels, shape: zyx(shape, "shape")?, chunks: zyx(chunks, "chunks")?, pixel_size_um, z_spacing_um };
+    fn new(
+        path: PathBuf,
+        channels: Vec<String>,
+        shape: Vec<usize>,
+        chunks: Vec<usize>,
+        dtype: &str,
+        name: &str,
+        pixel_size_um: Option<f64>,
+        z_spacing_um: Option<f64>,
+    ) -> PyResult<Self> {
+        let options = WriterOptions {
+            name: name.into(),
+            channels,
+            shape: zyx(shape, "shape")?,
+            chunks: zyx(chunks, "chunks")?,
+            pixel_size_um,
+            z_spacing_um,
+        };
         let (inner, float) = match dtype {
             "float32" => (ZarrWriter::create::<f32>(&path, options).map_err(py_err)?, true),
             "uint32" => (ZarrWriter::create::<u32>(&path, options).map_err(py_err)?, false),

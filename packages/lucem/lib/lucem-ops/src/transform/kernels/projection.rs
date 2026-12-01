@@ -50,8 +50,7 @@ pub fn radon_2d_kernel<F: lucem_core::element::ImageFloat>(
                 let v01 = image[(y0 * width + x0 + 1i32) as usize];
                 let v10 = image[((y0 + 1i32) * width + x0) as usize];
                 let v11 = image[((y0 + 1i32) * width + x0 + 1i32) as usize];
-                sum += (one - fy) * ((one - fx) * v00 + fx * v01)
-                    + fy * ((one - fx) * v10 + fx * v11);
+                sum += (one - fy) * ((one - fx) * v00 + fx * v01) + fy * ((one - fx) * v10 + fx * v11);
             }
             step += 1i32;
         }

@@ -17,21 +17,11 @@ pub enum OpsError {
 
     /// Two arrays that must have identical shapes disagree.
     #[error("{first_name} shape {first:?} does not match {second_name} shape {second:?}")]
-    ShapeMismatch {
-        first_name: &'static str,
-        first: Vec<usize>,
-        second_name: &'static str,
-        second: Vec<usize>,
-    },
+    ShapeMismatch { first_name: &'static str, first: Vec<usize>, second_name: &'static str, second: Vec<usize> },
 
     /// Unexpected array dimensionality (`ndim`).
     #[error("{what} expects {expected}-D array, got {actual}-D shape {shape:?}")]
-    InvalidDimension {
-        what: &'static str,
-        expected: &'static str,
-        actual: usize,
-        shape: Vec<usize>,
-    },
+    InvalidDimension { what: &'static str, expected: &'static str, actual: usize, shape: Vec<usize> },
 
     /// Unknown boundary padding mode name.
     #[error("boundary pad mode '{0}' is not supported (expected reflect, constant, nearest, mirror, or wrap)")]

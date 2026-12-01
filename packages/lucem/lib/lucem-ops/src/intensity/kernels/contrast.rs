@@ -1,8 +1,8 @@
 //! GPU kernels for intensity conversion, contrast stretching, gamma, log, and sigmoid curves.
 
+use crate::core::kernels::read_padded;
 use cubecl::prelude::*;
 use lucem_core::compute::element_position;
-use crate::core::kernels::read_padded;
 
 /// Rescale intensity using device-resident min/max values read from 1-element buffers.
 #[cube(launch)]
@@ -23,11 +23,7 @@ pub(crate) fn rescale_range_device_kernel<F: lucem_core::element::ImageFloat>(
         let clamped = F::min(F::max(val, in_min), in_max);
         let span = in_max - in_min;
         let out_span = out_max - out_min;
-        output[idx] = if span > F::new(1e-12) {
-            out_min + (clamped - in_min) / span * out_span
-        } else {
-            out_min
-        };
+        output[idx] = if span > F::new(1e-12) { out_min + (clamped - in_min) / span * out_span } else { out_min };
     }
 }
 

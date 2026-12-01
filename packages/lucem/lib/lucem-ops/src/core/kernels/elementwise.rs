@@ -64,7 +64,12 @@ pub fn cast_kernel<Src: Numeric, Dst: Numeric>(input: &[Src], output: &mut [Dst]
 
 /// Scales a float in `[0.0, 1.0]` (clamped) by `max_val`, rounds to nearest integer, and casts to `Dst`.
 #[cube(launch)]
-pub fn float_to_uint_kernel<F: lucem_core::element::ImageFloat, Dst: lucem_core::element::ImageInt>(input: &[F], output: &mut [Dst], max_val: F, len: u32) {
+pub fn float_to_uint_kernel<F: lucem_core::element::ImageFloat, Dst: lucem_core::element::ImageInt>(
+    input: &[F],
+    output: &mut [Dst],
+    max_val: F,
+    len: u32,
+) {
     let i = element_position();
     if (i as u32) < len {
         let x = F::min(F::max(input[i], F::new(0.0f32)), F::new(1.0f32));
@@ -75,7 +80,12 @@ pub fn float_to_uint_kernel<F: lucem_core::element::ImageFloat, Dst: lucem_core:
 
 /// Converts an unsigned integer `Src` in `0..=max_val` into `F` in `[0.0, 1.0]`.
 #[cube(launch)]
-pub fn uint_to_float_kernel<Src: lucem_core::element::ImageInt, F: lucem_core::element::ImageFloat>(input: &[Src], output: &mut [F], inv_max: F, len: u32) {
+pub fn uint_to_float_kernel<Src: lucem_core::element::ImageInt, F: lucem_core::element::ImageFloat>(
+    input: &[Src],
+    output: &mut [F],
+    inv_max: F,
+    len: u32,
+) {
     let i = element_position();
     if (i as u32) < len {
         output[i] = F::cast_from(input[i]) * inv_max;
@@ -84,7 +94,13 @@ pub fn uint_to_float_kernel<Src: lucem_core::element::ImageInt, F: lucem_core::e
 
 /// Look-up table mapping: `output[i] = lut[clamp(input[i], 0, lut_len - 1)]`.
 #[cube(launch)]
-pub fn lut_kernel<Idx: lucem_core::element::ImageInt, Val: Numeric>(input: &[Idx], lut: &[Val], output: &mut [Val], lut_len: u32, len: u32) {
+pub fn lut_kernel<Idx: lucem_core::element::ImageInt, Val: Numeric>(
+    input: &[Idx],
+    lut: &[Val],
+    output: &mut [Val],
+    lut_len: u32,
+    len: u32,
+) {
     let i = element_position();
     if (i as u32) < len {
         let raw = i32::cast_from(input[i]);

@@ -21,26 +21,10 @@ pub fn perimeter_2d_contribs_kernel<E: Numeric, F: lucem_core::element::ImageFlo
         if !v00 {
             output[i] = F::new(0.0f32);
         } else {
-            let n_up = if r > 0u32 {
-                input[((r - 1u32) * w + c) as usize] != E::from_int(0)
-            } else {
-                false
-            };
-            let n_down = if r + 1u32 < h {
-                input[((r + 1u32) * w + c) as usize] != E::from_int(0)
-            } else {
-                false
-            };
-            let n_left = if c > 0u32 {
-                input[(r * w + (c - 1u32)) as usize] != E::from_int(0)
-            } else {
-                false
-            };
-            let n_right = if c + 1u32 < w {
-                input[(r * w + (c + 1u32)) as usize] != E::from_int(0)
-            } else {
-                false
-            };
+            let n_up = if r > 0u32 { input[((r - 1u32) * w + c) as usize] != E::from_int(0) } else { false };
+            let n_down = if r + 1u32 < h { input[((r + 1u32) * w + c) as usize] != E::from_int(0) } else { false };
+            let n_left = if c > 0u32 { input[(r * w + (c - 1u32)) as usize] != E::from_int(0) } else { false };
+            let n_right = if c + 1u32 < w { input[(r * w + (c + 1u32)) as usize] != E::from_int(0) } else { false };
             let mut exposed = 0u32;
             if !n_up {
                 exposed += 1u32;
@@ -97,11 +81,7 @@ pub fn block_reduce_2d_kernel<F: lucem_core::element::ImageFloat>(
             let mut dc = 0u32;
             while dc < bw {
                 let c = c0 + dc;
-                let v = if r < in_h && c < in_w {
-                    input[(r * in_w + c) as usize]
-                } else {
-                    cval
-                };
+                let v = if r < in_h && c < in_w { input[(r * in_w + c) as usize] } else { cval };
                 if op == 2u32 {
                     acc = F::min(acc, v);
                 } else if op == 3u32 {

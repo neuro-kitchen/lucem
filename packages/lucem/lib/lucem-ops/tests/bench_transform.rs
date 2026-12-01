@@ -1,14 +1,8 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::transform`.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
 use lucem_ops::transform::{
-    gaussian_pyramid, hough_lines, integral_image, radon, resize, rotate, swirl, Pyramid,
-    WarpSettings,
+    Pyramid, WarpSettings, gaussian_pyramid, hough_lines, integral_image, radon, resize, rotate, swirl,
 };
 
 fn bench_transform_suite(client: &Client) {
@@ -33,13 +27,7 @@ fn bench_transform_suite(client: &Client) {
         let _ = integral_image(client, &arr).unwrap();
     });
     let pyr_t = time_device(client, iters, || {
-        let _ = gaussian_pyramid(
-            client,
-            &arr,
-            2,
-            &Pyramid::default(),
-        )
-        .unwrap();
+        let _ = gaussian_pyramid(client, &arr, 2, &Pyramid::default()).unwrap();
     });
     let hough_t = time_device(client, iters, || {
         let thetas: Vec<f64> = (0..45).map(|i| (i as f64).to_radians()).collect();

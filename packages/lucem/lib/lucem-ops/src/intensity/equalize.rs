@@ -3,10 +3,10 @@
 
 use cubecl::prelude::*;
 use lucem_core::{
-    compute::LaunchGeometry,
-    element::{cast, ImageFloat},
-    memory::DeviceArray,
     Shape,
+    compute::LaunchGeometry,
+    element::{ImageFloat, cast},
+    memory::DeviceArray,
 };
 
 use crate::{
@@ -32,11 +32,7 @@ pub struct ClaheSettings {
 
 impl Default for ClaheSettings {
     fn default() -> Self {
-        Self {
-            grid_size: (8, 8),
-            clip_limit: 0.01,
-            num_bins: 256,
-        }
+        Self { grid_size: (8, 8), clip_limit: 0.01, num_bins: 256 }
     }
 }
 
@@ -50,10 +46,7 @@ pub fn cdf_device<F: ImageFloat>(
         return Err(OpsError::EmptyInput("cdf"));
     }
     if num_bins == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "num_bins",
-            reason: "num_bins must be >= 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "num_bins", reason: "num_bins must be >= 1".to_string() });
     }
     let stats = reduce::sum_min_max(client, input)?;
     let v_min_dev = DeviceArray::from_host(client, Shape::vector(1), vec![cast::<F>(stats.min)])?;
@@ -80,11 +73,7 @@ pub fn cdf_device<F: ImageFloat>(
 }
 
 /// Compute the normalized cumulative distribution function (CDF) of an image (`[num_bins]`).
-pub fn cdf<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-    num_bins: usize,
-) -> OpsResult<DeviceArray<F>> {
+pub fn cdf<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, num_bins: usize) -> OpsResult<DeviceArray<F>> {
     let (cdf_out, _, _) = cdf_device(client, input, num_bins)?;
     Ok(cdf_out)
 }

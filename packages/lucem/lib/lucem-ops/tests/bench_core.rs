@@ -1,11 +1,6 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::core` primitives.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
 use lucem_ops::core::{components, distance, histogram, reduce, scan, select};
 
 fn bench_core_suite(client: &Client) {
@@ -37,9 +32,7 @@ fn bench_core_suite(client: &Client) {
         let _ = distance::euclidean_distance::<u32, f32>(client, &mask, None).unwrap();
     });
 
-    eprintln!(
-        "[bench_core] sum={red:?} hist={hist:?} integral={scan_t:?} kth={sel:?} ccl={ccl:?} edt={edt:?}"
-    );
+    eprintln!("[bench_core] sum={red:?} hist={hist:?} integral={scan_t:?} kth={sel:?} ccl={ccl:?} edt={edt:?}");
 }
 
 #[test]

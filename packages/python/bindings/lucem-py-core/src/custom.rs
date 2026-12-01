@@ -1,8 +1,8 @@
 //! The pieces `lucem.custom` walks an image of any size with: the block schedule, and the
 //! stitcher that joins objects cut by block borders.
 
-use lucem_core::tiling::schedule;
 use lucem_core::Block;
+use lucem_core::tiling::schedule;
 use lucem_operations::LabelStitcher;
 use numpy::PyArrayDyn;
 use pyo3::prelude::*;
@@ -17,7 +17,10 @@ type Scheduled = (usize, [usize; 3], [usize; 3], [usize; 3], [usize; 3]);
 /// The blocks of a walk: `(index, origin, size, read_origin, read_size)`.
 #[pyfunction]
 fn schedule_blocks(dims: Vec<usize>, block: Vec<usize>, halo: Vec<usize>) -> PyResult<Vec<Scheduled>> {
-    Ok(schedule(zyx(dims, "dims")?, zyx(block, "block")?, zyx(halo, "halo")?).into_iter().map(|b| (b.index, b.origin, b.size, b.read_origin, b.read_size)).collect())
+    Ok(schedule(zyx(dims, "dims")?, zyx(block, "block")?, zyx(halo, "halo")?)
+        .into_iter()
+        .map(|b| (b.index, b.origin, b.size, b.read_origin, b.read_size))
+        .collect())
 }
 
 /// Joins objects cut by block borders.
@@ -37,7 +40,13 @@ impl Stitcher {
     /// Adds a block's owned labels (and optionally its intensity) and returns them with ids unique
     /// across blocks.
     #[pyo3(signature = (origin, labels, intensity=None))]
-    fn add<'py>(&mut self, py: Python<'py>, origin: Vec<usize>, labels: Bound<'py, PyAny>, intensity: Option<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyArrayDyn<u32>>> {
+    fn add<'py>(
+        &mut self,
+        py: Python<'py>,
+        origin: Vec<usize>,
+        labels: Bound<'py, PyAny>,
+        intensity: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyArrayDyn<u32>>> {
         let s = self.inner.as_mut().ok_or_else(|| value_err("the stitcher is finished"))?;
         let (d, l) = uint_input(&labels)?;
         let size = size_of(&d)?;

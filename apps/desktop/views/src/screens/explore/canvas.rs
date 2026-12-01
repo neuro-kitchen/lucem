@@ -22,8 +22,10 @@ use std::time::Duration;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    canvas, div, fill, point, px, size, App, AppContext as _, Bounds, Context, Corners, CursorStyle, Entity, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render, RenderImage, ScrollDelta, ScrollEvent, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    App, AppContext as _, Bounds, Context, Corners, CursorStyle, Entity, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement as _, PathBuilder, Pixels, Render, RenderImage, ScrollDelta, ScrollEvent,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, canvas, div, fill, point, px, size,
 };
 use lucem::io::Pyramid;
 use lucem_view::{ChannelDisplay, TileImage, TileKey, TileResult, TileService};
@@ -163,15 +165,35 @@ fn resized_shape(orig: &Shape, handle: ResizeHandle, p: [f64; 2], keep_aspect: b
 /// What the pointer is doing.
 #[derive(Debug, Clone)]
 enum Gesture {
-    Pan { mouse: (f32, f32), center: (f64, f64) },
+    Pan {
+        mouse: (f32, f32),
+        center: (f64, f64),
+    },
     /// Rectangle, ellipse or ruler from `a` to `b` (level-0 px).
-    Drag { tool: Tool, a: [f64; 2], b: [f64; 2] },
+    Drag {
+        tool: Tool,
+        a: [f64; 2],
+        b: [f64; 2],
+    },
     /// Lasso, brush or eraser path.
-    Path { tool: Tool, points: Vec<[f64; 2]>, radius: f64 },
+    Path {
+        tool: Tool,
+        points: Vec<[f64; 2]>,
+        radius: f64,
+    },
     /// Moving the selected annotations.
-    Move { start: [f64; 2], now: [f64; 2], moved: bool },
+    Move {
+        start: [f64; 2],
+        now: [f64; 2],
+        moved: bool,
+    },
     /// Resizing a selected rectangle, ellipse, or ruler line by an edge, corner, or endpoint.
-    Resize { id: String, handle: ResizeHandle, orig: Shape, current: Shape },
+    Resize {
+        id: String,
+        handle: ResizeHandle,
+        orig: Shape,
+        current: Shape,
+    },
     /// Dragging the vertical split-screen compare curtain.
     Curtain,
     /// The wand painting: a mask grown from each stamp over similar pixels.
@@ -226,8 +248,13 @@ fn sobel_gradient_map(channels: &[Vec<f32>], w: usize, h: usize) -> Vec<f32> {
             let r1 = y * w;
             let r2 = (y + 1) * w;
             for x in 1..w - 1 {
-                let gx = -ch[r0 + x - 1] + ch[r0 + x + 1] - 2.0 * ch[r1 + x - 1] + 2.0 * ch[r1 + x + 1] - ch[r2 + x - 1] + ch[r2 + x + 1];
-                let gy = -ch[r0 + x - 1] - 2.0 * ch[r0 + x] - ch[r0 + x + 1] + ch[r2 + x - 1] + 2.0 * ch[r2 + x] + ch[r2 + x + 1];
+                let gx = -ch[r0 + x - 1] + ch[r0 + x + 1] - 2.0 * ch[r1 + x - 1] + 2.0 * ch[r1 + x + 1]
+                    - ch[r2 + x - 1]
+                    + ch[r2 + x + 1];
+                let gy = -ch[r0 + x - 1] - 2.0 * ch[r0 + x] - ch[r0 + x + 1]
+                    + ch[r2 + x - 1]
+                    + 2.0 * ch[r2 + x]
+                    + ch[r2 + x + 1];
                 let mag = (gx * gx + gy * gy).sqrt() * 0.25;
                 let idx = r1 + x;
                 if mag > grad[idx] {
@@ -526,7 +553,8 @@ impl Wand {
         }
         let img = lucem_view::bgra_image(bw, bh, out);
         let ds = self.ds;
-        self.overlay = Some(([(self.x0 + bx0) as f64 * ds, (self.y0 + by0) as f64 * ds, bw as f64 * ds, bh as f64 * ds], img));
+        self.overlay =
+            Some(([(self.x0 + bx0) as f64 * ds, (self.y0 + by0) as f64 * ds, bw as f64 * ds, bh as f64 * ds], img));
     }
 
     /// The painted regions as level-0 polygons (with optional 1 px morphological edge refine).
@@ -540,7 +568,12 @@ impl Wand {
         let refined = if self.snap_edges && bw >= 4 && bh >= 4 { morph_close_1px(&crop, bw, bh) } else { crop };
         geometry::mask_to_polygons(&refined, bw, bh, 4)
             .into_iter()
-            .map(|p| geometry::simplify(&p, 0.6).into_iter().map(|[x, y]| [(x + (self.x0 + bx0) as f64) * self.ds, (y + (self.y0 + by0) as f64) * self.ds]).collect())
+            .map(|p| {
+                geometry::simplify(&p, 0.6)
+                    .into_iter()
+                    .map(|[x, y]| [(x + (self.x0 + bx0) as f64) * self.ds, (y + (self.y0 + by0) as f64) * self.ds])
+                    .collect()
+            })
             .collect()
     }
 }
@@ -566,7 +599,9 @@ struct Viewer {
 /// A closed brush stroke and what it encloses as one outline (level-0 px): the largest piece of
 /// [`traced`] with the inside filled.
 fn filled_outline(points: &[[f64; 2]], radius: f64) -> Option<Vec<[f64; 2]>> {
-    let area = |p: &Vec<[f64; 2]>| p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>().abs();
+    let area = |p: &Vec<[f64; 2]>| {
+        p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>().abs()
+    };
     traced(points, radius, true).into_iter().max_by(|a, b| area(a).total_cmp(&area(b)))
 }
 
@@ -576,18 +611,35 @@ fn traced(points: &[[f64; 2]], radius: f64, fill: bool) -> Vec<Vec<[f64; 2]>> {
     if points.is_empty() {
         return Vec::new();
     }
-    let (x0, y0, x1, y1) = points.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1])));
+    let (x0, y0, x1, y1) = points.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
+        (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1]))
+    });
     let (ox, oy) = (x0 - radius - 2.0, y0 - radius - 2.0);
     let (bw, bh) = (x1 - x0 + 2.0 * radius + 4.0, y1 - y0 + 2.0 * radius + 4.0);
     // About 4 raster px across the brush, at most 2048 px a side
     let ds = (radius / 4.0).max(bw.max(bh) / 2048.0).max(1e-3);
     let (w, h) = (((bw / ds).ceil() as usize).max(1), ((bh / ds).ceil() as usize).max(1));
     let moved: Vec<[f64; 2]> = points.iter().map(|p| [p[0] - ox, p[1] - oy]).collect();
-    let ann = |shape: Shape| Annotation { id: String::new(), image: String::new(), shape, class: "fill".into(), note: String::new(), z: None };
-    let (stroke, region) = (ann(Shape::Stroke { points: moved.clone(), radius, erase: false }), ann(Shape::Freehand { points: moved }));
+    let ann = |shape: Shape| Annotation {
+        id: String::new(),
+        image: String::new(),
+        shape,
+        class: "fill".into(),
+        note: String::new(),
+        z: None,
+    };
+    let (stroke, region) =
+        (ann(Shape::Stroke { points: moved.clone(), radius, erase: false }), ann(Shape::Freehand { points: moved }));
     let shapes: Vec<&Annotation> = if fill { vec![&region, &stroke] } else { vec![&stroke] };
-    let mask: Vec<u8> = crate::domain::annotation::rasterize(&shapes, None, 0, 0, w, h, ds).into_iter().map(|v| u8::from(v != 0)).collect();
-    geometry::mask_to_polygons(&mask, w, h, 4).into_iter().map(|p| geometry::simplify(&p, 0.6).into_iter().map(|[x, y]| [x * ds + ox, y * ds + oy]).collect::<Vec<_>>()).filter(|p| p.len() >= 3).collect()
+    let mask: Vec<u8> = crate::domain::annotation::rasterize(&shapes, None, 0, 0, w, h, ds)
+        .into_iter()
+        .map(|v| u8::from(v != 0))
+        .collect();
+    geometry::mask_to_polygons(&mask, w, h, 4)
+        .into_iter()
+        .map(|p| geometry::simplify(&p, 0.6).into_iter().map(|[x, y]| [x * ds + ox, y * ds + oy]).collect::<Vec<_>>())
+        .filter(|p| p.len() >= 3)
+        .collect()
 }
 
 /// Opacity of painted strokes.
@@ -609,10 +661,17 @@ struct PaintLayer {
 /// as BGRA with straight alpha: brush strokes fill, eraser strokes of any class clear, in drawing
 /// order. Returns the rectangle the raster covers and the image (`None` when nothing is painted).
 /// `classes`: name, colour and opacity (times `alpha`) of each class drawn.
-fn paint_raster(strokes: &[Annotation], classes: &[(String, [u8; 3], f32)], rect: [f64; 4], ds: f64, alpha: f32) -> ([f64; 4], Option<Arc<RenderImage>>) {
+fn paint_raster(
+    strokes: &[Annotation],
+    classes: &[(String, [u8; 3], f32)],
+    rect: [f64; 4],
+    ds: f64,
+    alpha: f32,
+) -> ([f64; 4], Option<Arc<RenderImage>>) {
     let (w, h) = (((rect[2] / ds).ceil() as usize).max(1), ((rect[3] / ds).ceil() as usize).max(1));
     // Shifted so the region starts at 0 (the rasterizer's region is in unsigned pixels)
-    let shifted: Vec<Annotation> = strokes.iter().map(|a| Annotation { shape: a.shape.translated(-rect[0], -rect[1]), ..a.clone() }).collect();
+    let shifted: Vec<Annotation> =
+        strokes.iter().map(|a| Annotation { shape: a.shape.translated(-rect[0], -rect[1]), ..a.clone() }).collect();
     let mut out = vec![0u8; w * h * 4];
     let mut any = false;
     for (name, color, opacity) in classes {
@@ -620,7 +679,10 @@ fn paint_raster(strokes: &[Annotation], classes: &[(String, [u8; 3], f32)], rect
         if !shifted.iter().any(|a| &a.class == name && matches!(a.shape, Shape::Stroke { erase: false, .. })) {
             continue;
         }
-        let list: Vec<&Annotation> = shifted.iter().filter(|a| &a.class == name || matches!(a.shape, Shape::Stroke { erase: true, .. })).collect();
+        let list: Vec<&Annotation> = shifted
+            .iter()
+            .filter(|a| &a.class == name || matches!(a.shape, Shape::Stroke { erase: true, .. }))
+            .collect();
         let mask = crate::domain::annotation::rasterize(&list, None, 0, 0, w, h, ds);
         for (i, &m) in mask.iter().enumerate() {
             if m != 0 {
@@ -735,7 +797,10 @@ impl ImageCanvas {
                         this.camera_changed(cx);
                     }
                 }
-                AppEvent::Document(crate::domain::command::Changed::Images) => this.fit_pending = this.viewer.as_ref().map(|v| v.image.clone()) != this.image_id(this.store.read(cx)),
+                AppEvent::Document(crate::domain::command::Changed::Images) => {
+                    this.fit_pending =
+                        this.viewer.as_ref().map(|v| v.image.clone()) != this.image_id(this.store.read(cx))
+                }
                 _ => {}
             }
             cx.notify();
@@ -815,14 +880,30 @@ impl ImageCanvas {
     pub fn status(&self, cx: &App) -> CanvasStatus {
         let Some(v) = &self.viewer else { return CanvasStatus::default() };
         let um = v.pyramid.pixel_size_um;
-        let names: Vec<String> = self.store.read(cx).doc.image(&v.image).map(|i| i.channels.iter().map(|c| c.label.clone()).collect()).unwrap_or_default();
+        let names: Vec<String> = self
+            .store
+            .read(cx)
+            .doc
+            .image(&v.image)
+            .map(|i| i.channels.iter().map(|c| c.label.clone()).collect())
+            .unwrap_or_default();
         let (mut position, mut values) = (None, None);
         if let Some((p, _, vals)) = self.readout() {
             position = Some(match um {
                 Some(u) => format!("x {:.1}  y {:.1} µm", p[0] * u, p[1] * u),
                 None => format!("x {:.0}  y {:.0} px", p[0], p[1]),
             });
-            let v: Vec<String> = vals.iter().enumerate().map(|(i, x)| format!("{} {}", names.get(i).map_or("", String::as_str), x.map_or("–".to_string(), |x| trim(x as f64)))).collect();
+            let v: Vec<String> = vals
+                .iter()
+                .enumerate()
+                .map(|(i, x)| {
+                    format!(
+                        "{} {}",
+                        names.get(i).map_or("", String::as_str),
+                        x.map_or("–".to_string(), |x| trim(x as f64))
+                    )
+                })
+                .collect();
             values = (!v.is_empty()).then(|| v.join("  "));
         }
         let l = v.pyramid.level_for_zoom(self.zoom * self.scale as f64);
@@ -860,13 +941,19 @@ impl ImageCanvas {
     /// Plane-local px → level-0 px.
     pub fn to_image(&self, (x, y): (f32, f32)) -> [f64; 2] {
         let (w, h) = self.view_size();
-        [self.center.0 + (x as f64 - w as f64 / 2.0) / self.zoom, self.center.1 + (y as f64 - h as f64 / 2.0) / self.zoom]
+        [
+            self.center.0 + (x as f64 - w as f64 / 2.0) / self.zoom,
+            self.center.1 + (y as f64 - h as f64 / 2.0) / self.zoom,
+        ]
     }
 
     /// Level-0 px → plane-local px.
     pub fn to_screen(&self, [x, y]: [f64; 2]) -> (f32, f32) {
         let (w, h) = self.view_size();
-        (((x - self.center.0) * self.zoom + w as f64 / 2.0) as f32, ((y - self.center.1) * self.zoom + h as f64 / 2.0) as f32)
+        (
+            ((x - self.center.0) * self.zoom + w as f64 / 2.0) as f32,
+            ((y - self.center.1) * self.zoom + h as f64 / 2.0) as f32,
+        )
     }
 
     fn local(&self, p: gpui_kit::Point<Pixels>) -> (f32, f32) {
@@ -970,9 +1057,21 @@ impl ImageCanvas {
         let py = v.pyramid.clone();
         let rect = self.visible();
         // The finest level whose visible region fits 1024 px a side
-        let level = (0..py.levels.len()).find(|&l| (rect[2] / py.levels[l].downsample).max(rect[3] / py.levels[l].downsample) <= 1024.0).unwrap_or(py.coarsest());
+        let level = (0..py.levels.len())
+            .find(|&l| (rect[2] / py.levels[l].downsample).max(rect[3] / py.levels[l].downsample) <= 1024.0)
+            .unwrap_or(py.coarsest());
         let plane = self.plane_at(level);
-        let key = format!("{level}/{plane}/{:.0}/{:.0}/{:.0}/{:.0}/{}/{}/{}/{}", rect[0], rect[1], rect[2], rect[3], t.threshold_channel, t.threshold_value, t.threshold_above, t.threshold_sigma);
+        let key = format!(
+            "{level}/{plane}/{:.0}/{:.0}/{:.0}/{:.0}/{}/{}/{}/{}",
+            rect[0],
+            rect[1],
+            rect[2],
+            rect[3],
+            t.threshold_channel,
+            t.threshold_value,
+            t.threshold_above,
+            t.threshold_sigma
+        );
         if key == self.threshold_for {
             return;
         }
@@ -991,7 +1090,8 @@ impl ImageCanvas {
             let (w, h) = (x1 - x0, y1 - y0);
             let mut v = py.read_region_at(level, t.threshold_channel, plane, x0, y0, w, h).ok()?;
             geometry::blur(&mut v, w, h, t.threshold_sigma / ds);
-            let mask: Vec<f32> = v.iter().map(|&x| if (x >= t.threshold_value) == t.threshold_above { 1.0 } else { 0.0 }).collect();
+            let mask: Vec<f32> =
+                v.iter().map(|&x| if (x >= t.threshold_value) == t.threshold_above { 1.0 } else { 0.0 }).collect();
             let img = lucem_view::render_layer(&mask, w, h, lucem_view::LayerStyle::Mask { color, alpha: 0.5 });
             Some(([x0 as f64 * ds, y0 as f64 * ds, w as f64 * ds, h as f64 * ds], img))
         });
@@ -1023,14 +1123,29 @@ impl ImageCanvas {
         let n_tiles = if show_any { s.objects.tile_count(&v.image) } else { 0 };
         let cell_style = s.objects.cell_style;
         let cell_stroke_px = s.objects.cell_stroke_px;
-        let key = format!("{}/{}/{}/{}/{}/{:?}/{:.1}/{}", v.image, s.objects.rev, n_cells, n_tiles, ov.opacity, cell_style, cell_stroke_px, s.sel.objects.join(","));
+        let key = format!(
+            "{}/{}/{}/{}/{}/{:?}/{:.1}/{}",
+            v.image,
+            s.objects.rev,
+            n_cells,
+            n_tiles,
+            ov.opacity,
+            cell_style,
+            cell_stroke_px,
+            s.sel.objects.join(",")
+        );
         let (iw, ih) = (v.pyramid.width() as f64, v.pyramid.height() as f64);
         let view = self.visible();
         let ds_view = 1.0 / self.zoom.max(1e-9);
-        let (vx0, vy0, vx1, vy1) = (view[0].max(0.0), view[1].max(0.0), (view[0] + view[2]).min(iw), (view[1] + view[3]).min(ih));
+        let (vx0, vy0, vx1, vy1) =
+            (view[0].max(0.0), view[1].max(0.0), (view[0] + view[2]).min(iw), (view[1] + view[3]).min(ih));
         // Fast path BEFORE touching or cloning any HistObject: zero allocations on steady frames
         if let Some(p) = &self.cells {
-            let covers = p.image.is_none() || (p.rect[0] <= vx0 && p.rect[1] <= vy0 && p.rect[0] + p.rect[2] >= vx1 && p.rect[1] + p.rect[3] >= vy1);
+            let covers = p.image.is_none()
+                || (p.rect[0] <= vx0
+                    && p.rect[1] <= vy0
+                    && p.rect[0] + p.rect[2] >= vx1
+                    && p.rect[1] + p.rect[3] >= vy1);
             let ratio = p.ds / ds_view;
             if p.key == key && covers && (0.67..=1.5).contains(&ratio) {
                 return;
@@ -1057,7 +1172,9 @@ impl ImageCanvas {
         // `lucem runtime` on wasm32, ask the native server to rasterize the visible viewport into a
         // ~20 KB PNG instead of doing polygon math on the single-threaded WASM main thread.
         #[cfg(target_family = "wasm")]
-        if s.objects.remote_cells.get(&v.image).copied().unwrap_or(0) > 0 || s.objects.remote_tiles.get(&v.image).copied().unwrap_or(0) > 0 {
+        if s.objects.remote_cells.get(&v.image).copied().unwrap_or(0) > 0
+            || s.objects.remote_tiles.get(&v.image).copied().unwrap_or(0) > 0
+        {
             let served = v
                 .pyramid
                 .path
@@ -1068,7 +1185,8 @@ impl ImageCanvas {
                 let alpha = ov.opacity;
                 let selected = s.sel.objects.clone();
                 self.cells_task = Some(cx.spawn(async move |this, cx| {
-                    let image = crate::data::objects::server_cells_raster(&link, &path, rect, ds, alpha, selected).await;
+                    let image =
+                        crate::data::objects::server_cells_raster(&link, &path, rect, ds, alpha, selected).await;
                     let _ = this.update(cx, |c, cx| {
                         if let Some(old) = c.cells.replace(PaintLayer { rect, ds, key, image }).and_then(|p| p.image) {
                             c.drops.push(old);
@@ -1100,7 +1218,8 @@ impl ImageCanvas {
             }
         }
         let stride = (visible_indices.len() / MAX_RASTER_CELLS).max(1);
-        let mut cells: Vec<lucem::objects::HistObject> = Vec::with_capacity(visible_indices.len().min(MAX_RASTER_CELLS));
+        let mut cells: Vec<lucem::objects::HistObject> =
+            Vec::with_capacity(visible_indices.len().min(MAX_RASTER_CELLS));
         let mut selected: std::collections::HashSet<usize> = std::collections::HashSet::new();
         let raw_cells = s.objects.cells.get(&v.image);
         let raw_tiles = s.objects.tiles.get(&v.image);
@@ -1122,7 +1241,9 @@ impl ImageCanvas {
         }
         let color = s.object_color();
         let alpha = ov.opacity;
-        let work = cx.background_spawn(async move { crate::data::objects::cells_raster(&cells, &color, rect, ds, alpha, &selected, cell_style, cell_stroke_px) });
+        let work = cx.background_spawn(async move {
+            crate::data::objects::cells_raster(&cells, &color, rect, ds, alpha, &selected, cell_style, cell_stroke_px)
+        });
         self.cells_task = Some(cx.spawn(async move |this, cx| {
             let image = work.await;
             let _ = this.update(cx, |c, cx| {
@@ -1146,9 +1267,14 @@ impl ImageCanvas {
         let (iw, ih) = (v.pyramid.width() as f64, v.pyramid.height() as f64);
         let view = self.visible();
         let ds_view = 1.0 / self.zoom.max(1e-9);
-        let (vx0, vy0, vx1, vy1) = (view[0].max(0.0), view[1].max(0.0), (view[0] + view[2]).min(iw), (view[1] + view[3]).min(ih));
+        let (vx0, vy0, vx1, vy1) =
+            (view[0].max(0.0), view[1].max(0.0), (view[0] + view[2]).min(iw), (view[1] + view[3]).min(ih));
         if let Some(p) = &self.paint {
-            let covers = p.image.is_none() || (p.rect[0] <= vx0 && p.rect[1] <= vy0 && p.rect[0] + p.rect[2] >= vx1 && p.rect[1] + p.rect[3] >= vy1);
+            let covers = p.image.is_none()
+                || (p.rect[0] <= vx0
+                    && p.rect[1] <= vy0
+                    && p.rect[0] + p.rect[2] >= vx1
+                    && p.rect[1] + p.rect[3] >= vy1);
             let ratio = p.ds / ds_view;
             if p.key == key && covers && (0.67..=1.5).contains(&ratio) {
                 return;
@@ -1167,8 +1293,17 @@ impl ImageCanvas {
         }
         self.paint_want = want;
         let z = self.z;
-        let strokes: Vec<Annotation> = if shown { s.doc.annotations_of(&v.image).filter(|a| a.on_plane(z) && matches!(a.shape, Shape::Stroke { .. })).cloned().collect() } else { Vec::new() };
-        let classes: Vec<(String, [u8; 3], f32)> = s.doc.classes.iter().filter(|c| c.visible).map(|c| (c.name.clone(), c.color, c.opacity)).collect();
+        let strokes: Vec<Annotation> = if shown {
+            s.doc
+                .annotations_of(&v.image)
+                .filter(|a| a.on_plane(z) && matches!(a.shape, Shape::Stroke { .. }))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let classes: Vec<(String, [u8; 3], f32)> =
+            s.doc.classes.iter().filter(|c| c.visible).map(|c| (c.name.clone(), c.color, c.opacity)).collect();
         if strokes.is_empty() {
             if let Some(old) = self.paint.replace(PaintLayer { rect, ds, key, image: None }).and_then(|p| p.image) {
                 self.drops.push(old);
@@ -1191,14 +1326,23 @@ impl ImageCanvas {
     /// as a dark wash until it is applied).
     fn refresh_live(&mut self, cx: &App) {
         let Some(Gesture::Path { tool, points, radius }) = &self.gesture else { return };
-        let (x0, y0, x1, y1) = points.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1])));
+        let (x0, y0, x1, y1) = points.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
+            (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1]))
+        });
         let r = *radius;
         let rect = [x0 - r - 1.0, y0 - r - 1.0, x1 - x0 + 2.0 * r + 2.0, y1 - y0 + 2.0 * r + 2.0];
         let ds = (1.0 / self.zoom.max(1e-9)).max(rect[2].max(rect[3]) / PAINT_MAX_SIDE);
         let s = self.store.read(cx);
         let erase = *tool == Tool::Eraser;
         let color = if erase { [0, 0, 0] } else { s.doc.class(&s.tool.class).map_or([255, 255, 255], |c| c.color) };
-        let stroke = Annotation { id: String::new(), image: String::new(), shape: Shape::Stroke { points: points.clone(), radius: r, erase: false }, class: "live".into(), note: String::new(), z: None };
+        let stroke = Annotation {
+            id: String::new(),
+            image: String::new(),
+            shape: Shape::Stroke { points: points.clone(), radius: r, erase: false },
+            class: "live".into(),
+            note: String::new(),
+            z: None,
+        };
         let (covered, image) = paint_raster(&[stroke], &[("live".to_string(), color, 1.0)], rect, ds, PAINT_ALPHA);
         if let Some(old) = std::mem::replace(&mut self.live, image.map(|i| (covered, i))) {
             self.drops.push(old.1);
@@ -1213,11 +1357,14 @@ impl ImageCanvas {
         let py = v.pyramid.clone();
         let (iw, ih) = (py.width() as f64, py.height() as f64);
         let rect = self.visible();
-        let (rx0, ry0, rx1, ry1) = (rect[0].max(0.0), rect[1].max(0.0), (rect[0] + rect[2]).min(iw), (rect[1] + rect[3]).min(ih));
+        let (rx0, ry0, rx1, ry1) =
+            (rect[0].max(0.0), rect[1].max(0.0), (rect[0] + rect[2]).min(iw), (rect[1] + rect[3]).min(ih));
         if rx1 <= rx0 || ry1 <= ry0 {
             return;
         }
-        let level = (0..py.levels.len()).find(|&l| (rx1 - rx0).max(ry1 - ry0) / py.levels[l].downsample <= 1024.0).unwrap_or(py.coarsest());
+        let level = (0..py.levels.len())
+            .find(|&l| (rx1 - rx0).max(ry1 - ry0) / py.levels[l].downsample <= 1024.0)
+            .unwrap_or(py.coarsest());
         let l = py.levels[level].clone();
         let ds = l.downsample;
         let (x0, y0) = ((rx0 / ds).floor() as usize, (ry0 / ds).floor() as usize);
@@ -1317,7 +1464,25 @@ impl ImageCanvas {
         let flood = s.tool.wand_flood;
         let snap_edges = s.tool.wand_snap_edges;
         let grad = sobel_gradient_map(&channels, w, h);
-        let mut wand = Wand { level, ds, x0, y0, w, h, channels, grad, mask: vec![0; w * h], bbox: None, radius: self.brush_radius(cx), flood, snap_edges, last: p, tolerance: s.tool.wand_tolerance, color, overlay: None };
+        let mut wand = Wand {
+            level,
+            ds,
+            x0,
+            y0,
+            w,
+            h,
+            channels,
+            grad,
+            mask: vec![0; w * h],
+            bbox: None,
+            radius: self.brush_radius(cx),
+            flood,
+            snap_edges,
+            last: p,
+            tolerance: s.tool.wand_tolerance,
+            color,
+            overlay: None,
+        };
         let _ = wand.level;
         wand.stamp(p, false);
         wand.refresh_overlay();
@@ -1327,7 +1492,12 @@ impl ImageCanvas {
     /// Asks the store for the results of what it shows.
     pub fn request_results(&mut self, cx: &mut Context<Self>) {
         let Some(v) = &self.viewer else { return };
-        let req = ResultRequest { image: v.image.clone(), rect: self.visible(), zoom: self.zoom * self.scale as f64, z: self.z };
+        let req = ResultRequest {
+            image: v.image.clone(),
+            rect: self.visible(),
+            zoom: self.zoom * self.scale as f64,
+            z: self.z,
+        };
         self.store.update(cx, |s, cx| s.request_results(req, cx));
     }
 
@@ -1346,7 +1516,8 @@ impl ImageCanvas {
         let s = self.store.read(cx);
         let active = self.image_id(s);
         let pyramid = active.as_ref().and_then(|id| s.pyramids.get(id).cloned());
-        let mut docs: Vec<ChannelDoc> = active.as_ref().and_then(|id| s.doc.image(id)).map(|i| i.channels.clone()).unwrap_or_default();
+        let mut docs: Vec<ChannelDoc> =
+            active.as_ref().and_then(|id| s.doc.image(id)).map(|i| i.channels.clone()).unwrap_or_default();
         // A channel shown processed is drawn by its result, not raw (non-destructive processing).
         // When `show_results` is off (e.g. while holding "Hold to compare"), draw the raw channels
         // directly so the original image is visible instead of black!
@@ -1413,7 +1584,21 @@ impl ImageCanvas {
                     }
                     v.display_docs = docs.clone();
                     v.rev += 1;
-                    v.displays = Arc::new(docs.iter().map(|c| ChannelDisplay { visible: c.visible, color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0], min: c.min, max: c.max, gamma: c.gamma }).collect());
+                    v.displays = Arc::new(
+                        docs.iter()
+                            .map(|c| ChannelDisplay {
+                                visible: c.visible,
+                                color: [
+                                    c.color[0] as f32 / 255.0,
+                                    c.color[1] as f32 / 255.0,
+                                    c.color[2] as f32 / 255.0,
+                                ],
+                                min: c.min,
+                                max: c.max,
+                                gamma: c.gamma,
+                            })
+                            .collect(),
+                    );
                 }
             }
             _ => {
@@ -1513,7 +1698,11 @@ impl ImageCanvas {
         fine.sort_by(|a, b| dist(a).total_cmp(&dist(b)));
         want.extend(fine.iter().copied());
         let rev = v.rev;
-        let missing: Vec<TileKey> = want.iter().copied().filter(|k| !v.failed.contains(k) && v.tiles.get(k).is_none_or(|t| t.rev < rev)).collect();
+        let missing: Vec<TileKey> = want
+            .iter()
+            .copied()
+            .filter(|k| !v.failed.contains(k) && v.tiles.get(k).is_none_or(|t| t.rev < rev))
+            .collect();
         if missing != v.requested || v.requested_rev != rev {
             v.service.request(rev, v.displays.clone(), missing.clone());
             v.requested = missing;
@@ -1522,7 +1711,8 @@ impl ImageCanvas {
         // Evict: never the coarsest level or what is in view at the target level
         if v.tiles.len() > TILE_CAP {
             let keep: HashSet<TileKey> = fine.iter().copied().collect();
-            let mut extra: Vec<TileKey> = v.tiles.keys().copied().filter(|k| k.level != coarsest && !keep.contains(k)).collect();
+            let mut extra: Vec<TileKey> =
+                v.tiles.keys().copied().filter(|k| k.level != coarsest && !keep.contains(k)).collect();
             extra.sort_by(|a, b| {
                 let la = (a.level as i64 - target as i64).abs();
                 let lb = (b.level as i64 - target as i64).abs();
@@ -1549,7 +1739,10 @@ impl ImageCanvas {
                 let ds = l.downsample;
                 let x0 = (k.tx * l.tile_w) as f64 * ds;
                 let y0 = (k.ty * l.tile_h) as f64 * ds;
-                let (sx, sy) = (((x0 - center.0) * zoom + vw as f64 / 2.0) as f32, ((y0 - center.1) * zoom + vh as f64 / 2.0) as f32);
+                let (sx, sy) = (
+                    ((x0 - center.0) * zoom + vw as f64 / 2.0) as f32,
+                    ((y0 - center.1) * zoom + vh as f64 / 2.0) as f32,
+                );
                 let (sw, sh) = ((t.width as f64 * ds * zoom) as f32, (t.height as f64 * ds * zoom) as f32);
                 // Half a pixel of overlap hides seams between neighbours
                 // Plane-local: the paint adds where the plane is now
@@ -1593,7 +1786,12 @@ impl ImageCanvas {
         if let Some(only) = self.channel {
             return vec![only];
         }
-        self.store.read(cx).doc.image(&v.image).map(|i| i.channels.iter().enumerate().filter(|(_, d)| d.visible).map(|(c, _)| c).collect()).unwrap_or_default()
+        self.store
+            .read(cx)
+            .doc
+            .image(&v.image)
+            .map(|i| i.channels.iter().enumerate().filter(|(_, d)| d.visible).map(|(c, _)| c).collect())
+            .unwrap_or_default()
     }
 
     /// The region the wand works on: `level, x0, y0, w, h, plane`, at most 1024 px a side.
@@ -1601,7 +1799,10 @@ impl ImageCanvas {
         let py = &self.viewer.as_ref()?.pyramid;
         let rect = self.visible();
         let mut level = py.level_for_zoom(self.zoom * self.scale as f64);
-        while level < py.coarsest() && ((rect[2] / py.levels[level].downsample) as usize).max((rect[3] / py.levels[level].downsample) as usize) > 1024 {
+        while level < py.coarsest()
+            && ((rect[2] / py.levels[level].downsample) as usize).max((rect[3] / py.levels[level].downsample) as usize)
+                > 1024
+        {
             level += 1;
         }
         let l = &py.levels[level];
@@ -1623,7 +1824,10 @@ impl ImageCanvas {
             if probe_active {
                 (0..v.pyramid.channels.len()).collect()
             } else {
-                self.shown_channels(cx).into_iter().filter(|c| !v.display_docs.get(*c).is_some_and(|d| d.visible)).collect()
+                self.shown_channels(cx)
+                    .into_iter()
+                    .filter(|c| !v.display_docs.get(*c).is_some_and(|d| d.visible))
+                    .collect()
             }
         };
         if chans.is_empty() {
@@ -1669,14 +1873,19 @@ impl ImageCanvas {
 
     fn add_annotation(&mut self, shape: Shape, cx: &mut Context<Self>) {
         let Some(image) = self.viewer.as_ref().map(|v| v.image.clone()) else { return };
-        let class = if matches!(shape, Shape::Line { .. }) { "Measurement".to_string() } else { self.store.read(cx).tool.class.clone() };
+        let class = if matches!(shape, Shape::Line { .. }) {
+            "Measurement".to_string()
+        } else {
+            self.store.read(cx).tool.class.clone()
+        };
         let z = self.plane_of_drawing();
         let a = Annotation { id: String::new(), image, shape, class, note: String::new(), z };
         self.store.update(cx, |s, cx| {
             if s.execute(Command::AddAnnotation { annotation: a }, cx).is_ok()
-                && let Some(last) = s.doc.annotations.last().map(|a| a.id.clone()) {
-                    s.select([last], cx);
-                }
+                && let Some(last) = s.doc.annotations.last().map(|a| a.id.clone())
+            {
+                s.select([last], cx);
+            }
         });
     }
 
@@ -1705,7 +1914,13 @@ impl ImageCanvas {
         let image = self.viewer.as_ref()?.image.clone();
         let s = self.store.read(cx);
         let tol = 6.0 / self.zoom;
-        s.doc.annotations.iter().rev().filter(|a| a.image == image && a.on_plane(self.z) && s.doc.class(&a.class).is_none_or(|c| c.visible)).find(|a| a.shape.hit(p[0], p[1], tol)).map(|a| a.id.clone())
+        s.doc
+            .annotations
+            .iter()
+            .rev()
+            .filter(|a| a.image == image && a.on_plane(self.z) && s.doc.class(&a.class).is_none_or(|c| c.visible))
+            .find(|a| a.shape.hit(p[0], p[1], tol))
+            .map(|a| a.id.clone())
     }
 
     /// Tests whether `p` is on an edge, corner, or endpoint of a selected resizable shape.
@@ -1816,7 +2031,11 @@ impl ImageCanvas {
                 }
                 if let Some((pt, _, vals)) = self.readout() {
                     let s = self.store.read(cx);
-                    let names: Vec<String> = s.doc.active().map(|i| i.channels.iter().map(|c| c.label.clone()).collect()).unwrap_or_default();
+                    let names: Vec<String> = s
+                        .doc
+                        .active()
+                        .map(|i| i.channels.iter().map(|c| c.label.clone()).collect())
+                        .unwrap_or_default();
                     let summary: String = names
                         .iter()
                         .enumerate()
@@ -1885,11 +2104,8 @@ impl ImageCanvas {
             Tool::Lasso => self.gesture = Some(Gesture::Path { tool, points: vec![p], radius: 0.0 }),
             Tool::Brush | Tool::Eraser => {
                 // Holding Alt flips Brush <-> Eraser on the fly (Photoshop/Affinity workflow)
-                let active_tool = if e.modifiers.alt {
-                    if tool == Tool::Brush { Tool::Eraser } else { Tool::Brush }
-                } else {
-                    tool
-                };
+                let active_tool =
+                    if e.modifiers.alt { if tool == Tool::Brush { Tool::Eraser } else { Tool::Brush } } else { tool };
                 let radius = self.brush_radius(cx);
                 self.gesture = Some(Gesture::Path { tool: active_tool, points: vec![p], radius });
                 self.refresh_live(cx);
@@ -1934,7 +2150,8 @@ impl ImageCanvas {
         let mut repaint_live = false;
         match &mut self.gesture {
             Some(Gesture::Pan { mouse, center }) => {
-                self.center = (center.0 - (local.0 - mouse.0) as f64 / zoom, center.1 - (local.1 - mouse.1) as f64 / zoom);
+                self.center =
+                    (center.0 - (local.0 - mouse.0) as f64 / zoom, center.1 - (local.1 - mouse.1) as f64 / zoom);
                 self.camera_changed(cx);
                 return;
             }
@@ -1958,9 +2175,10 @@ impl ImageCanvas {
                 let old = w.overlay.as_ref().map(|o| o.1.clone());
                 w.stroke_to(p, e.modifiers.alt);
                 if let (Some(o), Some(n)) = (old, w.overlay.as_ref())
-                    && !Arc::ptr_eq(&o, &n.1) {
-                        self.drops.push(o);
-                    }
+                    && !Arc::ptr_eq(&o, &n.1)
+                {
+                    self.drops.push(o);
+                }
             }
             Some(Gesture::Move { start, now, moved }) => {
                 *now = p;
@@ -2004,11 +2222,18 @@ impl ImageCanvas {
                 if tool == Tool::Marquee {
                     // A box selects what is inside it; a click (no box) clears the selection
                     let add = e.modifiers.shift;
-                    self.store.update(cx, |s, cx| s.select_in_rect(if tiny { None } else { Some([x0, y0, x1, y1]) }, add, cx));
+                    self.store.update(cx, |s, cx| {
+                        s.select_in_rect(if tiny { None } else { Some([x0, y0, x1, y1]) }, add, cx)
+                    });
                 } else if !tiny {
                     let shape = match tool {
                         Tool::Rect => Shape::Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
-                        Tool::Ellipse => Shape::Ellipse { cx: (x0 + x1) / 2.0, cy: (y0 + y1) / 2.0, rx: (x1 - x0) / 2.0, ry: (y1 - y0) / 2.0 },
+                        Tool::Ellipse => Shape::Ellipse {
+                            cx: (x0 + x1) / 2.0,
+                            cy: (y0 + y1) / 2.0,
+                            rx: (x1 - x0) / 2.0,
+                            ry: (y1 - y0) / 2.0,
+                        },
                         _ => Shape::Line { x0: a[0], y0: a[1], x1: b[0], y1: b[1] },
                     };
                     self.add_annotation(shape, cx);
@@ -2018,8 +2243,13 @@ impl ImageCanvas {
                 Tool::Lasso if points.len() >= 3 => self.add_annotation(Shape::Freehand { points }, cx),
                 Tool::Brush | Tool::Eraser => {
                     // A stroke ending near its start also fills what it encloses (when asked)
-                    let closed = points.len() >= 8 && (points[0][0] - points[points.len() - 1][0]).hypot(points[0][1] - points[points.len() - 1][1]) <= radius * 2.0;
-                    let filled = (tool == Tool::Brush && closed && self.store.read(cx).tool.brush_fill).then(|| filled_outline(&points, radius)).flatten();
+                    let closed = points.len() >= 8
+                        && (points[0][0] - points[points.len() - 1][0])
+                            .hypot(points[0][1] - points[points.len() - 1][1])
+                            <= radius * 2.0;
+                    let filled = (tool == Tool::Brush && closed && self.store.read(cx).tool.brush_fill)
+                        .then(|| filled_outline(&points, radius))
+                        .flatten();
                     if let Some(outline) = filled {
                         // One region: the stroke and what it encloses
                         self.add_annotation(Shape::Polygon { points: outline }, cx);
@@ -2033,11 +2263,22 @@ impl ImageCanvas {
                 if let Some(o) = &w.overlay {
                     self.drops.push(o.1.clone());
                 }
-                let shapes: Vec<Shape> = w.polygons().into_iter().filter(|p| p.len() >= 3).map(|points| Shape::Polygon { points }).collect();
+                let shapes: Vec<Shape> =
+                    w.polygons().into_iter().filter(|p| p.len() >= 3).map(|points| Shape::Polygon { points }).collect();
                 if let Some(image) = self.viewer.as_ref().map(|v| v.image.clone()) {
                     let class = self.store.read(cx).tool.class.clone();
                     let z = self.plane_of_drawing();
-                    let annotations: Vec<Annotation> = shapes.into_iter().map(|shape| Annotation { id: String::new(), image: image.clone(), shape, class: class.clone(), note: String::new(), z }).collect();
+                    let annotations: Vec<Annotation> = shapes
+                        .into_iter()
+                        .map(|shape| Annotation {
+                            id: String::new(),
+                            image: image.clone(),
+                            shape,
+                            class: class.clone(),
+                            note: String::new(),
+                            z,
+                        })
+                        .collect();
                     if !annotations.is_empty() {
                         self.store.update(cx, |s, cx| {
                             let _ = s.execute(Command::AddAnnotations { annotations }, cx);
@@ -2077,7 +2318,13 @@ impl ImageCanvas {
                 ScrollDelta::Lines(d) => d.y as f64,
                 ScrollDelta::Pixels(d) => d.y.as_f32() as f64,
             };
-            let step = if dy > 0.0 { -1 } else if dy < 0.0 { 1 } else { 0 };
+            let step = if dy > 0.0 {
+                -1
+            } else if dy < 0.0 {
+                1
+            } else {
+                0
+            };
             self.set_z((self.z as i64 + step).max(0) as usize, cx);
             cx.stop_propagation();
             return;
@@ -2128,7 +2375,9 @@ impl ImageCanvas {
             "pageup" => self.set_z(self.z.saturating_sub(1), cx),
             "pagedown" => self.set_z(self.z + 1, cx),
             // Overlay toggles: A annotations, Shift+F fill, Shift+N names
-            "a" if !cmd && !k.modifiers.alt && !k.modifiers.shift => self.toggle_overlay(|o| o.annotations = !o.annotations, cx),
+            "a" if !cmd && !k.modifiers.alt && !k.modifiers.shift => {
+                self.toggle_overlay(|o| o.annotations = !o.annotations, cx)
+            }
             "f" if !cmd && k.modifiers.shift => self.toggle_overlay(|o| o.fill = !o.fill, cx),
             "n" if !cmd && k.modifiers.shift => self.toggle_overlay(|o| o.names = !o.names, cx),
             "0" if cmd => self.fit(cx),
@@ -2173,7 +2422,9 @@ impl ImageCanvas {
                     s.update_tool(
                         |t| {
                             if t.tool == Tool::Threshold {
-                                t.threshold_sigma = (t.threshold_sigma * if dir > 0.0 { 1.5 } else { 1.0 / 1.5 }).clamp(0.0, 200.0).max(if dir > 0.0 { 0.5 } else { 0.0 });
+                                t.threshold_sigma = (t.threshold_sigma * if dir > 0.0 { 1.5 } else { 1.0 / 1.5 })
+                                    .clamp(0.0, 200.0)
+                                    .max(if dir > 0.0 { 0.5 } else { 0.0 });
                             } else {
                                 t.resize_brush(dir);
                             }
@@ -2243,7 +2494,16 @@ impl ImageCanvas {
             if let Shape::Stroke { points, radius, erase: false } = &shape {
                 for outline in self.stroke_outlines(&a.id, points, *radius) {
                     let pts: Vec<(f32, f32)> = outline.iter().map(|p| self.to_screen(*p)).collect();
-                    out.push(Stroke { points: geometry::thin(&pts, 1.5), closed: true, fill: None, width: 2.0, color: c, selected: true, dot: false, handles: Vec::new() });
+                    out.push(Stroke {
+                        points: geometry::thin(&pts, 1.5),
+                        closed: true,
+                        fill: None,
+                        width: 2.0,
+                        color: c,
+                        selected: true,
+                        dot: false,
+                        handles: Vec::new(),
+                    });
                 }
                 continue;
             }
@@ -2259,15 +2519,29 @@ impl ImageCanvas {
             Some(Gesture::Drag { tool, a, b }) => {
                 let (x0, y0, x1, y1) = (a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1]));
                 let shape = match tool {
-                    Tool::Rect | Tool::Segment | Tool::Marquee => Shape::Rect { x: x0, y: y0, w: (x1 - x0).max(1e-6), h: (y1 - y0).max(1e-6) },
-                    Tool::Ellipse => Shape::Ellipse { cx: (x0 + x1) / 2.0, cy: (y0 + y1) / 2.0, rx: (x1 - x0).max(1e-6) / 2.0, ry: (y1 - y0).max(1e-6) / 2.0 },
+                    Tool::Rect | Tool::Segment | Tool::Marquee => {
+                        Shape::Rect { x: x0, y: y0, w: (x1 - x0).max(1e-6), h: (y1 - y0).max(1e-6) }
+                    }
+                    Tool::Ellipse => Shape::Ellipse {
+                        cx: (x0 + x1) / 2.0,
+                        cy: (y0 + y1) / 2.0,
+                        rx: (x1 - x0).max(1e-6) / 2.0,
+                        ry: (y1 - y0).max(1e-6) / 2.0,
+                    },
                     _ => Shape::Line { x0: a[0], y0: a[1], x1: b[0], y1: b[1] },
                 };
-                out.push(stroke_of(&shape, if matches!(tool, Tool::Ruler | Tool::Marquee) { gpui_kit::white() } else { live }, true, zoom, |p| self.to_screen(p)));
+                out.push(stroke_of(
+                    &shape,
+                    if matches!(tool, Tool::Ruler | Tool::Marquee) { gpui_kit::white() } else { live },
+                    true,
+                    zoom,
+                    |p| self.to_screen(p),
+                ));
             }
             // Brush and eraser strokes in progress are the live raster
             Some(Gesture::Path { tool: Tool::Lasso, points, .. }) => {
-                let st = stroke_of(&Shape::Polygon { points: points.clone() }, live, false, zoom, |p| self.to_screen(p));
+                let st =
+                    stroke_of(&Shape::Polygon { points: points.clone() }, live, false, zoom, |p| self.to_screen(p));
                 out.push(st);
             }
             _ => {}
@@ -2277,7 +2551,16 @@ impl ImageCanvas {
             if let Some(m) = self.mouse {
                 pts.push(m);
             }
-            out.push(Stroke { points: pts, closed: false, fill: None, width: 1.5, color: live, selected: true, dot: false, handles: Vec::new() });
+            out.push(Stroke {
+                points: pts,
+                closed: false,
+                fill: None,
+                width: 1.5,
+                color: live,
+                selected: true,
+                dot: false,
+                handles: Vec::new(),
+            });
         }
         out
     }
@@ -2316,7 +2599,9 @@ impl ImageCanvas {
         let ov = self.overlays.unwrap_or_else(|| s.tool.overlays());
         if ov.names && ov.annotations {
             for a in s.doc.annotations.iter().filter(|a| a.image == v.image && a.on_plane(self.z)) {
-                if matches!(a.shape, Shape::Line { .. } | Shape::Stroke { erase: true, .. }) || s.doc.class(&a.class).is_some_and(|c| !c.visible) {
+                if matches!(a.shape, Shape::Line { .. } | Shape::Stroke { erase: true, .. })
+                    || s.doc.class(&a.class).is_some_and(|c| !c.visible)
+                {
                     continue;
                 }
                 let (x0, y0, x1, y1) = a.shape.bounds();
@@ -2422,7 +2707,13 @@ enum Fill {
     Area(f32),
 }
 
-fn stroke_of(shape: &Shape, color: Hsla, selected: bool, _zoom: f32, to_screen: impl Fn([f64; 2]) -> (f32, f32)) -> Stroke {
+fn stroke_of(
+    shape: &Shape,
+    color: Hsla,
+    selected: bool,
+    _zoom: f32,
+    to_screen: impl Fn([f64; 2]) -> (f32, f32),
+) -> Stroke {
     // At screen resolution: a long stroke seen zoomed out is a few points to draw
     let points: Vec<(f32, f32)> = geometry::thin(&shape.outline().into_iter().map(&to_screen).collect::<Vec<_>>(), 1.5);
     let handles = if selected {
@@ -2448,13 +2739,28 @@ fn stroke_of(shape: &Shape, color: Hsla, selected: bool, _zoom: f32, to_screen: 
         Vec::new()
     };
     match shape {
-        Shape::Point { .. } => Stroke { points, closed: false, fill: None, width: 1.5, color, selected, dot: true, handles },
-        Shape::Line { .. } => Stroke { points, closed: false, fill: None, width: 1.5, color, selected, dot: false, handles },
+        Shape::Point { .. } => {
+            Stroke { points, closed: false, fill: None, width: 1.5, color, selected, dot: true, handles }
+        }
+        Shape::Line { .. } => {
+            Stroke { points, closed: false, fill: None, width: 1.5, color, selected, dot: false, handles }
+        }
         // A selected stroke: its path (the paint itself is a raster)
-        Shape::Stroke { .. } => Stroke { points, closed: false, fill: None, width: 1.5, color, selected, dot: false, handles },
+        Shape::Stroke { .. } => {
+            Stroke { points, closed: false, fill: None, width: 1.5, color, selected, dot: false, handles }
+        }
         // Faint fills (≤ 15 %): the image under a region stays readable; the selection is
         // its thicker outline and handles (`simultaneous-contrast`)
-        _ => Stroke { points, closed: true, fill: Some(Fill::Area(if selected { 0.14 } else { 0.10 })), width: if selected { 2.0 } else { 1.5 }, color, selected, dot: false, handles },
+        _ => Stroke {
+            points,
+            closed: true,
+            fill: Some(Fill::Area(if selected { 0.14 } else { 0.10 })),
+            width: if selected { 2.0 } else { 1.5 },
+            color,
+            selected,
+            dot: false,
+            handles,
+        },
     }
 }
 
@@ -2512,13 +2818,25 @@ fn paint_stroke(window: &mut Window, o: gpui_kit::Point<Pixels>, s: &Stroke) {
         for h in &s.handles {
             let p = at(h);
             let r = 3.5;
-            window.paint_quad(fill(Bounds { origin: point(p.x - px(r + 1.0), p.y - px(r + 1.0)), size: size(px(2.0 * (r + 1.0)), px(2.0 * (r + 1.0))) }, gpui_kit::black().opacity(0.65)));
-            window.paint_quad(fill(Bounds { origin: point(p.x - px(r), p.y - px(r)), size: size(px(2.0 * r), px(2.0 * r)) }, gpui_kit::white()));
+            window.paint_quad(fill(
+                Bounds {
+                    origin: point(p.x - px(r + 1.0), p.y - px(r + 1.0)),
+                    size: size(px(2.0 * (r + 1.0)), px(2.0 * (r + 1.0))),
+                },
+                gpui_kit::black().opacity(0.65),
+            ));
+            window.paint_quad(fill(
+                Bounds { origin: point(p.x - px(r), p.y - px(r)), size: size(px(2.0 * r), px(2.0 * r)) },
+                gpui_kit::white(),
+            ));
         }
     } else if s.selected && s.fill.is_some() {
         for p in pts.iter().step_by((pts.len() / 24).max(1)) {
             let r = 3.0;
-            window.paint_quad(fill(Bounds { origin: point(p.x - px(r), p.y - px(r)), size: size(px(2.0 * r), px(2.0 * r)) }, gpui_kit::white()));
+            window.paint_quad(fill(
+                Bounds { origin: point(p.x - px(r), p.y - px(r)), size: size(px(2.0 * r), px(2.0 * r)) },
+                gpui_kit::white(),
+            ));
         }
     }
 }
@@ -2576,9 +2894,10 @@ impl Render for ImageCanvas {
                 }
                 let visible = matches!(&n.kind, crate::domain::graph::NodeKind::View { style, .. } if style.visible);
                 if let Some(r) = s.results.get(&n.id).filter(|r| visible && Some(&r.image) == image.as_ref())
-                    && let Some(l) = &r.layer {
-                        overlays.push((r.rect, l.clone()));
-                    }
+                    && let Some(l) = &r.layer
+                {
+                    overlays.push((r.rect, l.clone()));
+                }
             }
         }
         // Histology: class map, density map, then cells and tiles
@@ -2591,13 +2910,15 @@ impl Render for ImageCanvas {
             }
         }
         if let Some(p) = &self.cells
-            && let Some(img) = &p.image {
-                overlays.push((p.rect, img.clone()));
-            }
+            && let Some(img) = &p.image
+        {
+            overlays.push((p.rect, img.clone()));
+        }
         if let Some(p) = &self.paint
-            && let Some(img) = &p.image {
-                overlays.push((p.rect, img.clone()));
-            }
+            && let Some(img) = &p.image
+        {
+            overlays.push((p.rect, img.clone()));
+        }
         if let Some(l) = &self.live {
             overlays.push((l.0, l.1.clone()));
         }
@@ -2621,12 +2942,16 @@ impl Render for ImageCanvas {
         let cursor = self.cursor(cx);
         // Where the image lies (plane-local px), for its frame and shadow
         let frame = self.viewer.as_ref().map(|v| {
-            let (a, b) = (self.to_screen([0.0, 0.0]), self.to_screen([v.pyramid.width() as f64, v.pyramid.height() as f64]));
+            let (a, b) =
+                (self.to_screen([0.0, 0.0]), self.to_screen([v.pyramid.width() as f64, v.pyramid.height() as f64]));
             (a.0, a.1, b.0 - a.0, b.1 - a.1)
         });
         // The 3D cursor as a crosshair (x red, y green)
         let crosshair = if tool.crosshair {
-            self.viewer.as_ref().and_then(|v| s.cursor_of(&v.image)).map(|c| self.to_screen([c[2] as f64 + 0.5, c[1] as f64 + 0.5]))
+            self.viewer
+                .as_ref()
+                .and_then(|v| s.cursor_of(&v.image))
+                .map(|c| self.to_screen([c[2] as f64 + 0.5, c[1] as f64 + 0.5]))
         } else {
             None
         };
@@ -2654,9 +2979,18 @@ impl Render for ImageCanvas {
                     // so dark edges of a fluorescence image still read as its edge
                     if let Some((fx, fy, fw, fh)) = frame {
                         for (grow, alpha) in [(10.0, 0.10), (6.0, 0.14), (3.0, 0.22)] {
-                            window.paint_quad(fill(Bounds { origin: point(o.x + px(fx - grow + 2.0), o.y + px(fy - grow + 4.0)), size: size(px(fw + 2.0 * grow), px(fh + 2.0 * grow)) }, gpui_kit::black().opacity(alpha)));
+                            window.paint_quad(fill(
+                                Bounds {
+                                    origin: point(o.x + px(fx - grow + 2.0), o.y + px(fy - grow + 4.0)),
+                                    size: size(px(fw + 2.0 * grow), px(fh + 2.0 * grow)),
+                                },
+                                gpui_kit::black().opacity(alpha),
+                            ));
                         }
-                        window.paint_quad(fill(Bounds { origin: point(o.x + px(fx), o.y + px(fy)), size: size(px(fw), px(fh)) }, gpui_kit::black()));
+                        window.paint_quad(fill(
+                            Bounds { origin: point(o.x + px(fx), o.y + px(fy)), size: size(px(fw), px(fh)) },
+                            gpui_kit::black(),
+                        ));
                     }
                     for (b, img) in tiles {
                         let b = Bounds { origin: point(o.x + b.origin.x, o.y + b.origin.y), size: b.size };
@@ -2665,7 +2999,10 @@ impl Render for ImageCanvas {
                     let overlay_clip = match curtain {
                         Some(frac) => {
                             let split_x = bounds.size.width * frac;
-                            Bounds { origin: point(o.x + split_x, o.y), size: size(bounds.size.width - split_x, bounds.size.height) }
+                            Bounds {
+                                origin: point(o.x + split_x, o.y),
+                                size: size(bounds.size.width - split_x, bounds.size.height),
+                            }
                         }
                         None => bounds,
                     };
@@ -2673,7 +3010,10 @@ impl Render for ImageCanvas {
                         for (r, img) in overlays {
                             let sx = ((r[0] - center.0) * zoom + vw as f64 / 2.0) as f32;
                             let sy = ((r[1] - center.1) * zoom + vh as f64 / 2.0) as f32;
-                            let b = Bounds { origin: point(o.x + px(sx), o.y + px(sy)), size: size(px((r[2] * zoom) as f32), px((r[3] * zoom) as f32)) };
+                            let b = Bounds {
+                                origin: point(o.x + px(sx), o.y + px(sy)),
+                                size: size(px((r[2] * zoom) as f32), px((r[3] * zoom) as f32)),
+                            };
                             let _ = window.paint_image(overlay_clip, b, Corners::default(), img, 0, false);
                         }
                     });
@@ -2681,11 +3021,29 @@ impl Render for ImageCanvas {
                         let cx_px = bounds.size.width * frac;
                         let bh = bounds.size.height;
                         // Crisp vertical split curtain divider with dark halo & centered grab handle
-                        window.paint_quad(fill(Bounds { origin: point(o.x + cx_px - px(2.0), o.y), size: size(px(4.0), bh) }, gpui_kit::black().opacity(0.55)));
-                        window.paint_quad(fill(Bounds { origin: point(o.x + cx_px - px(1.0), o.y), size: size(px(2.0), bh) }, gpui_kit::white().opacity(0.95)));
+                        window.paint_quad(fill(
+                            Bounds { origin: point(o.x + cx_px - px(2.0), o.y), size: size(px(4.0), bh) },
+                            gpui_kit::black().opacity(0.55),
+                        ));
+                        window.paint_quad(fill(
+                            Bounds { origin: point(o.x + cx_px - px(1.0), o.y), size: size(px(2.0), bh) },
+                            gpui_kit::white().opacity(0.95),
+                        ));
                         let cy = o.y + bh * 0.5;
-                        window.paint_quad(fill(Bounds { origin: point(o.x + cx_px - px(5.0), cy - px(16.0)), size: size(px(10.0), px(32.0)) }, gpui_kit::black().opacity(0.75)));
-                        window.paint_quad(fill(Bounds { origin: point(o.x + cx_px - px(3.0), cy - px(12.0)), size: size(px(6.0), px(24.0)) }, gpui_kit::white()));
+                        window.paint_quad(fill(
+                            Bounds {
+                                origin: point(o.x + cx_px - px(5.0), cy - px(16.0)),
+                                size: size(px(10.0), px(32.0)),
+                            },
+                            gpui_kit::black().opacity(0.75),
+                        ));
+                        window.paint_quad(fill(
+                            Bounds {
+                                origin: point(o.x + cx_px - px(3.0), cy - px(12.0)),
+                                size: size(px(6.0), px(24.0)),
+                            },
+                            gpui_kit::white(),
+                        ));
                     }
                     for st in &strokes {
                         paint_stroke(window, o, st);
@@ -2694,13 +3052,22 @@ impl Render for ImageCanvas {
                     if let Some((r, img)) = wand_overlay {
                         let sx = ((r[0] - center.0) * zoom + vw as f64 / 2.0) as f32;
                         let sy = ((r[1] - center.1) * zoom + vh as f64 / 2.0) as f32;
-                        let b = Bounds { origin: point(o.x + px(sx), o.y + px(sy)), size: size(px((r[2] * zoom) as f32), px((r[3] * zoom) as f32)) };
+                        let b = Bounds {
+                            origin: point(o.x + px(sx), o.y + px(sy)),
+                            size: size(px((r[2] * zoom) as f32), px((r[3] * zoom) as f32)),
+                        };
                         let _ = window.paint_image(bounds, b, Corners::default(), img, 0, false);
                     }
                     if let Some((cx_, cy_)) = crosshair {
                         let (bw, bh) = (bounds.size.width, bounds.size.height);
-                        window.paint_quad(fill(Bounds { origin: point(o.x + px(cx_), o.y), size: size(px(1.), bh) }, theme::rgb8([235, 92, 92]).opacity(0.85)));
-                        window.paint_quad(fill(Bounds { origin: point(o.x, o.y + px(cy_)), size: size(bw, px(1.)) }, theme::rgb8([92, 200, 120]).opacity(0.85)));
+                        window.paint_quad(fill(
+                            Bounds { origin: point(o.x + px(cx_), o.y), size: size(px(1.), bh) },
+                            theme::rgb8([235, 92, 92]).opacity(0.85),
+                        ));
+                        window.paint_quad(fill(
+                            Bounds { origin: point(o.x, o.y + px(cy_)), size: size(bw, px(1.)) },
+                            theme::rgb8([92, 200, 120]).opacity(0.85),
+                        ));
                     }
                     if let Some((m, r)) = brush
                         && m.0 >= 0.0
@@ -2723,10 +3090,31 @@ impl Render for ImageCanvas {
         .size_full();
 
         let label_elems = labels.into_iter().map(|(x, y, text)| {
-            div().absolute().left(px(x + 6.0)).top(px(y - 9.0)).px(px(4.)).rounded(px(3.)).bg(gpui_kit::black().opacity(0.65)).text_xs().text_color(gpui_kit::white()).child(text)
+            div()
+                .absolute()
+                .left(px(x + 6.0))
+                .top(px(y - 9.0))
+                .px(px(4.))
+                .rounded(px(3.))
+                .bg(gpui_kit::black().opacity(0.65))
+                .text_xs()
+                .text_color(gpui_kit::white())
+                .child(text)
         });
         let empty = image.is_none().then(|| {
-            div().absolute().size_full().flex().items_center().justify_center().text_sm().text_color(color::text_muted()).child(if s.opening.is_empty() { "No image".to_string() } else { format!("Opening {}…", s.opening.join(", ")) })
+            div()
+                .absolute()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_sm()
+                .text_color(color::text_muted())
+                .child(if s.opening.is_empty() {
+                    "No image".to_string()
+                } else {
+                    format!("Opening {}…", s.opening.join(", "))
+                })
         });
         let (bar_px, bar_label) = self.scale_bar(um);
         let scale_bar = (image.is_some() && !self.compact).then(|| {
@@ -2755,15 +3143,16 @@ impl Render for ImageCanvas {
                     .enumerate()
                     .map(|(i, ch)| {
                         let val = vals.get(i).copied().flatten();
-                        let frac = val
-                            .map(|v| ((v - ch.min) / (ch.max - ch.min).max(1e-6)).clamp(0.0, 1.0))
-                            .unwrap_or(0.0);
+                        let frac =
+                            val.map(|v| ((v - ch.min) / (ch.max - ch.min).max(1e-6)).clamp(0.0, 1.0)).unwrap_or(0.0);
                         let val_str = val.map_or_else(|| "…".to_string(), |v| format!("{v:.1}"));
                         h_flex()
                             .gap(px(8.))
                             .items_center()
                             .child(div().flex_none().size(px(8.)).rounded_full().bg(theme::rgb8(ch.color)))
-                            .child(div().w(px(72.)).truncate().text_xs().text_color(color::text()).child(ch.label.clone()))
+                            .child(
+                                div().w(px(72.)).truncate().text_xs().text_color(color::text()).child(ch.label.clone()),
+                            )
                             .child(
                                 div()
                                     .flex_1()
@@ -2773,7 +3162,15 @@ impl Render for ImageCanvas {
                                     .overflow_hidden()
                                     .child(div().h_full().w(gpui_kit::relative(frac)).bg(theme::rgb8(ch.color))),
                             )
-                            .child(div().w(px(46.)).text_right().text_xs().font_family("monospace").text_color(color::text_muted()).child(val_str))
+                            .child(
+                                div()
+                                    .w(px(46.))
+                                    .text_right()
+                                    .text_xs()
+                                    .font_family("monospace")
+                                    .text_color(color::text_muted())
+                                    .child(val_str),
+                            )
                             .into_any_element()
                     })
                     .collect();
@@ -2794,10 +3191,22 @@ impl Render for ImageCanvas {
                             h_flex()
                                 .items_center()
                                 .justify_between()
-                                .child(div().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(color::text()).child("Pixel Probe"))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                        .text_color(color::text())
+                                        .child("Pixel Probe"),
+                                )
                                 .child(div().text_size(px(10.)).text_color(color::text_muted()).child("Click to copy")),
                         )
-                        .child(div().text_size(px(10.)).font_family("monospace").text_color(color::text_muted()).child(coord_str))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .font_family("monospace")
+                                .text_color(color::text_muted())
+                                .child(coord_str),
+                        )
                         .children(rows),
                 )
             })
@@ -2815,7 +3224,11 @@ impl Render for ImageCanvas {
                 let pt = self.to_image(m);
                 let cell = cells.iter().find(|c| {
                     let (x0, y0, x1, y1) = lucem::objects::polygon::bounds(&c.roi);
-                    pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1 && lucem::objects::polygon::contains(&c.roi, pt)
+                    pt[0] >= x0
+                        && pt[0] <= x1
+                        && pt[1] >= y0
+                        && pt[1] <= y1
+                        && lucem::objects::polygon::contains(&c.roi, pt)
                 })?;
                 let mut parts = vec![format!("Cell #{}", cell.id)];
                 if let Some(cls) = &cell.class {
@@ -2910,14 +3323,24 @@ impl Render for ImageCanvas {
                     let o = bounds.origin;
                     for (t, _) in &ticks2 {
                         let b = if horizontal {
-                            Bounds { origin: point(o.x + px(*t), o.y + px(theme::RULER - 8.0)), size: size(px(1.), px(8.)) }
+                            Bounds {
+                                origin: point(o.x + px(*t), o.y + px(theme::RULER - 8.0)),
+                                size: size(px(1.), px(8.)),
+                            }
                         } else {
-                            Bounds { origin: point(o.x + px(theme::RULER - 8.0), o.y + px(*t)), size: size(px(8.), px(1.)) }
+                            Bounds {
+                                origin: point(o.x + px(theme::RULER - 8.0), o.y + px(*t)),
+                                size: size(px(8.), px(1.)),
+                            }
                         };
                         window.paint_quad(fill(b, color::text_muted()));
                     }
                     if let Some(m) = mouse {
-                        let b = if horizontal { Bounds { origin: point(o.x + px(m), o.y), size: size(px(1.), px(theme::RULER)) } } else { Bounds { origin: point(o.x, o.y + px(m)), size: size(px(theme::RULER), px(1.)) } };
+                        let b = if horizontal {
+                            Bounds { origin: point(o.x + px(m), o.y), size: size(px(1.), px(theme::RULER)) }
+                        } else {
+                            Bounds { origin: point(o.x, o.y + px(m)), size: size(px(theme::RULER), px(1.)) }
+                        };
                         window.paint_quad(fill(b, color::accent_hover()));
                     }
                 },
@@ -2926,12 +3349,36 @@ impl Render for ImageCanvas {
             .size_full();
             let labels = ticks.into_iter().map(move |(t, l)| {
                 if horizontal {
-                    div().absolute().left(px(t + 3.0)).top(px(1.)).whitespace_nowrap().text_size(px(10.)).text_color(color::text_muted()).child(l)
+                    div()
+                        .absolute()
+                        .left(px(t + 3.0))
+                        .top(px(1.))
+                        .whitespace_nowrap()
+                        .text_size(px(10.))
+                        .text_color(color::text_muted())
+                        .child(l)
                 } else {
-                    div().absolute().top(px(t + 2.0)).left(px(1.)).whitespace_nowrap().text_size(px(9.)).text_color(color::text_muted()).child(l)
+                    div()
+                        .absolute()
+                        .top(px(t + 2.0))
+                        .left(px(1.))
+                        .whitespace_nowrap()
+                        .text_size(px(9.))
+                        .text_color(color::text_muted())
+                        .child(l)
                 }
             });
-            div().relative().overflow_hidden().flex_none().when(horizontal, |d| d.h(px(theme::RULER)).flex_1()).when(!horizontal, |d| d.w(px(theme::RULER)).h_full()).border_color(color::border()).when(horizontal, |d| d.border_b_1()).when(!horizontal, |d| d.border_r_1()).child(ruler_canvas).children(labels)
+            div()
+                .relative()
+                .overflow_hidden()
+                .flex_none()
+                .when(horizontal, |d| d.h(px(theme::RULER)).flex_1())
+                .when(!horizontal, |d| d.w(px(theme::RULER)).h_full())
+                .border_color(color::border())
+                .when(horizontal, |d| d.border_b_1())
+                .when(!horizontal, |d| d.border_r_1())
+                .child(ruler_canvas)
+                .children(labels)
         };
         let unit = if um.is_some() { "µm" } else { "px" };
         let body = if rulers {
@@ -2941,10 +3388,31 @@ impl Render for ImageCanvas {
                     h_flex()
                         .flex_none()
                         .w_full()
-                        .child(div().flex_none().size(px(theme::RULER)).bg(color::chrome()).border_r_1().border_b_1().border_color(color::border()).flex().items_center().justify_center().text_size(px(9.)).text_color(color::text_muted()).child(unit))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(theme::RULER))
+                                .bg(color::chrome())
+                                .border_r_1()
+                                .border_b_1()
+                                .border_color(color::border())
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(9.))
+                                .text_color(color::text_muted())
+                                .child(unit),
+                        )
                         .child(ruler(true, self.ticks(top[0], vw, um), self.mouse.map(|m| m.0))),
                 )
-                .child(h_flex().flex_1().min_h_0().w_full().child(ruler(false, self.ticks(top[1], vh, um), self.mouse.map(|m| m.1))).child(plane_el))
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .child(ruler(false, self.ticks(top[1], vh, um), self.mouse.map(|m| m.1)))
+                        .child(plane_el),
+                )
                 .into_any_element()
         } else {
             div().size_full().flex().child(plane_el).into_any_element()
@@ -2956,7 +3424,8 @@ impl Render for ImageCanvas {
             let l = v.pyramid.level_for_zoom(zoom * self.scale as f64);
             format!("{l}/{} · {}×", v.pyramid.levels.len() - 1, trim(v.pyramid.levels[l].downsample))
         });
-        let names: Vec<String> = s.doc.active().map(|i| i.channels.iter().map(|c| c.label.clone()).collect()).unwrap_or_default();
+        let names: Vec<String> =
+            s.doc.active().map(|i| i.channels.iter().map(|c| c.label.clone()).collect()).unwrap_or_default();
         let mut info = Vec::new();
         if let Some((p, _, values)) = &readout {
             let pos = match um {
@@ -2964,7 +3433,17 @@ impl Render for ImageCanvas {
                 None => format!("x {:.0}  y {:.0} px", p[0], p[1]),
             };
             info.push(pos);
-            let vals: Vec<String> = values.iter().enumerate().map(|(i, v)| format!("{} {}", names.get(i).map_or("", String::as_str), v.map_or("–".to_string(), |v| trim(v as f64)))).collect();
+            let vals: Vec<String> = values
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    format!(
+                        "{} {}",
+                        names.get(i).map_or("", String::as_str),
+                        v.map_or("–".to_string(), |v| trim(v as f64))
+                    )
+                })
+                .collect();
             if !vals.is_empty() {
                 info.push(vals.join("  "));
             }
@@ -2983,10 +3462,23 @@ impl Render for ImageCanvas {
                 .border_color(color::border())
                 .bg(color::chrome())
                 .child(div().flex_none().text_xs().text_color(color::text_muted()).child("z"))
-                .child(div().flex_1().child(crate::ui::widgets::axis_slider("plane-z".to_string(), z_now, depth, move |at, _, cx| {
-                    let _ = me.update(cx, |c, cx| c.set_z(at, cx));
-                })))
-                .child(div().flex_none().min_w(px(64.)).text_xs().font_family("monospace").text_color(color::text_muted()).child(format!("{z_now} / {}", depth - 1)))
+                .child(div().flex_1().child(crate::ui::widgets::axis_slider(
+                    "plane-z".to_string(),
+                    z_now,
+                    depth,
+                    move |at, _, cx| {
+                        let _ = me.update(cx, |c, cx| c.set_z(at, cx));
+                    },
+                )))
+                .child(
+                    div()
+                        .flex_none()
+                        .min_w(px(64.))
+                        .text_xs()
+                        .font_family("monospace")
+                        .text_color(color::text_muted())
+                        .child(format!("{z_now} / {}", depth - 1)),
+                )
         });
         let footer = h_flex()
             .flex_none()
@@ -3019,7 +3511,10 @@ impl Render for ImageCanvas {
             .bg(color::canvas())
             .on_key_down(cx.listener(Self::on_key))
             .on_key_up(cx.listener(Self::on_key_up))
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, _: &MouseDownEvent, window, cx| window.focus(&this.focus, cx)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, window, cx| window.focus(&this.focus, cx)),
+            )
             .child(div().flex_1().min_h_0().w_full().child(body))
             .children(z_strip)
             .when(!self.compact && self.footer, |d| d.child(footer))

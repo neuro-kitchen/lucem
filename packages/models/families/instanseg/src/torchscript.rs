@@ -41,8 +41,17 @@ enum Value {
     Global(String, String),
     Object(Rc<RefCell<Object>>),
     /// A storage: its file key and element type (`FloatStorage`, `LongStorage`, …).
-    Storage { key: String, kind: String },
-    Tensor { key: String, kind: String, offset: usize, size: Vec<usize>, stride: Vec<usize> },
+    Storage {
+        key: String,
+        kind: String,
+    },
+    Tensor {
+        key: String,
+        kind: String,
+        offset: usize,
+        size: Vec<usize>,
+        stride: Vec<usize>,
+    },
     Mark,
 }
 
@@ -110,7 +119,9 @@ fn call(f: Value, args: Value) -> Result<Value, String> {
     };
     match (module.as_str(), name.as_str()) {
         ("torch._utils", "_rebuild_tensor_v2") | ("torch._utils", "_rebuild_tensor") => {
-            let Some(Value::Storage { key, kind }) = items.first() else { return Err(err("a tensor without its storage")) };
+            let Some(Value::Storage { key, kind }) = items.first() else {
+                return Err(err("a tensor without its storage"));
+            };
             let offset = int(items.get(1).ok_or_else(|| err("a tensor without its offset"))?)? as usize;
             let size = usizes(items.get(2).ok_or_else(|| err("a tensor without its size"))?)?;
             let stride = usizes(items.get(3).ok_or_else(|| err("a tensor without its stride"))?)?;
@@ -310,7 +321,9 @@ fn flatten(value: &Value, path: &str, found: &mut Vec<(String, Value)>) {
                 }
             }
         }
-        Value::Tensor { .. } | Value::Int(_) | Value::Float(_) | Value::Bool(_) => found.push((path.to_string(), value.clone())),
+        Value::Tensor { .. } | Value::Int(_) | Value::Float(_) | Value::Bool(_) => {
+            found.push((path.to_string(), value.clone()))
+        }
         _ => {}
     }
 }
@@ -339,7 +352,11 @@ fn gather(storage: &[u8], offset: usize, size: &[usize], stride: &[usize]) -> Re
 pub fn read(bytes: &[u8]) -> Result<Archive, String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(err)?;
     let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
-    let pkl = names.iter().find(|n| n.ends_with("/data.pkl") && n.matches('/').count() == 1).ok_or_else(|| err("no data.pkl"))?.clone();
+    let pkl = names
+        .iter()
+        .find(|n| n.ends_with("/data.pkl") && n.matches('/').count() == 1)
+        .ok_or_else(|| err("no data.pkl"))?
+        .clone();
     let root_dir = pkl.trim_end_matches("data.pkl").to_string();
     if let Some(order) = names.iter().find(|n| **n == format!("{root_dir}byteorder")) {
         let mut s = String::new();
@@ -363,7 +380,10 @@ pub fn read(bytes: &[u8]) -> Result<Archive, String> {
                 }
                 if !storages.contains_key(&key) {
                     let mut b = Vec::new();
-                    zip.by_name(&format!("{root_dir}data/{key}")).map_err(|e| err(format!("storage {key}: {e}")))?.read_to_end(&mut b).map_err(err)?;
+                    zip.by_name(&format!("{root_dir}data/{key}"))
+                        .map_err(|e| err(format!("storage {key}: {e}")))?
+                        .read_to_end(&mut b)
+                        .map_err(err)?;
                     storages.insert(key.clone(), b);
                 }
                 let values = gather(&storages[&key], offset, &size, &stride).map_err(|e| format!("{path}: {e}"))?;
@@ -390,9 +410,16 @@ pub fn read(bytes: &[u8]) -> Result<Archive, String> {
 /// The TorchScript archive (`instanseg.pt`) inside a bioimage.io package (a zip).
 pub fn from_package(package: &[u8]) -> Result<Vec<u8>, String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(package)).map_err(|e| format!("the model package: {e}"))?;
-    let name = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).find(|n| n.ends_with(".pt")).ok_or("the model package holds no TorchScript (.pt) file")?;
+    let name = zip
+        .file_names()
+        .filter_map(|n| n.ok().map(|n| n.into_owned()))
+        .find(|n| n.ends_with(".pt"))
+        .ok_or("the model package holds no TorchScript (.pt) file")?;
     let mut out = Vec::new();
-    zip.by_name(&name).map_err(|e| format!("{name}: {e}"))?.read_to_end(&mut out).map_err(|e| format!("{name}: {e}"))?;
+    zip.by_name(&name)
+        .map_err(|e| format!("{name}: {e}"))?
+        .read_to_end(&mut out)
+        .map_err(|e| format!("{name}: {e}"))?;
     Ok(out)
 }
 

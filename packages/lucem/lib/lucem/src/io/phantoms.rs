@@ -21,12 +21,8 @@ pub enum PhantomKind {
 }
 
 impl PhantomKind {
-    pub const ALL: &'static [Self] = &[
-        Self::FluorescenceNuclei,
-        Self::SiemensStarTarget,
-        Self::VectorContourShapes,
-        Self::InterferenceFringes,
-    ];
+    pub const ALL: &'static [Self] =
+        &[Self::FluorescenceNuclei, Self::SiemensStarTarget, Self::VectorContourShapes, Self::InterferenceFringes];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -47,7 +43,9 @@ impl PhantomKind {
             Self::FluorescenceNuclei => "512×512 · Confocal soma + neurite filaments for Otsu, Watershed & RegionProps",
             Self::SiemensStarTarget => "512×512 · Radial frequency target for Gaussian, Canny, Wiener & TV Denoising",
             Self::VectorContourShapes => "512×512 · Multi-scale rings, stars & polygons for Marching Squares & Snakes",
-            Self::InterferenceFringes => "512×512 · Modulated sinusoidal carrier with synthetic background illumination",
+            Self::InterferenceFringes => {
+                "512×512 · Modulated sinusoidal carrier with synthetic background illumination"
+            }
         }
     }
 
@@ -152,11 +150,7 @@ pub fn generate_phantom(kind: PhantomKind, width: usize, height: usize) -> Loade
                         0.5 + 0.42 * contrast * (carrier * 4.0).clamp(-1.0, 1.0)
                     } else if r < 0.43 {
                         // Concentric calibration ring
-                        if ((r - 0.38) * 120.0) as i32 % 2 == 0 {
-                            0.85
-                        } else {
-                            0.12
-                        }
+                        if ((r - 0.38) * 120.0) as i32 % 2 == 0 { 0.85 } else { 0.12 }
                     } else {
                         0.08
                     };

@@ -56,11 +56,7 @@ pub fn host_target() -> Option<&'static str> {
 /// Normalizes `"stardist"` or `"lucem-ml-stardist"` to `"lucem-ml-stardist"`.
 pub fn program_name(name: &str) -> String {
     let trimmed = name.trim();
-    if trimmed.starts_with("lucem-ml-") {
-        trimmed.to_string()
-    } else {
-        format!("lucem-ml-{trimmed}")
-    }
+    if trimmed.starts_with("lucem-ml-") { trimmed.to_string() } else { format!("lucem-ml-{trimmed}") }
 }
 
 /// Executable file name on this platform (e.g. `lucem-ml-stardist` or `lucem-ml-stardist.exe`).
@@ -100,7 +96,8 @@ pub fn fetch_manifest(version: &str) -> Result<PluginsManifest, String> {
             .read_to_string()
             .map_err(|e| format!("failed to read {url}: {e}"))?,
     };
-    let manifest: PluginsManifest = serde_json::from_str(&text).map_err(|e| format!("{url} is not a plugin manifest: {e}"))?;
+    let manifest: PluginsManifest =
+        serde_json::from_str(&text).map_err(|e| format!("{url} is not a plugin manifest: {e}"))?;
     if manifest.version != version {
         return Err(format!("{url} describes version {}, not {version}", manifest.version));
     }
@@ -133,7 +130,13 @@ pub fn install(plugin: &str, version: &str, progress: &mut dyn FnMut(u64, u64)) 
     install_from_url(&url, &dest, &asset.sha256, asset.size, progress)
 }
 
-fn install_from_url(url: &str, dest: &Path, sha256: &str, size: u64, progress: &mut dyn FnMut(u64, u64)) -> Result<PathBuf, String> {
+fn install_from_url(
+    url: &str,
+    dest: &Path,
+    sha256: &str,
+    size: u64,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<PathBuf, String> {
     if let Some(local) = url.strip_prefix("file://") {
         let bytes = crate::read_verified(Path::new(local), sha256)?;
         if size != 0 && bytes.len() as u64 != size {
@@ -168,7 +171,11 @@ mod tests {
         let mut targets = BTreeMap::new();
         targets.insert(
             "x86_64-unknown-linux-gnu".into(),
-            PluginAsset { file: "lucem-ml-stardist-x86_64-unknown-linux-gnu".into(), sha256: "ab".repeat(32), size: 42 },
+            PluginAsset {
+                file: "lucem-ml-stardist-x86_64-unknown-linux-gnu".into(),
+                sha256: "ab".repeat(32),
+                size: 42,
+            },
         );
         manifest.plugins.insert("lucem-ml-stardist".into(), targets);
         let text = serde_json::to_string(&manifest).unwrap();

@@ -7,15 +7,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 static PYTHON_OVERRIDE: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
 fn python_override() -> &'static Mutex<Option<String>> {
     PYTHON_OVERRIDE.get_or_init(|| Mutex::new(std::env::var("LUCEM_PYTHON").ok().filter(|s| !s.trim().is_empty())))
 }
-
-
 
 fn config_dir() -> PathBuf {
     if let Some(x) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
@@ -99,9 +97,8 @@ fn parse_script_header(path: &Path) -> Value {
             continue;
         }
         // Also parse `@lucem.op(...)` / `@lucem.transform(...)` / `@lucem.custom.transform(...)`
-        let is_dec = t.starts_with("@lucem.op")
-            || t.starts_with("@lucem.transform")
-            || t.starts_with("@lucem.custom.transform");
+        let is_dec =
+            t.starts_with("@lucem.op") || t.starts_with("@lucem.transform") || t.starts_with("@lucem.custom.transform");
         if is_dec {
             if let Some(open) = t.find('(')
                 && let Some(close) = t.rfind(')')
@@ -203,10 +200,6 @@ fn env_snapshot() -> Value {
         "plugin_ops": plugins,
     })
 }
-
-
-
-
 
 fn collect_tables(root: &Path) -> Vec<Value> {
     let mut found = Vec::new();
@@ -318,7 +311,6 @@ fn check_script_diagnostics(lang: &str, content: &str) -> Vec<Value> {
     serde_json::from_slice::<Vec<Value>>(&out.stdout).unwrap_or_default()
 }
 
-
 fn text(body: &Value, key: &str) -> Option<String> {
     body.get(key).and_then(|v| v.as_str()).map(str::to_string)
 }
@@ -379,13 +371,15 @@ pub fn call(folder: &Path, method: &str, body: Value) -> Result<Value, String> {
         }
         "recipes.save" => {
             let name = text(&body, "name").unwrap_or_else(|| "custom_recipe".into());
-            let slug: String = name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+            let slug: String =
+                name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
             let slug = slug.trim_matches('_');
             let slug = if slug.is_empty() { "custom_recipe" } else { slug };
             let dir = config_dir().join("recipes");
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let file_path = dir.join(format!("{slug}.lucem-recipe.json"));
-            std::fs::write(&file_path, serde_json::to_string_pretty(&body).unwrap_or_else(|_| body.to_string())).map_err(|e| e.to_string())?;
+            std::fs::write(&file_path, serde_json::to_string_pretty(&body).unwrap_or_else(|_| body.to_string()))
+                .map_err(|e| e.to_string())?;
             Ok(json!({"ok": true, "path": file_path.to_string_lossy()}))
         }
         "ml.plugins" => {

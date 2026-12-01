@@ -52,7 +52,12 @@ impl Store {
         }
         // The app's device (Settings → Compute), not the environment's: a recipe and a model
         // run on the backend the rest of the app uses (the one chosen, while it starts)
-        let chosen = self.prefs.runtime.as_deref().and_then(|r| lucem_core::ComputeTarget::parse(r).ok()).filter(|t| t.is_usable());
+        let chosen = self
+            .prefs
+            .runtime
+            .as_deref()
+            .and_then(|r| lucem_core::ComputeTarget::parse(r).ok())
+            .filter(|t| t.is_usable());
         let target = match (&self.device, chosen) {
             (Some(d), _) => d.target,
             (None, Some(t)) => t,

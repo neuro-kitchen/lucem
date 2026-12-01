@@ -4,13 +4,13 @@
 //! Settings, stains, steps and objects cross as JSON: the same serde forms the app's session
 //! records, so a step written in Python is a step the app can run, and the other way round.
 
-use lucem_hist::cells::{cells_from_nuclei, detect_cells, CellDetection, CellImage, DetectedCells};
+use lucem::objects::{HistObject, Polygon};
+use lucem_hist::cells::{CellDetection, CellImage, DetectedCells, cells_from_nuclei, detect_cells};
 use lucem_hist::export::{geojson, measurements_table, region_summary};
 use lucem_hist::raster::Grid;
+use lucem_hist::stains::{StainVectors, deconvolve, estimate_background, estimate_macenko};
+use lucem_hist::tissue::{TissueSettings, detect as detect_tissue_raster};
 use lucem_histology::session::{self, Action, Session};
-use lucem_hist::stains::{deconvolve, estimate_background, estimate_macenko, StainVectors};
-use lucem_hist::tissue::{detect as detect_tissue_raster, TissueSettings};
-use lucem::objects::{HistObject, Polygon};
 use lucem_py_core::io::Image;
 use lucem_py_core::{array_of, client, float_input, py_err, uint_input, value_err};
 use numpy::{PyArrayDyn, PyReadonlyArrayDyn, PyUntypedArrayMethods};
@@ -36,13 +36,19 @@ fn rgb_input(a: &Bound<'_, PyAny>) -> PyResult<(usize, usize, Vec<u8>)> {
 /// The stain presets as JSON: `{"h_dab": …, "h_e": …, "h_e_dab": …}`.
 #[pyfunction]
 fn stain_presets() -> PyResult<String> {
-    to_json(&serde_json::json!({ "h_dab": StainVectors::h_dab(), "h_e": StainVectors::h_e(), "h_e_dab": StainVectors::h_e_dab() }))
+    to_json(
+        &serde_json::json!({ "h_dab": StainVectors::h_dab(), "h_e": StainVectors::h_e(), "h_e_dab": StainVectors::h_e_dab() }),
+    )
 }
 
 /// Colour deconvolution of RGB `[h, w, 3]` (uint8) with `stains` (JSON): three float32 `[h, w]`
 /// stain amounts (optical densities).
 #[pyfunction]
-fn deconvolve_rgb<'py>(py: Python<'py>, rgb: Bound<'py, PyAny>, stains: &str) -> PyResult<Vec<Bound<'py, PyArrayDyn<f32>>>> {
+fn deconvolve_rgb<'py>(
+    py: Python<'py>,
+    rgb: Bound<'py, PyAny>,
+    stains: &str,
+) -> PyResult<Vec<Bound<'py, PyArrayDyn<f32>>>> {
     let (h, w, bytes) = rgb_input(&rgb)?;
     let stains: StainVectors = from_json(stains, "stains")?;
     let planes = py.detach(move || deconvolve(&bytes, &stains)).map_err(value_err)?;
@@ -59,7 +65,15 @@ fn background_rgb(rgb: Bound<'_, PyAny>) -> PyResult<[f64; 3]> {
 /// Two stains fitted to an RGB `[h, w, 3]` (uint8) region (Macenko et al. 2009), as JSON.
 #[pyfunction]
 #[pyo3(signature = (rgb, background, first, second, min_od=0.15, alpha=1.0))]
-fn estimate_stains(py: Python<'_>, rgb: Bound<'_, PyAny>, background: [f64; 3], first: &str, second: &str, min_od: f64, alpha: f64) -> PyResult<String> {
+fn estimate_stains(
+    py: Python<'_>,
+    rgb: Bound<'_, PyAny>,
+    background: [f64; 3],
+    first: &str,
+    second: &str,
+    min_od: f64,
+    alpha: f64,
+) -> PyResult<String> {
     let (_, _, bytes) = rgb_input(&rgb)?;
     let (a, b) = (first.to_string(), second.to_string());
     let est = py.detach(move || estimate_macenko(&bytes, background, (&a, &b), min_od, alpha)).map_err(value_err)?;
@@ -77,7 +91,14 @@ fn defaults() -> PyResult<String> {
 /// uint8 `[h, w]`, the regions as JSON objects (level-0 pixels).
 #[pyfunction]
 #[pyo3(signature = (image, pixel_um, settings, downsample=1.0, origin=(0.0, 0.0)))]
-fn detect_tissue<'py>(py: Python<'py>, image: Bound<'py, PyAny>, pixel_um: f64, settings: &str, downsample: f64, origin: (f64, f64)) -> PyResult<(Bound<'py, PyArrayDyn<u8>>, f64, String)> {
+fn detect_tissue<'py>(
+    py: Python<'py>,
+    image: Bound<'py, PyAny>,
+    pixel_um: f64,
+    settings: &str,
+    downsample: f64,
+    origin: (f64, f64),
+) -> PyResult<(Bound<'py, PyArrayDyn<u8>>, f64, String)> {
     let (dims, values) = float_input(&image)?;
     let (h, w, c) = match *dims {
         [h, w] => (h, w, 1),
@@ -103,9 +124,19 @@ fn cells_out<'py>(py: Python<'py>, d: DetectedCells, h: usize, w: usize) -> PyRe
 #[pyfunction]
 #[pyo3(signature = (detection, channels, pixel_um, settings, downsample=1.0, origin=(0.0, 0.0), nuclei=None))]
 #[allow(clippy::too_many_arguments)]
-fn detect_cells_in<'py>(py: Python<'py>, detection: Bound<'py, PyAny>, channels: Vec<(String, Bound<'py, PyAny>)>, pixel_um: f64, settings: &str, downsample: f64, origin: (f64, f64), nuclei: Option<Bound<'py, PyAny>>) -> PyResult<Cells<'py>> {
+fn detect_cells_in<'py>(
+    py: Python<'py>,
+    detection: Bound<'py, PyAny>,
+    channels: Vec<(String, Bound<'py, PyAny>)>,
+    pixel_um: f64,
+    settings: &str,
+    downsample: f64,
+    origin: (f64, f64),
+    nuclei: Option<Bound<'py, PyAny>>,
+) -> PyResult<Cells<'py>> {
     let (dims, det) = float_input(&detection)?;
-    let [h, w] = <[usize; 2]>::try_from(dims.clone()).map_err(|_| value_err(format!("detection: expected [h, w], got shape {dims:?}")))?;
+    let [h, w] = <[usize; 2]>::try_from(dims.clone())
+        .map_err(|_| value_err(format!("detection: expected [h, w], got shape {dims:?}")))?;
     let mut planes = Vec::with_capacity(channels.len());
     for (name, a) in &channels {
         let (d, v) = float_input(a)?;
@@ -122,7 +153,15 @@ fn detect_cells_in<'py>(py: Python<'py>, detection: Bound<'py, PyAny>, channels:
     let client = client()?;
     let found = py
         .detach(move || {
-            let img = CellImage { width: w, height: h, detection: &det, channels: planes.iter().map(|(n, v)| (n.clone(), v.as_slice())).collect(), origin: [origin.0, origin.1], downsample, pixel_um };
+            let img = CellImage {
+                width: w,
+                height: h,
+                detection: &det,
+                channels: planes.iter().map(|(n, v)| (n.clone(), v.as_slice())).collect(),
+                origin: [origin.0, origin.1],
+                downsample,
+                pixel_um,
+            };
             match &labels {
                 Some((_, l)) => cells_from_nuclei(&client, &img, l, &s),
                 None => detect_cells(&client, &img, &s),

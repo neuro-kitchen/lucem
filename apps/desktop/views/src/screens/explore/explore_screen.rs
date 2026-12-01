@@ -13,21 +13,24 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::dock::{DockArea, DockLayout, DockPlacement, InsertTarget, Panel as BasePanel, PanelEvent, PanelId, PanelInfo, PanelState};
 use gpui_kit::base::Placement;
+use gpui_kit::base::dock::{
+    DockArea, DockLayout, DockPlacement, InsertTarget, Panel as BasePanel, PanelEvent, PanelId, PanelInfo, PanelState,
+};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dock::{panel_handle, Panel};
-use gpui_kit::component::{h_flex, v_flex, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::dock::{Panel, panel_handle};
+use gpui_kit::component::{Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, AnyElement, App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window,
+    AnyElement, App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, div, px,
 };
 
 use crate::data::store::{AppEvent, Arrangement, Store, ViewKind, ViewRequest};
-use kitchen_pipeline::PipelineWorkspace;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::EmptyState;
+use kitchen_pipeline::PipelineWorkspace;
 
 use crate::ui::container::{self, AddViewDialog, DialogEvent, ViewOption};
 
@@ -35,14 +38,13 @@ use super::canvas::ImageCanvas;
 use super::panels::display::DisplayPanel;
 use super::panels::navigator::Navigator;
 use super::panels::notes::NotesPanel;
-use super::panels::{annotations, history, layers, metadata, results, selection, Tab};
+use super::panels::{Tab, annotations, history, layers, metadata, results, selection};
 use super::toolbar::{options_bar, overlay_toggles, tool_bar};
 use super::view_panel::{PipelinePanel, ViewPanel};
 
 /// Widths of the side docks and the Pipeline's height when first shown (px).
 const RIGHT_W: f32 = 300.;
 const PIPELINE_H: f32 = 320.;
-
 
 pub struct ExploreView {
     store: Entity<Store>,
@@ -82,7 +84,10 @@ pub struct ExploreView {
 /// divider goes (after the first three: what is used most).
 /// The rail's panels: the plugin's panel only when a plugin has one.
 fn rail_tabs() -> Vec<Tab> {
-    [Tab::Layers, Tab::Plugin, Tab::Selection, Tab::Notes, Tab::Metadata, Tab::History].into_iter().filter(|t| *t != Tab::Plugin || crate::plugin::panel().is_some()).collect()
+    [Tab::Layers, Tab::Plugin, Tab::Selection, Tab::Notes, Tab::Metadata, Tab::History]
+        .into_iter()
+        .filter(|t| *t != Tab::Plugin || crate::plugin::panel().is_some())
+        .collect()
 }
 const RAIL_SPLIT: usize = 3;
 /// The Navigator's height at the bottom of the Layers panel (open).
@@ -100,7 +105,12 @@ impl Render for SideResize {
 }
 
 impl ExploreView {
-    pub fn new(store: Entity<Store>, pipeline: Entity<PipelineWorkspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        store: Entity<Store>,
+        pipeline: Entity<PipelineWorkspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let me = cx.weak_entity();
         let count = Rc::new(Cell::new(1));
         let dock = container::new_dock("explore", window, cx);
@@ -114,7 +124,8 @@ impl ExploreView {
             n
         });
         let pipeline = cx.new(|cx| PipelinePanel::new(pipeline, me.clone(), cx));
-        let studio_panel = |tab: Tab, cx: &mut Context<Self>| cx.new(|cx| StudioPanel::new(tab, store.clone(), me.clone(), cx));
+        let studio_panel =
+            |tab: Tab, cx: &mut Context<Self>| cx.new(|cx| StudioPanel::new(tab, store.clone(), me.clone(), cx));
         let studio: Vec<Entity<StudioPanel>> = rail_tabs().into_iter().map(|t| studio_panel(t, cx)).collect();
         let prefs = store.read(cx).prefs.clone();
         dock.update(cx, |d, cx| {
@@ -125,17 +136,17 @@ impl ExploreView {
         let subs = vec![
             cx.observe(&scrub, |_, _, cx| cx.notify()),
             cx.subscribe_in(&store, window, |this: &mut Self, _, e: &AppEvent, window, cx| {
-            if let AppEvent::View(req) = e {
-                this.on_request(*req, window, cx);
-            }
-            if let AppEvent::Reveal(p) = e {
-                let p = *p;
-                this.canvas.update(cx, |c, cx| c.reveal(p, cx));
-            }
-            if !matches!(e, AppEvent::Status) {
-                cx.notify();
-            }
-        }),
+                if let AppEvent::View(req) = e {
+                    this.on_request(*req, window, cx);
+                }
+                if let AppEvent::Reveal(p) = e {
+                    let p = *p;
+                    this.canvas.update(cx, |c, cx| c.reveal(p, cx));
+                }
+                if !matches!(e, AppEvent::Status) {
+                    cx.notify();
+                }
+            }),
         ];
         let active = Some(first.entity_id());
         let mut this = Self {
@@ -154,8 +165,20 @@ impl ExploreView {
             dialog: None,
             layout_seen: 0,
             layout_saved: None,
-            side: prefs.right_open.then(|| prefs.right_tab.as_deref().and_then(Tab::from_key).filter(|t| rail_tabs().contains(t)).unwrap_or(Tab::Layers)),
-            last_side: prefs.right_tab.as_deref().and_then(Tab::from_key).filter(|t| rail_tabs().contains(t)).unwrap_or(Tab::Layers),
+            side: prefs.right_open.then(|| {
+                prefs
+                    .right_tab
+                    .as_deref()
+                    .and_then(Tab::from_key)
+                    .filter(|t| rail_tabs().contains(t))
+                    .unwrap_or(Tab::Layers)
+            }),
+            last_side: prefs
+                .right_tab
+                .as_deref()
+                .and_then(Tab::from_key)
+                .filter(|t| rail_tabs().contains(t))
+                .unwrap_or(Tab::Layers),
             side_w: RIGHT_W,
             scrub,
             visual_strip,
@@ -182,7 +205,9 @@ impl ExploreView {
                 let on = !self.pipeline_shown;
                 self.set_pipeline(on, window, cx);
             }
-            ViewRequest::ToggleLink => self.store.update(cx, |s, cx| s.update_prefs(|p| p.link_views = !p.link_views, cx)),
+            ViewRequest::ToggleLink => {
+                self.store.update(cx, |s, cx| s.update_prefs(|p| p.link_views = !p.link_views, cx))
+            }
             ViewRequest::ToggleLeft => self.show_side(Tab::Layers, cx),
             ViewRequest::ToggleRight | ViewRequest::ToggleSides => {
                 let t = self.last_side;
@@ -211,7 +236,8 @@ impl ExploreView {
         }
         self.active = Some(id);
         self.canvas = panel.read(cx).plane.clone();
-        let planes: Vec<(bool, Entity<ImageCanvas>)> = self.panels.iter().map(|p| (p.entity_id() == id, p.read(cx).plane.clone())).collect();
+        let planes: Vec<(bool, Entity<ImageCanvas>)> =
+            self.panels.iter().map(|p| (p.entity_id() == id, p.read(cx).plane.clone())).collect();
         for (source, c) in planes {
             c.update(cx, |c, _| c.results_source = source);
         }
@@ -235,7 +261,13 @@ impl ExploreView {
         }
         let s = self.store.read(cx);
         let image = from.read(cx).plane.read(cx).image_id(s);
-        let others: Vec<Entity<ImageCanvas>> = self.panels.iter().filter(|p| p.entity_id() != from.entity_id()).map(|p| p.read(cx).plane.clone()).filter(|c| c.read(cx).image_id(s) == image).collect();
+        let others: Vec<Entity<ImageCanvas>> = self
+            .panels
+            .iter()
+            .filter(|p| p.entity_id() != from.entity_id())
+            .map(|p| p.read(cx).plane.clone())
+            .filter(|c| c.read(cx).image_id(s) == image)
+            .collect();
         for c in others {
             c.update(cx, |c, cx| c.set_camera(zoom, center, cx));
         }
@@ -244,7 +276,8 @@ impl ExploreView {
     /// The focused view shows `kind`.
     fn show(&mut self, kind: ViewKind, cx: &mut Context<Self>) {
         if !ViewPanel::allowed(self.store.read(cx), kind) {
-            self.store.update(cx, |s, cx| s.set_status("This image has no depth: the 2D and 3D views need a z axis", cx));
+            self.store
+                .update(cx, |s, cx| s.set_status("This image has no depth: the 2D and 3D views need a z axis", cx));
             return;
         }
         if let Some(p) = self.active_panel() {
@@ -297,7 +330,9 @@ impl ExploreView {
         }
         let views = container::arranged(&panels, how, cx);
         let layout = if self.pipeline_shown {
-            DockLayout::v_split().child(views, None).child(DockLayout::tabs().panel_view(panel_handle(self.pipeline.clone()), cx), Some(px(PIPELINE_H)))
+            DockLayout::v_split()
+                .child(views, None)
+                .child(DockLayout::tabs().panel_view(panel_handle(self.pipeline.clone()), cx), Some(px(PIPELINE_H)))
         } else {
             views
         };
@@ -320,7 +355,12 @@ impl ExploreView {
                 let target = focused.and_then(|f| d.layout(DockPlacement::Center)?.find_panel_node(PanelId::from(f)));
                 d.add_panel_view(panel_handle(pipeline), DockPlacement::Center, None, window, cx);
                 if let Some(node) = target {
-                    d.move_panel(id, InsertTarget::Split { node, placement: Placement::Bottom, size: Some(px(PIPELINE_H)) }, window, cx);
+                    d.move_panel(
+                        id,
+                        InsertTarget::Split { node, placement: Placement::Bottom, size: Some(px(PIPELINE_H)) },
+                        window,
+                        cx,
+                    );
                 }
             });
         } else {
@@ -365,7 +405,16 @@ impl ExploreView {
                 let st = self.store.clone();
                 v_flex()
                     .size_full()
-                    .child(div().id("layers-editor-scroll").flex_none().max_h(gpui_kit::relative(0.55)).overflow_y_scroll().border_b_1().border_color(color::border()).child(self.display.clone()))
+                    .child(
+                        div()
+                            .id("layers-editor-scroll")
+                            .flex_none()
+                            .max_h(gpui_kit::relative(0.55))
+                            .overflow_y_scroll()
+                            .border_b_1()
+                            .border_color(color::border())
+                            .child(self.display.clone()),
+                    )
                     .child(div().flex_1().min_h_0().child(layers::panel(&self.store, &self.canvas, cx)))
                     .child(
                         v_flex()
@@ -380,10 +429,15 @@ impl ExploreView {
                                     .gap(px(theme::XS))
                                     .cursor_pointer()
                                     .hover(|d| d.bg(color::control()))
-                                    .child(Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight }).small())
+                                    .child(
+                                        Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight })
+                                            .small(),
+                                    )
                                     .child(Icon::new(IconName::Map).small().text_color(color::text_muted()))
                                     .child(div().text_sm().child("Navigator"))
-                                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.toggle_layer_open("navigator", cx))),
+                                    .on_click(move |_, _, cx| {
+                                        st.update(cx, |s, cx| s.toggle_layer_open("navigator", cx))
+                                    }),
                             )
                             .when(open, |d| d.child(div().h(px(NAVIGATOR_H)).child(self.navigator.clone()))),
                     )
@@ -396,7 +450,9 @@ impl ExploreView {
             Tab::Notes => self.notes.clone().into_any_element(),
             Tab::Navigator => self.navigator.clone().into_any_element(),
             Tab::History => history::panel(&self.store, cx),
-            Tab::Plugin => crate::plugin::panel().and_then(|(p, _)| p.panel_body(&self.store, cx)).unwrap_or_else(|| gpui_kit::div().into_any_element()),
+            Tab::Plugin => crate::plugin::panel()
+                .and_then(|(p, _)| p.panel_body(&self.store, cx))
+                .unwrap_or_else(|| gpui_kit::div().into_any_element()),
             Tab::Metadata => metadata::panel(&self.store, cx),
         }
     }
@@ -442,14 +498,14 @@ impl ExploreView {
     // ------------------------------------------------------------------------
     // Drawing
     // ------------------------------------------------------------------------
-
 }
 
 impl ExploreView {
     /// The views a project saved: the first view shows the first kind, one view is added for
     /// each of the others; views beyond them close.
     fn restore_layout(&mut self, kinds: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let kinds: Vec<ViewKind> = kinds.iter().filter_map(|t| ViewKind::ALL.iter().copied().find(|k| k.title() == t)).collect();
+        let kinds: Vec<ViewKind> =
+            kinds.iter().filter_map(|t| ViewKind::ALL.iter().copied().find(|k| k.title() == t)).collect();
         let Some(first) = kinds.first().copied() else { return };
         for extra in self.panels.iter().skip(1).cloned().collect::<Vec<_>>() {
             self.dock.update(cx, |d, cx| d.remove_panel(extra.clone(), window, cx));
@@ -493,7 +549,15 @@ impl Render for ExploreView {
         let toggles = overlay_toggles(&self.store, &self.canvas, cx).into_any_element();
         // The right rail (dsp-kitchen's): an icon per panel; the selected one shows beside it
         let me = cx.entity().downgrade();
-        let mut rail = v_flex().flex_none().w(px(RAIL_W)).h_full().py(px(theme::XS)).gap(px(2.)).items_center().rounded(px(theme::RADIUS_LG)).bg(color::panel());
+        let mut rail = v_flex()
+            .flex_none()
+            .w(px(RAIL_W))
+            .h_full()
+            .py(px(theme::XS))
+            .gap(px(2.))
+            .items_center()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(color::panel());
         for (i, tab) in rail_tabs().into_iter().enumerate() {
             if i == RAIL_SPLIT {
                 rail = rail.child(div().w(px(18.)).h(px(1.)).my(px(theme::XS)).bg(color::border()));
@@ -504,9 +568,16 @@ impl Render for ExploreView {
                 Tab::Layers => "Layers (Ctrl+[)".to_string(),
                 t => t.title().to_string(),
             };
-            rail = rail.child(Button::new(SharedString::from(format!("rail-{}", tab.key()))).ghost().icon(Icon::new(tab.icon())).tooltip(tip).selected(on).on_click(move |_, _, cx| {
-                let _ = me.update(cx, |e, cx| e.show_side(tab, cx));
-            }));
+            rail = rail.child(
+                Button::new(SharedString::from(format!("rail-{}", tab.key())))
+                    .ghost()
+                    .icon(Icon::new(tab.icon()))
+                    .tooltip(tip)
+                    .selected(on)
+                    .on_click(move |_, _, cx| {
+                        let _ = me.update(cx, |e, cx| e.show_side(tab, cx));
+                    }),
+            );
         }
         let side_panel = self.side.and_then(|t| self.studio.iter().find(|p| p.read(cx).tab == t).cloned()).map(|p| {
             let title = p.read(cx).tab.title();
@@ -526,7 +597,14 @@ impl Render for ExploreView {
                         .items_center()
                         .border_b_1()
                         .border_color(color::border())
-                        .child(div().flex_1().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(color::text_muted()).child(title.to_uppercase()))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_xs()
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .text_color(color::text_muted())
+                                .child(title.to_uppercase()),
+                        )
                         .child({
                             let st_hide = self.store.clone();
                             Button::new("side-panel-collapse")
@@ -534,7 +612,9 @@ impl Render for ExploreView {
                                 .xsmall()
                                 .icon(Icon::new(IconName::PanelRight))
                                 .tooltip("Hide side panel (Ctrl+])")
-                                .on_click(move |_, _, cx| st_hide.update(cx, |s, cx| s.request_view(ViewRequest::ToggleRight, cx)))
+                                .on_click(move |_, _, cx| {
+                                    st_hide.update(cx, |s, cx| s.request_view(ViewRequest::ToggleRight, cx))
+                                })
                         }),
                 )
                 .child(div().flex_1().min_h_0().child(p))
@@ -600,7 +680,14 @@ impl Render for ExploreView {
                             .text_color(if done { color::canvas() } else { color::text_muted() })
                             .child(if done { "✓" } else { "" }),
                     )
-                    .child(div().flex_1().min_w_0().text_xs().text_color(if done { color::text_muted() } else { color::text() }).child(label))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_xs()
+                            .text_color(if done { color::text_muted() } else { color::text() })
+                            .child(label),
+                    )
             };
             Some(
                 v_flex()
@@ -620,8 +707,23 @@ impl Render for ExploreView {
                         h_flex()
                             .items_center()
                             .gap(px(theme::XS))
-                            .child(Icon::new(if kind == crate::data::store::WalkthroughKind::ThreeD { IconName::Box } else { IconName::Sparkles }).small().text_color(color::accent_mark()))
-                            .child(div().flex_1().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(color::text()).child(title))
+                            .child(
+                                Icon::new(if kind == crate::data::store::WalkthroughKind::ThreeD {
+                                    IconName::Box
+                                } else {
+                                    IconName::Sparkles
+                                })
+                                .small()
+                                .text_color(color::accent_mark()),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_xs()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .text_color(color::text())
+                                    .child(title),
+                            )
                             .child(div().text_xs().text_color(color::text_muted()).child(format!("{done_count}/3")))
                             .child(
                                 Button::new("walkthrough-dismiss")
@@ -633,18 +735,13 @@ impl Render for ExploreView {
                             ),
                     )
                     // M3 Expressive 3-segment pill progress bar
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .gap(px(4.))
-                            .children([step1, step2, step3].into_iter().map(|done| {
-                                div()
-                                    .flex_1()
-                                    .h(px(4.))
-                                    .rounded(px(999.))
-                                    .bg(if done { color::accent_mark() } else { color::control() })
-                            })),
-                    )
+                    .child(h_flex().w_full().gap(px(4.)).children([step1, step2, step3].into_iter().map(|done| {
+                        div().flex_1().h(px(4.)).rounded(px(999.)).bg(if done {
+                            color::accent_mark()
+                        } else {
+                            color::control()
+                        })
+                    })))
                     .child(step_row(step1, s1_label))
                     .child(step_row(step2, s2_label))
                     .child(step_row(step3, s3_label))
@@ -655,13 +752,13 @@ impl Render for ExploreView {
                                 .items_center()
                                 .justify_between()
                                 .gap(px(theme::SM))
-                                .child(div().text_xs().text_color(color::accent_mark()).child("All done — you're ready!"))
                                 .child(
-                                    Button::new("walkthrough-finish")
-                                        .primary()
-                                        .xsmall()
-                                        .label("Finish")
-                                        .on_click(move |_, _, cx| st_finish.update(cx, |s, cx| s.finish_walkthrough(cx))),
+                                    div().text_xs().text_color(color::accent_mark()).child("All done — you're ready!"),
+                                )
+                                .child(
+                                    Button::new("walkthrough-finish").primary().xsmall().label("Finish").on_click(
+                                        move |_, _, cx| st_finish.update(cx, |s, cx| s.finish_walkthrough(cx)),
+                                    ),
                                 ),
                         )
                     }),
@@ -691,25 +788,34 @@ impl Render for ExploreView {
                 .cursor_pointer()
                 .child(Icon::new(IconName::GitCompare).xsmall())
                 .child(if comparing_raw { "Original" } else { "Hold to compare" })
-                .on_mouse_down(gpui_kit::MouseButton::Left, cx.listener(|this, _, _, cx| {
-                    this.comparing_raw = true;
-                    this.store.update(cx, |s, cx| s.update_tool(|t| t.show_results = false, cx));
-                    cx.notify();
-                }))
-                .on_mouse_up(gpui_kit::MouseButton::Left, cx.listener(|this, _, _, cx| {
-                    if this.comparing_raw {
-                        this.comparing_raw = false;
-                        this.store.update(cx, |s, cx| s.update_tool(|t| t.show_results = true, cx));
+                .on_mouse_down(
+                    gpui_kit::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.comparing_raw = true;
+                        this.store.update(cx, |s, cx| s.update_tool(|t| t.show_results = false, cx));
                         cx.notify();
-                    }
-                }))
-                .on_mouse_up_out(gpui_kit::MouseButton::Left, cx.listener(|this, _, _, cx| {
-                    if this.comparing_raw {
-                        this.comparing_raw = false;
-                        this.store.update(cx, |s, cx| s.update_tool(|t| t.show_results = true, cx));
-                        cx.notify();
-                    }
-                }))
+                    }),
+                )
+                .on_mouse_up(
+                    gpui_kit::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        if this.comparing_raw {
+                            this.comparing_raw = false;
+                            this.store.update(cx, |s, cx| s.update_tool(|t| t.show_results = true, cx));
+                            cx.notify();
+                        }
+                    }),
+                )
+                .on_mouse_up_out(
+                    gpui_kit::MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        if this.comparing_raw {
+                            this.comparing_raw = false;
+                            this.store.update(cx, |s, cx| s.update_tool(|t| t.show_results = true, cx));
+                            cx.notify();
+                        }
+                    }),
+                )
         });
         v_flex()
             .size_full()
@@ -738,7 +844,16 @@ impl Render for ExploreView {
                             .rounded(px(theme::RADIUS_LG))
                             .overflow_hidden()
                             .bg(color::panel())
-                            .child(div().relative().flex_1().min_h_0().w_full().child(self.dock.clone()).children(self.dialog.as_ref().map(|(d, _)| d.clone())).children(compare_pill)),
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .w_full()
+                                    .child(self.dock.clone())
+                                    .children(self.dialog.as_ref().map(|(d, _)| d.clone()))
+                                    .children(compare_pill),
+                            ),
                     )
                     .children(side_panel)
                     .child(rail),
@@ -788,15 +903,17 @@ impl Render for StudioPanel {
             .track_focus(&self.focus)
             .bg(color::panel())
             .when(deletes, |d| {
-                d.on_mouse_down(MouseButton::Left, move |_, window, cx| window.focus(&focus, cx)).on_key_down(move |e: &KeyDownEvent, _, cx| {
-                    if matches!(e.keystroke.key.as_str(), "delete" | "backspace") {
-                        if let Some(ex) = ex.upgrade() {
-                            let store = ex.read(cx).store.clone();
-                            store.update(cx, |s, cx| s.delete_selection(cx));
+                d.on_mouse_down(MouseButton::Left, move |_, window, cx| window.focus(&focus, cx)).on_key_down(
+                    move |e: &KeyDownEvent, _, cx| {
+                        if matches!(e.keystroke.key.as_str(), "delete" | "backspace") {
+                            if let Some(ex) = ex.upgrade() {
+                                let store = ex.read(cx).store.clone();
+                                store.update(cx, |s, cx| s.delete_selection(cx));
+                            }
+                            cx.stop_propagation();
                         }
-                        cx.stop_propagation();
-                    }
-                })
+                    },
+                )
             })
             .children(body)
     }

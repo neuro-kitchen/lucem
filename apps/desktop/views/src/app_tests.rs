@@ -49,9 +49,21 @@ fn every_command_runs(cx: &mut TestAppContext) {
     let commands = registry.all();
     assert!(commands.len() > 100, "every action is a command: {}", commands.len());
     // File dialogs, quitting, and the exports (they write files where the test runs)
-    let dialog = ["file.open_image", "file.open_project", "file.save_in", "file.import_geojson", "script.from_file", "shell.quit", "file.new", "image.remove", "file.export_geojson", "analyze.export_csv"];
+    let dialog = [
+        "file.open_image",
+        "file.open_project",
+        "file.save_in",
+        "file.import_geojson",
+        "script.from_file",
+        "shell.quit",
+        "file.new",
+        "image.remove",
+        "file.export_geojson",
+        "analyze.export_csv",
+    ];
     for c in commands.into_iter().filter(|c| !dialog.contains(&c.id.as_ref())) {
-        let r = cx.update_window(window, |_, window, cx| registry.run(&c.id, serde_json::Value::Null, window, cx)).unwrap();
+        let r =
+            cx.update_window(window, |_, window, cx| registry.run(&c.id, serde_json::Value::Null, window, cx)).unwrap();
         if let Err(e) = r {
             assert!(!e.is_empty(), "{} says why it did not run", c.id);
         }
@@ -110,7 +122,8 @@ fn settings_opens_from_the_search(cx: &mut TestAppContext) {
     // lucem's sections are there, after the frame's Appearance
     for (i, sec) in crate::screens::settings::Section::ALL.iter().enumerate() {
         assert_eq!(cx.update(|cx| shell.read(cx).settings_index(sec.title())), Some(i + 1));
-        cx.update_window(window, |_, window, cx| shell.update(cx, |s, cx| s.show_settings(Some(i + 1), window, cx))).unwrap();
+        cx.update_window(window, |_, window, cx| shell.update(cx, |s, cx| s.show_settings(Some(i + 1), window, cx)))
+            .unwrap();
         frame(cx, window);
     }
 }
@@ -190,16 +203,20 @@ fn a_saved_project_brings_back_its_views(cx: &mut TestAppContext) {
         let (window, store, app) = open(cx);
         open_sample(cx, window, &store);
         let explore = cx.update(|cx| app.read(cx).explore.clone());
-        cx.update_window(window, |_, window, cx| explore.update(cx, |e, cx| e.add_view(ViewKind::Volume, window, cx))).unwrap();
+        cx.update_window(window, |_, window, cx| explore.update(cx, |e, cx| e.add_view(ViewKind::Volume, window, cx)))
+            .unwrap();
         cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx)));
         frame(cx, window);
         let analyze = cx.update(|cx| app.read(cx).analyze.clone());
-        cx.update_window(window, |_, window, cx| analyze.update(cx, |a, cx| a.add_plot(Plot::Scatter, window, cx))).unwrap();
+        cx.update_window(window, |_, window, cx| analyze.update(cx, |a, cx| a.add_plot(Plot::Scatter, window, cx)))
+            .unwrap();
         frame(cx, window);
         cx.update(|cx| store.update(cx, |s, cx| s.save_in(folder.clone(), cx)));
         frame(cx, window);
     }
-    for f in [crate::domain::project::PROJECT_FILE, crate::domain::project::PIPELINE_FILE, crate::data::layout::LAYOUT_FILE] {
+    for f in
+        [crate::domain::project::PROJECT_FILE, crate::domain::project::PIPELINE_FILE, crate::data::layout::LAYOUT_FILE]
+    {
         assert!(folder.join(f).is_file(), "{f} written");
     }
     let layout = std::fs::read_to_string(folder.join(crate::data::layout::LAYOUT_FILE)).unwrap();
@@ -232,8 +249,22 @@ fn the_activity_view_shows_what_was_done(cx: &mut TestAppContext) {
     open_sample(cx, window, &store);
     let registry = cx.update(|cx| app.read(cx).registry.clone());
     cx.update_window(window, |_, window, cx| {
-        let _ = registry.run_as(kitchen_shell::activity::Actor::Person, "menu", "view.rulers", serde_json::Value::Null, window, cx);
-        let _ = registry.run_as(kitchen_shell::activity::Actor::Agent, "agent", "view.crosshair", serde_json::Value::Null, window, cx);
+        let _ = registry.run_as(
+            kitchen_shell::activity::Actor::Person,
+            "menu",
+            "view.rulers",
+            serde_json::Value::Null,
+            window,
+            cx,
+        );
+        let _ = registry.run_as(
+            kitchen_shell::activity::Actor::Agent,
+            "agent",
+            "view.crosshair",
+            serde_json::Value::Null,
+            window,
+            cx,
+        );
     })
     .unwrap();
     cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx)));
@@ -244,7 +275,10 @@ fn the_activity_view_shows_what_was_done(cx: &mut TestAppContext) {
     let timeline = cx.update(|cx| analyze.read(cx).activity.clone().expect("the timeline is made"));
     let acts = cx.update(|cx| timeline.read(cx).activities().to_vec());
     // The log is the process's: other tests run Rulers too (from the app), so find this one's
-    let rulers = acts.iter().find(|a| a.title.as_ref() == "Rulers" && a.source.contains("menu")).expect("the rulers command run from the menu is on the timeline");
+    let rulers = acts
+        .iter()
+        .find(|a| a.title.as_ref() == "Rulers" && a.source.contains("menu"))
+        .expect("the rulers command run from the menu is on the timeline");
     assert_eq!(rulers.lane.as_ref(), "You");
     assert!(rulers.source.contains("menu"), "{}", rulers.source);
     assert!(acts.iter().any(|a| a.lane.as_ref() == "Agent" && a.source.contains("agent")));
@@ -256,11 +290,13 @@ fn the_activity_view_shows_what_was_done(cx: &mut TestAppContext) {
 /// (Running a histology step and waiting on its job is the histology plugin's test.)
 #[gpui_kit::test]
 fn an_agent_can_see_and_point(cx: &mut TestAppContext) {
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     let (window, store, app) = open(cx);
     open_sample(cx, window, &store);
     let registry = cx.update(|cx| app.read(cx).registry.clone());
-    let run = |cx: &mut TestAppContext, id: &str, args: Value| cx.update_window(window, |_, window, cx| registry.run(id, args, window, cx)).unwrap();
+    let run = |cx: &mut TestAppContext, id: &str, args: Value| {
+        cx.update_window(window, |_, window, cx| registry.run(id, args, window, cx)).unwrap()
+    };
 
     // A snapshot: a PNG, its size and the scale to image pixels
     let snap = run(cx, "view.snapshot", json!({"max_side": 256})).expect("snapshot");
@@ -272,7 +308,9 @@ fn an_agent_can_see_and_point(cx: &mut TestAppContext) {
     assert!(snap["image_px_per_snapshot_px"].as_f64().unwrap() >= 1.0);
 
     // Draw a region, then name its class (made when new)
-    let drawn = run(cx, "shapes.draw", json!({"kind": "rect", "points": [[10.0, 10.0], [120.0, 90.0]], "class": "Region"})).expect("drawn");
+    let drawn =
+        run(cx, "shapes.draw", json!({"kind": "rect", "points": [[10.0, 10.0], [120.0, 90.0]], "class": "Region"}))
+            .expect("drawn");
     let id = drawn["id"].as_str().expect("its id").to_string();
     assert!(!id.is_empty());
     run(cx, "shapes.set_class", json!({"ids": [id.clone()], "class": "Tissue core"})).expect("class set");
@@ -283,7 +321,6 @@ fn an_agent_can_see_and_point(cx: &mut TestAppContext) {
     assert!(cx.update(|cx| store.read(cx).doc.class("Tissue core").is_some()), "the class was made");
     // Arguments that do not fit are refused with the reason
     assert!(run(cx, "shapes.draw", json!({"kind": "polygon", "points": [[0.0, 0.0]]})).is_err());
-
 }
 
 /// Example 03 of kitchen's standard: a pipeline built in the app is saved as a recipe with its
@@ -310,7 +347,14 @@ fn a_pipeline_becomes_a_button(cx: &mut TestAppContext) {
             }
         }
     }
-    let options = lucem::io::WriterOptions { name: "cells".into(), channels: vec!["nuclei".into()], shape: [1, h, w], chunks: [1, h, w], pixel_size_um: Some(0.5), z_spacing_um: None };
+    let options = lucem::io::WriterOptions {
+        name: "cells".into(),
+        channels: vec!["nuclei".into()],
+        shape: [1, h, w],
+        chunks: [1, h, w],
+        pixel_size_um: Some(0.5),
+        z_spacing_um: None,
+    };
     let zw = lucem::io::ZarrWriter::create::<f32>(folder.join("cells.ome.zarr"), options).unwrap();
     zw.write(0, [0, 0, 0], [1, h, w], &v).unwrap();
     let image = zw.finish::<f32>().unwrap();
@@ -324,8 +368,10 @@ fn a_pipeline_becomes_a_button(cx: &mut TestAppContext) {
         cx.update(|cx| {
             store.update(cx, |s, cx| {
                 let img = s.doc.active().cloned().unwrap();
-                let view = s.doc.graph.views().find(|v| s.doc.graph.images_of(&v.id).contains(&img.id)).map(|v| v.id.clone());
-                s.execute(crate::domain::command::Command::ApplyOp { op, view, image: img.id.clone(), channel: 0 }, cx).unwrap();
+                let view =
+                    s.doc.graph.views().find(|v| s.doc.graph.images_of(&v.id).contains(&img.id)).map(|v| v.id.clone());
+                s.execute(crate::domain::command::Command::ApplyOp { op, view, image: img.id.clone(), channel: 0 }, cx)
+                    .unwrap();
             })
         });
     }
@@ -333,7 +379,13 @@ fn a_pipeline_becomes_a_button(cx: &mut TestAppContext) {
     let (label, threshold) = cx.update(|cx| {
         let s = store.read(cx);
         let id_of = |tag: &str| {
-            s.doc.graph.nodes.iter().find(|n| matches!(&n.kind, crate::domain::graph::NodeKind::Op { op, .. } if op.tag() == tag)).map(|n| n.id.clone()).unwrap()
+            s.doc
+                .graph
+                .nodes
+                .iter()
+                .find(|n| matches!(&n.kind, crate::domain::graph::NodeKind::Op { op, .. } if op.tag() == tag))
+                .map(|n| n.id.clone())
+                .unwrap()
         };
         (id_of("label"), id_of("threshold"))
     });
@@ -341,15 +393,24 @@ fn a_pipeline_becomes_a_button(cx: &mut TestAppContext) {
 
     // Save it as a recipe (its threshold exposed), pin it, press it: as an agent would
     let registry = cx.update(|cx| app.read(cx).registry.clone());
-    let run = |cx: &mut TestAppContext, id: &str, args: serde_json::Value| cx.update_window(window, |_, window, cx| registry.run(id, args, window, cx)).unwrap();
-    let saved = run(cx, "pipeline.save_as_recipe", json!({ "name": "cell_detect", "title": "Cell detect", "expose": [format!("{threshold}.value")] })).expect("saved");
+    let run = |cx: &mut TestAppContext, id: &str, args: serde_json::Value| {
+        cx.update_window(window, |_, window, cx| registry.run(id, args, window, cx)).unwrap()
+    };
+    let saved = run(
+        cx,
+        "pipeline.save_as_recipe",
+        json!({ "name": "cell_detect", "title": "Cell detect", "expose": [format!("{threshold}.value")] }),
+    )
+    .expect("saved");
     assert_eq!(saved["op"], "recipe:cell_detect");
     assert!(folder.join(".lucem/recipes/cell_detect.json").is_file());
     assert_eq!(run(cx, "recipe.pin", json!({ "name": "cell_detect" })).unwrap()["pinned"], true);
     assert!(cx.update(|cx| store.read(cx).prefs.pinned_recipes.contains(&"cell_detect".to_string())));
     run(cx, "recipe.run", json!({ "name": "cell_detect", "params": { "value": 0.5 } })).expect("it starts");
     let img_id = cx.update(|cx| store.read(cx).doc.active_image.clone().unwrap());
-    wait_until(cx, window, "the recipe's objects", |cx| cx.update(|cx| store.read(cx).objects.cells.get(&img_id).is_some_and(|c| !c.is_empty())));
+    wait_until(cx, window, "the recipe's objects", |cx| {
+        cx.update(|cx| store.read(cx).objects.cells.get(&img_id).is_some_and(|c| !c.is_empty()))
+    });
     let cells = cx.update(|cx| store.read(cx).objects.cells[&img_id].clone());
     assert!(cells.len() >= 30, "{} objects", cells.len());
     assert!(cells.iter().all(|c| c.get("area").is_some_and(|a| a > 0.0)), "measured");

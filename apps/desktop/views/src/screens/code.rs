@@ -12,9 +12,10 @@ use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
-    div, px, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
 use kitchen_shell::MenuSpec;
 use kitchen_ui::widgets::{CodeChanged, CodeLanguage, CodeView};
@@ -69,7 +70,9 @@ pub struct CodeWorkspaceView {
 
 impl CodeWorkspaceView {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let editor = cx.new(|cx| CodeView::new(CodeLanguage::from_name("py"), SCRATCHPAD_PY.to_string(), window, cx).editable(true));
+        let editor = cx.new(|cx| {
+            CodeView::new(CodeLanguage::from_name("py"), SCRATCHPAD_PY.to_string(), window, cx).editable(true)
+        });
         crate::screens::code_lsp::attach(&editor, cx);
         let sub = cx.subscribe(&editor, |this, _, e: &CodeChanged, cx| {
             this.dirty = e.0 != this.saved_text;
@@ -77,7 +80,8 @@ impl CodeWorkspaceView {
         });
         let store_sub = cx.subscribe_in(&store, window, |this, _, e: &crate::data::store::AppEvent, window, cx| {
             if let crate::data::store::AppEvent::OpenScriptInCode(path) = e {
-                let name = std::path::Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or("script").to_string();
+                let name =
+                    std::path::Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or("script").to_string();
                 this.open_file(path.clone(), name, window, cx);
             }
         });
@@ -125,7 +129,12 @@ impl CodeWorkspaceView {
                     let p = e.path();
                     if let Some(lang_enum) = script::Language::of(&p) {
                         let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("script").to_string();
-                        entries.push(FileEntry { name, path: p.to_string_lossy().into_owned(), is_plugin: false, lang: lang_enum.extension() });
+                        entries.push(FileEntry {
+                            name,
+                            path: p.to_string_lossy().into_owned(),
+                            is_plugin: false,
+                            lang: lang_enum.extension(),
+                        });
                     }
                 }
             }
@@ -194,7 +203,8 @@ impl CodeWorkspaceView {
         }
         #[cfg(target_family = "wasm")]
         {
-            self.editor = cx.new(|cx| CodeView::new(lang, "# Loading from server…\n".to_string(), window, cx).editable(true));
+            self.editor =
+                cx.new(|cx| CodeView::new(lang, "# Loading from server…\n".to_string(), window, cx).editable(true));
             crate::screens::code_lsp::attach(&self.editor, cx);
             let sub = cx.subscribe(&self.editor, |this, _, e: &CodeChanged, cx| {
                 this.dirty = e.0 != this.saved_text;
@@ -202,25 +212,23 @@ impl CodeWorkspaceView {
             });
             self._subs = vec![sub];
             let p = path.clone();
-            cx.spawn_in(window, async move |this, cx| {
-                match crate::data::server_api::read_server_script(&p).await {
-                    Ok(content) => {
-                        let _ = this.update_in(cx, |v, window, cx| {
-                            if v.active_path.as_deref() == Some(p.as_str()) {
-                                v.saved_text = content.clone();
-                                v.dirty = false;
-                                v.editor.update(cx, |ed, cx| ed.set_text(content, window, cx));
-                                v.log(format!("Loaded {p} from server"));
-                                cx.notify();
-                            }
-                        });
-                    }
-                    Err(e) => {
-                        let _ = this.update(cx, |v, cx| {
-                            v.log(format!("Error reading {p}: {e}"));
+            cx.spawn_in(window, async move |this, cx| match crate::data::server_api::read_server_script(&p).await {
+                Ok(content) => {
+                    let _ = this.update_in(cx, |v, window, cx| {
+                        if v.active_path.as_deref() == Some(p.as_str()) {
+                            v.saved_text = content.clone();
+                            v.dirty = false;
+                            v.editor.update(cx, |ed, cx| ed.set_text(content, window, cx));
+                            v.log(format!("Loaded {p} from server"));
                             cx.notify();
-                        });
-                    }
+                        }
+                    });
+                }
+                Err(e) => {
+                    let _ = this.update(cx, |v, cx| {
+                        v.log(format!("Error reading {p}: {e}"));
+                        cx.notify();
+                    });
                 }
             })
             .detach();
@@ -253,34 +261,36 @@ impl CodeWorkspaceView {
                 return;
             }
             let ext = lang.extension();
-            cx.spawn_in(window, async move |this, cx| {
-                match crate::data::server_api::new_server_script(ext).await {
-                    Ok((path, content)) => {
-                        let name = std::path::Path::new(&path).file_name().and_then(|s| s.to_str()).unwrap_or("script").to_string();
-                        let _ = this.update_in(cx, |v, window, cx| {
-                            v.files.push(FileEntry { name: name.clone(), path: path.clone(), is_plugin: false, lang: ext });
-                            v.active_path = Some(path.clone());
-                            v.active_name = name;
-                            v.saved_text = content.clone();
-                            v.dirty = false;
-                            let lang_code = CodeLanguage::from_name(ext);
-                            v.editor = cx.new(|cx| CodeView::new(lang_code, content, window, cx).editable(true));
-                            crate::screens::code_lsp::attach(&v.editor, cx);
-                            let sub = cx.subscribe(&v.editor, |this, _, e: &CodeChanged, cx| {
-                                this.dirty = e.0 != this.saved_text;
-                                cx.notify();
-                            });
-                            v._subs = vec![sub];
-                            v.log(format!("Created {path} on server"));
+            cx.spawn_in(window, async move |this, cx| match crate::data::server_api::new_server_script(ext).await {
+                Ok((path, content)) => {
+                    let name = std::path::Path::new(&path)
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("script")
+                        .to_string();
+                    let _ = this.update_in(cx, |v, window, cx| {
+                        v.files.push(FileEntry { name: name.clone(), path: path.clone(), is_plugin: false, lang: ext });
+                        v.active_path = Some(path.clone());
+                        v.active_name = name;
+                        v.saved_text = content.clone();
+                        v.dirty = false;
+                        let lang_code = CodeLanguage::from_name(ext);
+                        v.editor = cx.new(|cx| CodeView::new(lang_code, content, window, cx).editable(true));
+                        crate::screens::code_lsp::attach(&v.editor, cx);
+                        let sub = cx.subscribe(&v.editor, |this, _, e: &CodeChanged, cx| {
+                            this.dirty = e.0 != this.saved_text;
                             cx.notify();
                         });
-                    }
-                    Err(e) => {
-                        let _ = this.update(cx, |v, cx| {
-                            v.log(format!("Could not create server script: {e}"));
-                            cx.notify();
-                        });
-                    }
+                        v._subs = vec![sub];
+                        v.log(format!("Created {path} on server"));
+                        cx.notify();
+                    });
+                }
+                Err(e) => {
+                    let _ = this.update(cx, |v, cx| {
+                        v.log(format!("Could not create server script: {e}"));
+                        cx.notify();
+                    });
                 }
             })
             .detach();
@@ -314,37 +324,33 @@ impl CodeWorkspaceView {
             let ed = self.editor.clone();
             let text_check = text.clone();
             let is_py = !path.ends_with(".rs");
-            cx.spawn(async move |this, cx| {
-                match crate::data::server_api::write_server_script(&path, &text).await {
-                    Ok(()) => {
+            cx.spawn(async move |this, cx| match crate::data::server_api::write_server_script(&path, &text).await {
+                Ok(()) => {
+                    let _ = this.update(cx, |v, cx| {
+                        v.saved_text = text;
+                        v.dirty = false;
+                        v.log(format!("Saved {path} on server"));
+                        cx.notify();
+                    });
+                    store.update(cx, |s, cx| s.set_status(format!("Saved {name} on server"), cx));
+                    if is_py && let Ok(diags) = crate::data::server_api::check_server_script("py", &text_check).await {
+                        let n = diags.len();
+                        let _ = ed.update(cx, |e, cx| e.set_errors(diags, cx));
                         let _ = this.update(cx, |v, cx| {
-                            v.saved_text = text;
-                            v.dirty = false;
-                            v.log(format!("Saved {path} on server"));
-                            cx.notify();
-                        });
-                        store.update(cx, |s, cx| s.set_status(format!("Saved {name} on server"), cx));
-                        if is_py
-                            && let Ok(diags) = crate::data::server_api::check_server_script("py", &text_check).await
-                        {
-                            let n = diags.len();
-                            let _ = ed.update(cx, |e, cx| e.set_errors(diags, cx));
-                            let _ = this.update(cx, |v, cx| {
-                                if n == 0 {
-                                    v.log("Syntax check: OK (0 errors)");
-                                } else {
-                                    v.log(format!("Syntax check: {n} error(s) marked in editor"));
-                                }
-                                cx.notify();
-                            });
-                        }
-                    }
-                    Err(e) => {
-                        let _ = this.update(cx, |v, cx| {
-                            v.log(format!("Save failed: {e}"));
+                            if n == 0 {
+                                v.log("Syntax check: OK (0 errors)");
+                            } else {
+                                v.log(format!("Syntax check: {n} error(s) marked in editor"));
+                            }
                             cx.notify();
                         });
                     }
+                }
+                Err(e) => {
+                    let _ = this.update(cx, |v, cx| {
+                        v.log(format!("Save failed: {e}"));
+                        cx.notify();
+                    });
                 }
             })
             .detach();
@@ -442,15 +448,12 @@ impl Render for CodeWorkspaceView {
                     .on_click(cx.listener(|this, _, _, cx| this.add_to_pipeline(cx))),
             )
             .child(
-                Button::new("code-toggle-out")
-                    .ghost()
-                    .xsmall()
-                    .selected(self.console_open)
-                    .label("Output")
-                    .on_click(cx.listener(|this, _, _, cx| {
+                Button::new("code-toggle-out").ghost().xsmall().selected(self.console_open).label("Output").on_click(
+                    cx.listener(|this, _, _, cx| {
                         this.console_open = !this.console_open;
                         cx.notify();
-                    })),
+                    }),
+                ),
             )
             .child(
                 Button::new("code-toggle-tree")
@@ -483,20 +486,36 @@ impl Render for CodeWorkspaceView {
                         .items_center()
                         .border_b_1()
                         .border_color(color::border())
-                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("OUTPUT"))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(color::text_muted())
+                                .child("OUTPUT"),
+                        )
                         .child(match &header_status {
-                            Ok(s) => div().flex_1().min_w_0().truncate().text_xs().text_color(color::accent_mark()).child(s.clone()),
-                            Err(e) => div().flex_1().min_w_0().truncate().text_xs().text_color(color::warning()).child(e.clone()),
+                            Ok(s) => div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_xs()
+                                .text_color(color::accent_mark())
+                                .child(s.clone()),
+                            Err(e) => div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_xs()
+                                .text_color(color::warning())
+                                .child(e.clone()),
                         })
                         .child(
-                            Button::new("code-close-out")
-                                .ghost()
-                                .xsmall()
-                                .icon(Icon::new(IconName::Close))
-                                .on_click(cx.listener(|this, _, _, cx| {
+                            Button::new("code-close-out").ghost().xsmall().icon(Icon::new(IconName::Close)).on_click(
+                                cx.listener(|this, _, _, cx| {
                                     this.console_open = false;
                                     cx.notify();
-                                })),
+                                }),
+                            ),
                         ),
                 )
                 .child(
@@ -518,17 +537,18 @@ impl Render for CodeWorkspaceView {
         let sidebar = self.sidebar_open.then(|| {
             let plugins: Vec<FileEntry> = self.files.iter().filter(|f| f.is_plugin).cloned().collect();
             let scripts: Vec<FileEntry> = self.files.iter().filter(|f| !f.is_plugin).cloned().collect();
-            let row_btn = |idx: usize, prefix: &'static str, f: FileEntry, active: Option<&str>, cx: &mut Context<Self>| {
-                let selected = active == Some(f.path.as_str());
-                let (p, n) = (f.path.clone(), f.name.clone());
-                Button::new(SharedString::from(format!("code-file-{prefix}-{idx}")))
-                    .ghost()
-                    .small()
-                    .selected(selected)
-                    .icon(Icon::new(if f.lang == "rs" { IconName::Code } else { IconName::FileCode }))
-                    .label(f.name)
-                    .on_click(cx.listener(move |this, _, w, cx| this.open_file(p.clone(), n.clone(), w, cx)))
-            };
+            let row_btn =
+                |idx: usize, prefix: &'static str, f: FileEntry, active: Option<&str>, cx: &mut Context<Self>| {
+                    let selected = active == Some(f.path.as_str());
+                    let (p, n) = (f.path.clone(), f.name.clone());
+                    Button::new(SharedString::from(format!("code-file-{prefix}-{idx}")))
+                        .ghost()
+                        .small()
+                        .selected(selected)
+                        .icon(Icon::new(if f.lang == "rs" { IconName::Code } else { IconName::FileCode }))
+                        .label(f.name)
+                        .on_click(cx.listener(move |this, _, w, cx| this.open_file(p.clone(), n.clone(), w, cx)))
+                };
             let mut tree = v_flex()
                 .flex_none()
                 .w(px(244.))
@@ -544,7 +564,14 @@ impl Render for CodeWorkspaceView {
                         .items_center()
                         .border_b_1()
                         .border_color(color::border())
-                        .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("SCRIPTS"))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(color::text_muted())
+                                .child("SCRIPTS"),
+                        )
                         .child(
                             Button::new("code-tree-refresh")
                                 .ghost()
@@ -554,18 +581,49 @@ impl Render for CodeWorkspaceView {
                                 .on_click(cx.listener(|this, _, w, cx| this.refresh_files(w, cx))),
                         ),
                 );
-            let mut list = v_flex().id("code-tree-scroll").flex_1().min_h_0().overflow_y_scroll().p(px(theme::SM)).gap(px(2.));
-            list = list.child(div().px(px(theme::XS)).pt(px(theme::XS)).text_size(px(10.)).font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("PLUGIN OPS"));
+            let mut list =
+                v_flex().id("code-tree-scroll").flex_1().min_h_0().overflow_y_scroll().p(px(theme::SM)).gap(px(2.));
+            list = list.child(
+                div()
+                    .px(px(theme::XS))
+                    .pt(px(theme::XS))
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(color::text_muted())
+                    .child("PLUGIN OPS"),
+            );
             if plugins.is_empty() {
-                list = list.child(div().px(px(theme::XS)).py(px(2.)).text_xs().text_color(color::text_muted()).child("None in plugins/ops"));
+                list = list.child(
+                    div()
+                        .px(px(theme::XS))
+                        .py(px(2.))
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child("None in plugins/ops"),
+                );
             } else {
                 for (i, f) in plugins.into_iter().enumerate() {
                     list = list.child(row_btn(i, "pl", f, active_path.as_deref(), cx));
                 }
             }
-            list = list.child(div().px(px(theme::XS)).pt(px(theme::MD)).text_size(px(10.)).font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("PROJECT SCRIPTS"));
+            list = list.child(
+                div()
+                    .px(px(theme::XS))
+                    .pt(px(theme::MD))
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(color::text_muted())
+                    .child("PROJECT SCRIPTS"),
+            );
             if scripts.is_empty() {
-                list = list.child(div().px(px(theme::XS)).py(px(2.)).text_xs().text_color(color::text_muted()).child("Click + New .py or .rs"));
+                list = list.child(
+                    div()
+                        .px(px(theme::XS))
+                        .py(px(2.))
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child("Click + New .py or .rs"),
+                );
             } else {
                 for (i, f) in scripts.into_iter().enumerate() {
                     list = list.child(row_btn(i, "sc", f, active_path.as_deref(), cx));

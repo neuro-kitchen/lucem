@@ -4,14 +4,14 @@
 //! `lucem-ops` — and Random Trees trained on pixels of regions drawn and given a class. The
 //! class map then measures areas ([`crate::area`]) or becomes regions ([`class_regions`]).
 
+use lucem_core::Shape;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
 use lucem_ops::core::PadMode;
-use lucem_ops::filter::{gaussian_blur, gaussian_grad_mag, gaussian_laplace, GaussianBlur};
+use lucem_ops::filter::{GaussianBlur, gaussian_blur, gaussian_grad_mag, gaussian_laplace};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{invalid, HistResult};
+use crate::error::{HistResult, invalid};
 use crate::forest::{ForestSettings, RandomForest};
 use crate::objects::Polygon;
 use crate::raster::Grid;
@@ -33,7 +33,13 @@ impl Default for PixelFeatures {
 }
 
 /// The feature planes of `channels` (each `w × h`): names and values.
-pub fn features(client: &Client, channels: &[(String, &[f32])], w: usize, h: usize, f: &PixelFeatures) -> HistResult<Vec<(String, Vec<f32>)>> {
+pub fn features(
+    client: &Client,
+    channels: &[(String, &[f32])],
+    w: usize,
+    h: usize,
+    f: &PixelFeatures,
+) -> HistResult<Vec<(String, Vec<f32>)>> {
     let shape = Shape::new([h, w]);
     let mut out = Vec::new();
     for (name, values) in channels {
@@ -43,13 +49,22 @@ pub fn features(client: &Client, channels: &[(String, &[f32])], w: usize, h: usi
         let dev = DeviceArray::from_host(client, shape.clone(), values.to_vec())?;
         for &s in &f.sigmas {
             if f.smoothed {
-                out.push((format!("{name}: Gaussian σ {s}"), gaussian_blur(client, &dev, &[s, s], &GaussianBlur::default())?.to_host(client)));
+                out.push((
+                    format!("{name}: Gaussian σ {s}"),
+                    gaussian_blur(client, &dev, &[s, s], &GaussianBlur::default())?.to_host(client),
+                ));
             }
             if f.gradient {
-                out.push((format!("{name}: Gradient magnitude σ {s}"), gaussian_grad_mag(client, &dev, &[s, s], PadMode::Reflect, 0.0, 4.0)?.to_host(client)));
+                out.push((
+                    format!("{name}: Gradient magnitude σ {s}"),
+                    gaussian_grad_mag(client, &dev, &[s, s], PadMode::Reflect, 0.0, 4.0)?.to_host(client),
+                ));
             }
             if f.laplacian {
-                out.push((format!("{name}: Laplacian of Gaussian σ {s}"), gaussian_laplace(client, &dev, &[s, s], PadMode::Reflect, 0.0, 4.0)?.to_host(client)));
+                out.push((
+                    format!("{name}: Laplacian of Gaussian σ {s}"),
+                    gaussian_laplace(client, &dev, &[s, s], PadMode::Reflect, 0.0, 4.0)?.to_host(client),
+                ));
             }
         }
     }
@@ -84,7 +99,15 @@ pub struct PixelClassifier {
 }
 
 /// Trains on the pixels `labels` marks (`0`: none, `k`: `classes[k − 1]`).
-pub fn train(client: &Client, channels: &[(String, &[f32])], w: usize, h: usize, labels: &[u8], classes: &[String], t: &PixelTraining) -> HistResult<PixelClassifier> {
+pub fn train(
+    client: &Client,
+    channels: &[(String, &[f32])],
+    w: usize,
+    h: usize,
+    labels: &[u8],
+    classes: &[String],
+    t: &PixelTraining,
+) -> HistResult<PixelClassifier> {
     let (f, max_per_class) = (&t.features, t.max_per_class);
     if labels.len() != w * h {
         return Err(invalid("the training labels do not cover the image"));
@@ -105,11 +128,22 @@ pub fn train(client: &Client, channels: &[(String, &[f32])], w: usize, h: usize,
         return Err(invalid("draw regions of at least two classes to train a pixel classifier"));
     }
     let forest = RandomForest::train(&x, &y, classes.len(), &t.forest)?;
-    Ok(PixelClassifier { features: f.clone(), channels: channels.iter().map(|(n, _)| n.clone()).collect(), classes: classes.to_vec(), forest })
+    Ok(PixelClassifier {
+        features: f.clone(),
+        channels: channels.iter().map(|(n, _)| n.clone()).collect(),
+        classes: classes.to_vec(),
+        forest,
+    })
 }
 
 /// The class map of an image (`k`: `classes[k − 1]`).
-pub fn classify(client: &Client, c: &PixelClassifier, channels: &[(String, &[f32])], w: usize, h: usize) -> HistResult<Vec<u8>> {
+pub fn classify(
+    client: &Client,
+    c: &PixelClassifier,
+    channels: &[(String, &[f32])],
+    w: usize,
+    h: usize,
+) -> HistResult<Vec<u8>> {
     let names: Vec<&String> = channels.iter().map(|(n, _)| n).collect();
     if names.len() != c.channels.len() || names.iter().zip(&c.channels).any(|(a, b)| *a != b) {
         return Err(invalid(format!("the classifier was trained on {:?}", c.channels)));
@@ -157,7 +191,17 @@ mod tests {
     /// Left half smooth and dim, right half bright with texture.
     fn trains_and_classifies_two_textures(client: &Client) {
         let (w, h) = (48, 32);
-        let img: Vec<f32> = (0..w * h).map(|i| if i % w < w / 2 { 0.2 } else if (i / w + i % w) % 2 == 0 { 0.9 } else { 0.5 }).collect();
+        let img: Vec<f32> = (0..w * h)
+            .map(|i| {
+                if i % w < w / 2 {
+                    0.2
+                } else if (i / w + i % w) % 2 == 0 {
+                    0.9
+                } else {
+                    0.5
+                }
+            })
+            .collect();
         let mut labels = vec![0u8; w * h];
         for y in 4..10 {
             for x in 2..10 {
@@ -167,9 +211,23 @@ mod tests {
         }
         let ch = [("Grey".to_string(), img.as_slice())];
         let classes = ["Background".to_string(), "Tissue".to_string()];
-        let c = train(client, &ch, w, h, &labels, &classes, &PixelTraining { forest: ForestSettings { trees: 10, ..ForestSettings::default() }, max_per_class: 500, ..PixelTraining::default() }).unwrap();
+        let c = train(
+            client,
+            &ch,
+            w,
+            h,
+            &labels,
+            &classes,
+            &PixelTraining {
+                forest: ForestSettings { trees: 10, ..ForestSettings::default() },
+                max_per_class: 500,
+                ..PixelTraining::default()
+            },
+        )
+        .unwrap();
         let map = classify(client, &c, &ch, w, h).unwrap();
-        let right = (0..w * h).filter(|&i| (i % w) >= 4 && (i % w) < w - 4 && (map[i] == 2) == (i % w >= w / 2)).count();
+        let right =
+            (0..w * h).filter(|&i| (i % w) >= 4 && (i % w) < w - 4 && (map[i] == 2) == (i % w >= w / 2)).count();
         let total = (0..w * h).filter(|&i| (i % w) >= 4 && (i % w) < w - 4).count();
         assert!(right as f64 / total as f64 > 0.9, "{}: {right} / {total}", client.name());
         let regions = class_regions(&map, Grid::new(w, h, [0.0, 0.0], 4.0), 2, 20.0, 20.0);

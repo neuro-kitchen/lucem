@@ -2,14 +2,14 @@
 
 use cubecl::prelude::*;
 use lucem_core::{
-    compute::LaunchGeometry,
-    element::{cast, ImageFloat, ImageInt},
-    memory::DeviceArray,
     Shape,
+    compute::LaunchGeometry,
+    element::{ImageFloat, ImageInt, cast},
+    memory::DeviceArray,
 };
 
 use crate::{
-    core::{check, elementwise, PadMode},
+    core::{PadMode, check, elementwise},
     error::{OpsError, OpsResult},
 };
 
@@ -41,11 +41,7 @@ pub fn to_u16<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> OpsResu
 }
 
 /// Rescale a unit floating-point array in `[0, 1]` to `u32` (`[0, max_val]`) on the device.
-pub fn to_u32<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-    max_val: f64,
-) -> OpsResult<DeviceArray<u32>> {
+pub fn to_u32<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, max_val: f64) -> OpsResult<DeviceArray<u32>> {
     let output = DeviceArray::<u32>::empty(client, input.shape().clone())?;
     elementwise::unit_float_to_uint_into(client, input, &output, max_val)?;
     Ok(output)
@@ -59,11 +55,7 @@ pub fn to_bool<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> OpsRes
 }
 
 /// Invert a floating-point image around `[0, max_val]` (`max_val - x`).
-pub fn invert<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-    max_val: f64,
-) -> OpsResult<DeviceArray<F>> {
+pub fn invert<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, max_val: f64) -> OpsResult<DeviceArray<F>> {
     let output = DeviceArray::<F>::empty(client, input.shape().clone())?;
     elementwise::scale_offset_into(client, input, &output, -1.0, max_val)?;
     Ok(output)
@@ -97,17 +89,7 @@ pub fn crop<E: Numeric + CubeElement>(
 
     let (in_d, in_h, in_w, z0, y0, x0, out_d, out_h, out_w) = match rank {
         1 => (1, 1, dims[0], 0, 0, crop_widths[0].0, 1, 1, out_dims[0]),
-        2 => (
-            1,
-            dims[0],
-            dims[1],
-            0,
-            crop_widths[0].0,
-            crop_widths[1].0,
-            1,
-            out_dims[0],
-            out_dims[1],
-        ),
+        2 => (1, dims[0], dims[1], 0, crop_widths[0].0, crop_widths[1].0, 1, out_dims[0], out_dims[1]),
         3 => (
             dims[0],
             dims[1],

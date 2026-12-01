@@ -4,10 +4,10 @@
 //! for small arrays / `f64`), matching linear percentile interpolation.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast_all, to_f64, ImageFloat};
-use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast_all, to_f64};
+use lucem_core::memory::DeviceArray;
 
 use super::kernels::radix_pass_hist_kernel;
 use crate::error::{OpsError, OpsResult};
@@ -62,11 +62,7 @@ pub fn kth_f32(client: &Client, input: &DeviceArray<f32>, k: usize) -> OpsResult
 }
 
 /// Computes exact percentiles (`q` in `0.0..=100.0`) with linear interpolation.
-pub fn percentiles<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-    qs: &[f64],
-) -> OpsResult<Vec<f64>> {
+pub fn percentiles<F: ImageFloat>(client: &Client, input: &DeviceArray<F>, qs: &[f64]) -> OpsResult<Vec<f64>> {
     if input.is_empty() {
         return Err(OpsError::EmptyInput("percentiles"));
     }

@@ -20,11 +20,7 @@ pub enum IoError {
     Json(#[from] serde_json::Error),
 
     #[error("invalid image dimensions {width}x{height}: {reason}")]
-    InvalidDimensions {
-        width: usize,
-        height: usize,
-        reason: &'static str,
-    },
+    InvalidDimensions { width: usize, height: usize, reason: &'static str },
 
     #[error("OME-Zarr decode error: {0}")]
     OmeZarr(String),

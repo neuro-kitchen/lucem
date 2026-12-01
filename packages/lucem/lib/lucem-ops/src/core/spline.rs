@@ -2,13 +2,13 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
+use super::PadMode;
 use super::check;
 use super::elementwise;
 use super::kernels::{sample_2d_kernel, spline_pole_1d_kernel};
-use super::PadMode;
 use crate::error::{OpsError, OpsResult};
 
 /// Returns the B-spline filter poles for interpolation `order` (`2..=5`).

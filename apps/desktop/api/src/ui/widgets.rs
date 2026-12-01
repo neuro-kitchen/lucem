@@ -5,17 +5,27 @@
 
 use std::rc::Rc;
 
+pub use crate::ui::scrub_input::{ScrubState, scrub_number};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, ActiveTheme as _, Icon, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{div, px, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, SharedString, StatefulInteractiveElement as _, Styled as _, Window};
-pub use crate::ui::scrub_input::{scrub_number, ScrubState};
-pub use kitchen_ui::widgets::{icon_button, row, scrub_field, scrub_label, slider, AccentChanged, AccentPicker, EmptyState, MenuSelect, OnSlide, OnStep, Section, SCRUB_PX};
+use gpui_kit::{
+    App, ElementId, InteractiveElement as _, IntoElement, ParentElement, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, div, px,
+};
+pub use kitchen_ui::widgets::{
+    AccentChanged, AccentPicker, EmptyState, MenuSelect, OnSlide, OnStep, SCRUB_PX, Section, icon_button, row,
+    scrub_field, scrub_label, slider,
+};
 
 /// Shared Lucem numeric scrub pill (`‹ value ›`): drag horizontally anywhere in the window to
 /// adjust smoothly (replaces the older `− value +` stepper across all panels and inspectors).
 /// For click-to-type inline editing as well, use [`scrub_number`] with a [`ScrubState`].
-pub fn stepper(id: impl Into<String>, value: impl Into<SharedString>, on_step: impl Fn(f32, &mut Window, &mut App) + 'static) -> impl IntoElement {
+pub fn stepper(
+    id: impl Into<String>,
+    value: impl Into<SharedString>,
+    on_step: impl Fn(f32, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     scrub_field(id, value, on_step, |_, _| {})
 }
 
@@ -23,7 +33,12 @@ use super::theme::{self, color};
 
 /// A slider over positions `0..count` (a position along an axis of an image). Dragging anywhere
 /// on the track sets the position.
-pub fn axis_slider(id: String, value: usize, count: usize, on_change: impl Fn(usize, &mut Window, &mut App) + 'static) -> impl IntoElement {
+pub fn axis_slider(
+    id: String,
+    value: usize,
+    count: usize,
+    on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     use std::cell::Cell;
     let bounds = Rc::new(Cell::new(gpui_kit::Bounds::<gpui_kit::Pixels>::default()));
     let on_change = Rc::new(on_change);
@@ -40,18 +55,34 @@ pub fn axis_slider(id: String, value: usize, count: usize, on_change: impl Fn(us
         .w_full()
         .h(px(18.))
         .cursor_pointer()
-        .child(gpui_kit::canvas(
-            move |b, _, _| keep.set(b),
-            move |b, _, window, _| {
-                let y = b.origin.y + px(b.size.height.as_f32() / 2.0 - 1.5);
-                let track = gpui_kit::Bounds { origin: gpui_kit::point(b.origin.x, y), size: gpui_kit::size(b.size.width, px(3.)) };
-                window.paint_quad(gpui_kit::fill(track, color::control()));
-                let filled = gpui_kit::Bounds { origin: track.origin, size: gpui_kit::size(px(b.size.width.as_f32() * frac), px(3.)) };
-                window.paint_quad(gpui_kit::fill(filled, color::accent_mark()));
-                let knob = gpui_kit::Bounds { origin: gpui_kit::point(b.origin.x + px(b.size.width.as_f32() * frac - 5.0), b.origin.y + px(b.size.height.as_f32() / 2.0 - 5.0)), size: gpui_kit::size(px(10.), px(10.)) };
-                window.paint_quad(gpui_kit::fill(knob, color::accent_hover()));
-            },
-        ).absolute().size_full())
+        .child(
+            gpui_kit::canvas(
+                move |b, _, _| keep.set(b),
+                move |b, _, window, _| {
+                    let y = b.origin.y + px(b.size.height.as_f32() / 2.0 - 1.5);
+                    let track = gpui_kit::Bounds {
+                        origin: gpui_kit::point(b.origin.x, y),
+                        size: gpui_kit::size(b.size.width, px(3.)),
+                    };
+                    window.paint_quad(gpui_kit::fill(track, color::control()));
+                    let filled = gpui_kit::Bounds {
+                        origin: track.origin,
+                        size: gpui_kit::size(px(b.size.width.as_f32() * frac), px(3.)),
+                    };
+                    window.paint_quad(gpui_kit::fill(filled, color::accent_mark()));
+                    let knob = gpui_kit::Bounds {
+                        origin: gpui_kit::point(
+                            b.origin.x + px(b.size.width.as_f32() * frac - 5.0),
+                            b.origin.y + px(b.size.height.as_f32() / 2.0 - 5.0),
+                        ),
+                        size: gpui_kit::size(px(10.), px(10.)),
+                    };
+                    window.paint_quad(gpui_kit::fill(knob, color::accent_hover()));
+                },
+            )
+            .absolute()
+            .size_full(),
+        )
         .on_mouse_down(gpui_kit::MouseButton::Left, move |e, w, cx| {
             cx.stop_propagation();
             on_down(at(e.position.x, down.get()), w, cx);
@@ -74,7 +105,14 @@ pub fn divider_v() -> impl IntoElement {
 }
 
 /// A clickable list row: icon, label, trailing text; highlighted when selected.
-pub fn list_row(id: impl Into<ElementId>, icon: Option<IconName>, label: impl Into<SharedString>, trailing: impl Into<SharedString>, selected: bool, cx: &App) -> gpui_kit::Stateful<gpui_kit::Div> {
+pub fn list_row(
+    id: impl Into<ElementId>,
+    icon: Option<IconName>,
+    label: impl Into<SharedString>,
+    trailing: impl Into<SharedString>,
+    selected: bool,
+    cx: &App,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
     let t = cx.theme();
     h_flex()
         .id(id)
@@ -109,7 +147,13 @@ pub fn format_length(px_len: f64, pixel_um: Option<f64>) -> String {
     match pixel_um {
         Some(um) => {
             let v = px_len * um;
-            if v >= 1000.0 { format!("{:.2} mm", v / 1000.0) } else if v >= 10.0 { format!("{v:.1} µm") } else { format!("{v:.2} µm") }
+            if v >= 1000.0 {
+                format!("{:.2} mm", v / 1000.0)
+            } else if v >= 10.0 {
+                format!("{v:.1} µm")
+            } else {
+                format!("{v:.2} µm")
+            }
         }
         None => format!("{px_len:.1} px"),
     }
@@ -137,7 +181,12 @@ pub fn sig3(v: f64) -> String {
 }
 
 /// A clickable chip label (for menus without a menu).
-pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, on_click: impl Fn(&mut Window, &mut App) + 'static) -> impl IntoElement {
+pub fn chip(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     div()
         .id(id)
         .px(px(theme::SM))

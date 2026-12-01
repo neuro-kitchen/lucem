@@ -59,10 +59,7 @@ pub fn integral_scan_into<F: ImageFloat>(
 }
 
 /// Allocates and returns the N-D integral image of `input`.
-pub fn integral_scan<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-) -> OpsResult<DeviceArray<F>> {
+pub fn integral_scan<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> OpsResult<DeviceArray<F>> {
     let output = DeviceArray::<F>::empty(client, input.shape().clone())?;
     let mut ws = Workspace::new(client);
     integral_scan_into(client, input, &output, &mut ws)?;

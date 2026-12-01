@@ -215,7 +215,9 @@ impl NodeKind {
     /// The image a source node reads.
     pub fn image(&self) -> Option<&str> {
         match self {
-            NodeKind::Source { image, .. } | NodeKind::Annotations { image, .. } | NodeKind::Model { image, .. } => Some(image),
+            NodeKind::Source { image, .. } | NodeKind::Annotations { image, .. } | NodeKind::Model { image, .. } => {
+                Some(image)
+            }
             _ => None,
         }
     }
@@ -305,16 +307,23 @@ impl GraphDoc {
     /// Feeds input `port` of `to` from `from` (replacing what that port had), if the types fit
     /// and it makes no loop.
     pub fn connect(&mut self, from: &str, to: &str, port: usize) -> Result<(), String> {
-        let (Some(a), Some(b)) = (self.node(from), self.node(to)) else { return Err(format!("no node {from:?} or {to:?}")) };
+        let (Some(a), Some(b)) = (self.node(from), self.node(to)) else {
+            return Err(format!("no node {from:?} or {to:?}"));
+        };
         let Some(out) = a.kind.output() else { return Err(format!("{from} has no output (views end a chain)")) };
         let ports = b.kind.inputs();
         let Some((want, name)) = ports.get(port).cloned() else {
-            return Err(if ports.is_empty() { format!("{to} takes no input") } else { format!("{to} has no input {}", port + 1) });
+            return Err(if ports.is_empty() {
+                format!("{to} takes no input")
+            } else {
+                format!("{to} has no input {}", port + 1)
+            });
         };
         if let Some(want) = want
-            && want != out {
-                return Err(format!("{to}'s {name} input takes {}, {from} gives {}", want.name(), out.name()));
-            }
+            && want != out
+        {
+            return Err(format!("{to}'s {name} input takes {}, {from} gives {}", want.name(), out.name()));
+        }
         if from == to || self.descendants(to).contains(from) {
             return Err("that connection would make a loop".into());
         }
@@ -328,7 +337,8 @@ impl GraphDoc {
     pub fn port_for(&self, from: &str, to: &str) -> Option<usize> {
         let out = self.node(from)?.kind.output()?;
         let ports = self.node(to)?.kind.inputs();
-        let fits: Vec<usize> = ports.iter().enumerate().filter(|(_, (t, _))| t.is_none_or(|t| t == out)).map(|(i, _)| i).collect();
+        let fits: Vec<usize> =
+            ports.iter().enumerate().filter(|(_, (t, _))| t.is_none_or(|t| t == out)).map(|(i, _)| i).collect();
         fits.iter().copied().find(|&p| self.input(to, p).is_none()).or(fits.first().copied())
     }
 
@@ -382,11 +392,18 @@ impl GraphDoc {
     /// The processing of channel `channel` of `image`: the steps after its source, in order
     /// (first output at each step), and the view at the end of the chain (when there is one).
     pub fn channel_chain(&self, image: &str, channel: usize) -> (Vec<String>, Option<String>) {
-        let Some(source) = self.nodes.iter().find(|n| matches!(&n.kind, NodeKind::Source { image: i, channel: c } if i == image && *c == channel)) else { return (Vec::new(), None) };
+        let Some(source) = self
+            .nodes
+            .iter()
+            .find(|n| matches!(&n.kind, NodeKind::Source { image: i, channel: c } if i == image && *c == channel))
+        else {
+            return (Vec::new(), None);
+        };
         let is_view = |id: &str| matches!(self.node(id).map(|n| &n.kind), Some(NodeKind::View { .. }));
         let (mut steps, mut view, mut cur) = (Vec::new(), None, source.id.clone());
         for _ in 0..64 {
-            let outs: Vec<String> = self.outputs(&cur).into_iter().filter(|(_, port)| *port == 0).map(|(to, _)| to.to_string()).collect();
+            let outs: Vec<String> =
+                self.outputs(&cur).into_iter().filter(|(_, port)| *port == 0).map(|(to, _)| to.to_string()).collect();
             if let Some(v) = outs.iter().find(|o| is_view(o)) {
                 view = Some(v.clone());
             }
@@ -405,9 +422,12 @@ impl GraphDoc {
         for c in 0..channels {
             let (steps, view) = self.channel_chain(image, c);
             let Some(view) = view else { continue };
-            let shown = matches!(self.node(&view).map(|n| &n.kind), Some(NodeKind::View { style, .. }) if style.visible);
+            let shown =
+                matches!(self.node(&view).map(|n| &n.kind), Some(NodeKind::View { style, .. }) if style.visible);
             let any_on = steps.iter().any(|id| match self.node(id).map(|n| &n.kind) {
-                Some(NodeKind::Op { enabled, .. }) | Some(NodeKind::Model { enabled, .. }) | Some(NodeKind::Script { enabled, .. }) => *enabled,
+                Some(NodeKind::Op { enabled, .. })
+                | Some(NodeKind::Model { enabled, .. })
+                | Some(NodeKind::Script { enabled, .. }) => *enabled,
                 _ => false,
             });
             if shown && any_on {
@@ -445,7 +465,10 @@ mod tests {
                 node("blur", op(Op::GaussianBlur { sigma: 2.0 })),
                 node("view", NodeKind::View { name: "Blur".into(), style: ViewStyle::default() }),
             ],
-            edges: vec![EdgeDoc { from: "src".into(), to: "blur".into(), port: 0 }, EdgeDoc { from: "blur".into(), to: "view".into(), port: 0 }],
+            edges: vec![
+                EdgeDoc { from: "src".into(), to: "blur".into(), port: 0 },
+                EdgeDoc { from: "blur".into(), to: "view".into(), port: 0 },
+            ],
         };
         assert_eq!(g.channel_chain("img", 1), (vec!["blur".to_string()], Some("view".to_string())));
         assert_eq!(g.processed_channels("img", 2).get(&1).map(String::as_str), Some("view"));
@@ -475,7 +498,14 @@ mod tests {
             ],
             ..GraphDoc::default()
         };
-        for (a, b, p) in [("dapi", "blur", 0), ("blur", "otsu", 0), ("otsu", "label", 0), ("label", "measure", 0), ("dapi", "measure", 1), ("measure", "table", 0)] {
+        for (a, b, p) in [
+            ("dapi", "blur", 0),
+            ("blur", "otsu", 0),
+            ("otsu", "label", 0),
+            ("label", "measure", 0),
+            ("dapi", "measure", 1),
+            ("measure", "table", 0),
+        ] {
             g.connect(a, b, p).unwrap();
         }
         g

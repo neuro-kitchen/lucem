@@ -27,11 +27,7 @@ pub fn frangi_2d_scale_kernel<F: lucem_core::element::ImageFloat>(
         let l1 = if a1 <= a2 { e1 } else { e2 };
         let l2 = if a1 <= a2 { e2 } else { e1 };
 
-        let valid = if comptime!(black_ridges) {
-            l2 > F::new(0.0f32)
-        } else {
-            l2 < F::new(0.0f32)
-        };
+        let valid = if comptime!(black_ridges) { l2 > F::new(0.0f32) } else { l2 < F::new(0.0f32) };
         if valid {
             let abs_l2 = F::max(F::abs(l2), F::new(1e-10f32));
             let rb = l1 / abs_l2;

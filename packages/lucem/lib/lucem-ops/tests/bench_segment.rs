@@ -1,14 +1,9 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::segment`.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
 use lucem_ops::segment::{
-    chan_vese, clear_border, expand_labels, find_boundaries, slic, watershed, BoundaryMode,
-    ChanVeseOptions, SlicOptions, WatershedOptions,
+    BoundaryMode, ChanVeseOptions, SlicOptions, WatershedOptions, chan_vese, clear_border, expand_labels,
+    find_boundaries, slic, watershed,
 };
 
 fn bench_segment_suite(client: &Client) {
@@ -33,28 +28,10 @@ fn bench_segment_suite(client: &Client) {
         let _ = clear_border(client, &markers, 0, 0).unwrap();
     });
     let slic_t = time_device(client, iters, || {
-        let _ = slic(
-            client,
-            &arr,
-            &SlicOptions {
-                n_segments: 16,
-                max_iter: 3,
-                ..SlicOptions::default()
-            },
-        )
-        .unwrap();
+        let _ = slic(client, &arr, &SlicOptions { n_segments: 16, max_iter: 3, ..SlicOptions::default() }).unwrap();
     });
     let cv_t = time_device(client, iters, || {
-        let _ = chan_vese(
-            client,
-            &arr,
-            None,
-            &ChanVeseOptions {
-                max_iter: 5,
-                ..ChanVeseOptions::default()
-            },
-        )
-        .unwrap();
+        let _ = chan_vese(client, &arr, None, &ChanVeseOptions { max_iter: 5, ..ChanVeseOptions::default() }).unwrap();
     });
 
     eprintln!(

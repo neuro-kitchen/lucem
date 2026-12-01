@@ -12,7 +12,7 @@
 
 use std::time::Instant;
 
-use crate::{InstanSeg, Tiling, Timings, SHAPE_STEP};
+use crate::{InstanSeg, SHAPE_STEP, Tiling, Timings};
 
 /// Image sides [`bench`] times by default (pixels at the model's 0.5 µm).
 pub const DEFAULT_SIZES: [usize; 4] = [512, 1024, 2048, 4096];
@@ -110,13 +110,21 @@ pub struct BenchRow {
 }
 
 /// Times square synthetic images of each side, `runs` times each after the first.
-pub fn bench(model: &InstanSeg, sides: &[usize], runs: usize, tiling: Tiling, mut progress: impl FnMut(&BenchRow)) -> Result<Vec<BenchRow>, String> {
+pub fn bench(
+    model: &InstanSeg,
+    sides: &[usize],
+    runs: usize,
+    tiling: Tiling,
+    mut progress: impl FnMut(&BenchRow),
+) -> Result<Vec<BenchRow>, String> {
     let c = model.spec.channels;
     let mut rows = Vec::new();
     for &side in sides {
         let pixels = synthetic(side, side, c);
         let (_, found, cold) = model.segment_timed(&pixels, side, side, tiling, &mut |_, _| {})?;
-        let mut warm: Vec<Timings> = (0..runs.max(1)).map(|_| model.segment_timed(&pixels, side, side, tiling, &mut |_, _| {}).map(|r| r.2)).collect::<Result<_, _>>()?;
+        let mut warm: Vec<Timings> = (0..runs.max(1))
+            .map(|_| model.segment_timed(&pixels, side, side, tiling, &mut |_, _| {}).map(|r| r.2))
+            .collect::<Result<_, _>>()?;
         warm.sort_by(|a, b| a.total().total_cmp(&b.total()));
         let row = BenchRow { side, nuclei: found.len(), cold, warm: warm[warm.len() / 2], runs: warm.len() };
         progress(&row);

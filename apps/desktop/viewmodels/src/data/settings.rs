@@ -54,13 +54,26 @@ segment = ""            # the Segment tool's model (a plugin's model id); "" is 
 "##;
 
 /// What `settings.toml` may hold: (section, keys).
-const KNOWN: &[(&str, &[&str])] = &[("appearance", &["theme", "accent", "font_size", "pasteboard"]), ("compute", &["runtime", "memory", "tile_threads"]), ("models", &["segment"])];
+const KNOWN: &[(&str, &[&str])] = &[
+    ("appearance", &["theme", "accent", "font_size", "pasteboard"]),
+    ("compute", &["runtime", "memory", "tile_threads"]),
+    ("models", &["segment"]),
+];
 
 const PASTEBOARDS: [&str; 3] = ["grey", "dark", "light"];
 
 impl Settings {
     pub fn from_prefs(p: &Prefs) -> Self {
-        Self { theme: p.theme, accent: p.accent, font_size: p.font_size, pasteboard: p.pasteboard.min(2), runtime: p.runtime.clone().filter(|r| !r.is_empty()), memory: p.memory.clone().filter(|m| !m.is_empty()), tile_threads: p.tile_threads, segment_model: p.ml_model.clone().filter(|m| !m.is_empty()) }
+        Self {
+            theme: p.theme,
+            accent: p.accent,
+            font_size: p.font_size,
+            pasteboard: p.pasteboard.min(2),
+            runtime: p.runtime.clone().filter(|r| !r.is_empty()),
+            memory: p.memory.clone().filter(|m| !m.is_empty()),
+            tile_threads: p.tile_threads,
+            segment_model: p.ml_model.clone().filter(|m| !m.is_empty()),
+        }
     }
 
     pub fn apply_to(&self, p: &mut Prefs) {
@@ -108,13 +121,16 @@ impl Settings {
             None | Some("dark") => {}
             Some("system") => out.theme = None,
             Some("light") => out.theme = Some(false),
-            Some(other) => notices.push(format!("settings.toml: appearance.theme {other:?} is not \"system\", \"dark\" or \"light\"")),
+            Some(other) => notices
+                .push(format!("settings.toml: appearance.theme {other:?} is not \"system\", \"dark\" or \"light\"")),
         }
         match text_of("appearance", "accent", &mut notices).as_deref() {
             None | Some("app") | Some("") => {}
             Some(colour) => match kitchen_ui::Rgb::parse(colour) {
                 Some(rgb) => out.accent = Some(rgb),
-                None => notices.push(format!("settings.toml: appearance.accent {colour:?} is not \"app\" or \"#rrggbb\"")),
+                None => {
+                    notices.push(format!("settings.toml: appearance.accent {colour:?} is not \"app\" or \"#rrggbb\""))
+                }
             },
         }
         if let Some(v) = get("appearance", "font_size") {
@@ -127,7 +143,9 @@ impl Settings {
             None => {}
             Some(name) => match PASTEBOARDS.iter().position(|p| *p == name) {
                 Some(i) => out.pasteboard = i as u8,
-                None => notices.push(format!("settings.toml: appearance.pasteboard {name:?} is not \"grey\", \"dark\" or \"light\"")),
+                None => notices.push(format!(
+                    "settings.toml: appearance.pasteboard {name:?} is not \"grey\", \"dark\" or \"light\""
+                )),
             },
         }
         match text_of("compute", "runtime", &mut notices).as_deref() {
@@ -140,7 +158,9 @@ impl Settings {
                 if lucem_core::memory::parse_bytes(size).is_some() {
                     out.memory = Some(size.to_string());
                 } else {
-                    notices.push(format!("settings.toml: compute.memory {size:?} is not \"automatic\" or a size like \"8GiB\""));
+                    notices.push(format!(
+                        "settings.toml: compute.memory {size:?} is not \"automatic\" or a size like \"8GiB\""
+                    ));
                 }
             }
         }
@@ -160,14 +180,23 @@ impl Settings {
     /// `current` (the file as it is; empty or unreadable: the commented template) with these
     /// values, comments and order kept.
     pub fn write_into(&self, current: &str) -> String {
-        let mut doc: DocumentMut = current.parse().ok().filter(|_| !current.trim().is_empty()).unwrap_or_else(|| TEMPLATE.parse().expect("the template is TOML"));
+        let mut doc: DocumentMut = current
+            .parse()
+            .ok()
+            .filter(|_| !current.trim().is_empty())
+            .unwrap_or_else(|| TEMPLATE.parse().expect("the template is TOML"));
         let theme = match self.theme {
             None => "system",
             Some(true) => "dark",
             Some(false) => "light",
         };
         set(&mut doc, "appearance", "theme", theme.into());
-        set(&mut doc, "appearance", "accent", self.accent.map(|c| format!("#{:06x}", c.0)).unwrap_or_else(|| "app".into()).into());
+        set(
+            &mut doc,
+            "appearance",
+            "accent",
+            self.accent.map(|c| format!("#{:06x}", c.0)).unwrap_or_else(|| "app".into()).into(),
+        );
         set(&mut doc, "appearance", "font_size", (self.font_size as f64).into());
         set(&mut doc, "appearance", "pasteboard", PASTEBOARDS[self.pasteboard.min(2) as usize].into());
         set(&mut doc, "compute", "runtime", self.runtime.clone().unwrap_or_else(|| "automatic".into()).into());
@@ -213,7 +242,16 @@ mod tests {
 
     #[test]
     fn settings_round_trip_and_keep_the_comments() {
-        let s = Settings { theme: Some(false), accent: Some(kitchen_ui::Rgb(0x2b7f86)), font_size: 14.0, pasteboard: 2, runtime: Some("cuda".into()), memory: Some("8GiB".into()), tile_threads: 4, segment_model: Some("sam2-tiny".into()) };
+        let s = Settings {
+            theme: Some(false),
+            accent: Some(kitchen_ui::Rgb(0x2b7f86)),
+            font_size: 14.0,
+            pasteboard: 2,
+            runtime: Some("cuda".into()),
+            memory: Some("8GiB".into()),
+            tile_threads: 4,
+            segment_model: Some("sam2-tiny".into()),
+        };
         let text = s.write_into("");
         // The value changes; the comment after it stays
         assert!(text.contains("theme = \"light\"") && text.contains("# \"system\" | \"dark\" | \"light\""), "{text}");
@@ -235,7 +273,10 @@ mod tests {
 
     #[test]
     fn what_is_not_understood_keeps_its_default_and_is_named() {
-        let (s, notices) = Settings::parse("[appearance]\ntheme = \"blue\"\nfont_size = 90\npasteboard = \"pink\"\nfont = 3\n[colours]\n").unwrap();
+        let (s, notices) = Settings::parse(
+            "[appearance]\ntheme = \"blue\"\nfont_size = 90\npasteboard = \"pink\"\nfont = 3\n[colours]\n",
+        )
+        .unwrap();
         assert_eq!(s, Settings::default());
         assert_eq!(notices.len(), 5, "{notices:?}");
         assert!(Settings::parse("[appearance\n").is_err());

@@ -47,18 +47,32 @@ impl Hierarchy {
             .map(|a| {
                 let outline = a.shape.outline();
                 let bounds = lucem::objects::polygon::bounds(&outline);
-                Region { id: a.id.clone(), class: a.class.clone(), area: a.shape.area().unwrap_or(0.0), outline, bounds }
+                Region {
+                    id: a.id.clone(),
+                    class: a.class.clone(),
+                    area: a.shape.area().unwrap_or(0.0),
+                    outline,
+                    bounds,
+                }
             })
             .collect();
         regions.sort_by(|a, b| b.area.total_cmp(&a.area));
         // The smallest region holding `p` (regions are largest first: the last that holds it)
-        let smallest = |p: [f64; 2], skip: Option<usize>| regions.iter().enumerate().filter(|(i, r)| Some(*i) != skip && r.holds(p)).last().map(|(_, r)| r.id.clone());
+        let smallest = |p: [f64; 2], skip: Option<usize>| {
+            regions.iter().enumerate().filter(|(i, r)| Some(*i) != skip && r.holds(p)).last().map(|(_, r)| r.id.clone())
+        };
         let mut region_parent = HashMap::new();
         for (i, r) in regions.iter().enumerate() {
             // A region is inside another when its centre and every corner of its bounds are,
             // and the other is larger
             let c = lucem::objects::polygon::centroid(&r.outline);
-            let parent = regions.iter().enumerate().take(i).filter(|(_, o)| o.area > r.area && o.holds(c) && r.outline.iter().all(|p| o.holds(*p))).last().map(|(_, o)| o.id.clone());
+            let parent = regions
+                .iter()
+                .enumerate()
+                .take(i)
+                .filter(|(_, o)| o.area > r.area && o.holds(c) && r.outline.iter().all(|p| o.holds(*p)))
+                .last()
+                .map(|(_, o)| o.id.clone());
             region_parent.insert(r.id.clone(), parent);
         }
         // Many objects: their regions found in parallel on native (a browser page has no rayon
@@ -93,7 +107,9 @@ impl Hierarchy {
         let mut i = 0;
         while i < out.len() {
             let cur = out[i].clone();
-            out.extend(self.region_parent.iter().filter(|(_, p)| p.as_deref() == Some(cur.as_str())).map(|(k, _)| k.clone()));
+            out.extend(
+                self.region_parent.iter().filter(|(_, p)| p.as_deref() == Some(cur.as_str())).map(|(k, _)| k.clone()),
+            );
             i += 1;
         }
         out
@@ -120,13 +136,30 @@ mod tests {
     use crate::annotation::Shape;
 
     fn rect(id: &str, x: f64, y: f64, w: f64, h: f64) -> Annotation {
-        Annotation { id: id.into(), image: "img".into(), shape: Shape::Rect { x, y, w, h }, class: "Region".into(), note: String::new(), z: None }
+        Annotation {
+            id: id.into(),
+            image: "img".into(),
+            shape: Shape::Rect { x, y, w, h },
+            class: "Region".into(),
+            note: String::new(),
+            z: None,
+        }
     }
 
     #[test]
     fn regions_nest_and_cells_belong_to_the_smallest() {
-        let anns = [rect("tissue", 0.0, 0.0, 100.0, 100.0), rect("tumor", 10.0, 10.0, 30.0, 30.0), rect("apart", 200.0, 0.0, 10.0, 10.0)];
-        let cell = |x: f64, y: f64| HistObject::new(0, lucem::objects::ObjectKind::Cell, vec![[x - 1.0, y - 1.0], [x + 1.0, y - 1.0], [x + 1.0, y + 1.0], [x - 1.0, y + 1.0]]);
+        let anns = [
+            rect("tissue", 0.0, 0.0, 100.0, 100.0),
+            rect("tumor", 10.0, 10.0, 30.0, 30.0),
+            rect("apart", 200.0, 0.0, 10.0, 10.0),
+        ];
+        let cell = |x: f64, y: f64| {
+            HistObject::new(
+                0,
+                lucem::objects::ObjectKind::Cell,
+                vec![[x - 1.0, y - 1.0], [x + 1.0, y - 1.0], [x + 1.0, y + 1.0], [x - 1.0, y + 1.0]],
+            )
+        };
         let objects = [cell(20.0, 20.0), cell(80.0, 80.0), cell(500.0, 500.0)];
         let h = Hierarchy::build(anns.iter(), &objects);
         assert_eq!(h.region_parent["tumor"].as_deref(), Some("tissue"));

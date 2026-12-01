@@ -4,8 +4,8 @@
 //! interpreter startup and heavy ML framework imports (`torch`, `scipy`, `numpy`) on every tile
 //! or pan/zoom, while still isolating user code in a separate OS process.
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
@@ -215,7 +215,8 @@ impl WarmWorker {
         if n == 0 {
             return Err("warm python worker exited unexpectedly".into());
         }
-        let resp: serde_json::Value = serde_json::from_str(line.trim()).map_err(|e| format!("invalid worker reply: {e}"))?;
+        let resp: serde_json::Value =
+            serde_json::from_str(line.trim()).map_err(|e| format!("invalid worker reply: {e}"))?;
         if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
             Ok(())
         } else {
@@ -250,7 +251,12 @@ pub fn restart_python_workers() {
 
 /// Runs `script` in `folder` inside the warm worker keyed by `env_key`, spawning or transparently
 /// respawning once if the worker died.
-pub fn run_in_warm_worker(env_key: &str, make_cmd: &dyn Fn() -> Command, script: &Path, folder: &Path) -> Result<(), String> {
+pub fn run_in_warm_worker(
+    env_key: &str,
+    make_cmd: &dyn Fn() -> Command,
+    script: &Path,
+    folder: &Path,
+) -> Result<(), String> {
     let mut pool = crate::platform::lock(warm_workers());
     let run_once = |pool: &mut HashMap<String, WarmWorker>| -> Result<(), String> {
         if !pool.contains_key(env_key) {

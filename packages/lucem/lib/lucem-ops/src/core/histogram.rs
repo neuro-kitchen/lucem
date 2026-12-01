@@ -4,10 +4,10 @@
 //! [`DeviceArray<u32>`] along with bin centers.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat, ImageInt};
-use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, ImageInt, cast};
+use lucem_core::memory::DeviceArray;
 
 use super::kernels::{histogram_float_kernel, histogram_uint_kernel};
 use super::reduce;
@@ -24,10 +24,7 @@ pub fn histogram_ranged_device<F: ImageFloat>(
         return Err(OpsError::EmptyInput("histogram"));
     }
     if nbins == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "nbins",
-            reason: "nbins must be at least 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "nbins", reason: "nbins must be at least 1".to_string() });
     }
     let bins = DeviceArray::<u32>::zeros(client, Shape::vector(nbins))?;
     let span = (range.1 - range.0).max(f64::EPSILON);
@@ -75,10 +72,7 @@ pub fn histogram_uint_device<I: ImageInt>(
     nbins: usize,
 ) -> OpsResult<DeviceArray<u32>> {
     if nbins == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "nbins",
-            reason: "nbins must be at least 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "nbins", reason: "nbins must be at least 1".to_string() });
     }
     let bins = DeviceArray::<u32>::zeros(client, Shape::vector(nbins))?;
     if input.is_empty() {

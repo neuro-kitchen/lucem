@@ -1,16 +1,9 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::intensity` and `lucem_ops::color`.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
 use lucem_ops::{
-    color::{ciede2000, rgb_to_hsv, rgb_to_lab, unmix_stains, StainPreset},
-    intensity::{
-        add_noise, clahe, equalize_hist, rescale_range, ClaheSettings, IntensityRange, NoiseModel,
-    },
+    color::{StainPreset, ciede2000, rgb_to_hsv, rgb_to_lab, unmix_stains},
+    intensity::{ClaheSettings, IntensityRange, NoiseModel, add_noise, clahe, equalize_hist, rescale_range},
 };
 
 fn bench_intensity_suite(client: &Client) {
@@ -30,22 +23,10 @@ fn bench_intensity_suite(client: &Client) {
         let _ = clahe(client, &arr, ClaheSettings::default()).unwrap();
     });
     let noise_t = time_device(client, iters, || {
-        let _ = add_noise(
-            client,
-            &arr,
-            NoiseModel::Gaussian {
-                mean: 0.0,
-                std: 0.05,
-            },
-            42,
-            true,
-        )
-        .unwrap();
+        let _ = add_noise(client, &arr, NoiseModel::Gaussian { mean: 0.0, std: 0.05 }, 42, true).unwrap();
     });
 
-    let rgb_data: Vec<f32> = (0..(h * w * 3))
-        .map(|i| ((i * 13) % 256) as f32 / 255.0)
-        .collect();
+    let rgb_data: Vec<f32> = (0..(h * w * 3)).map(|i| ((i * 13) % 256) as f32 / 255.0).collect();
     let rgb = DeviceArray::from_host(client, Shape::new([h, w, 3]), rgb_data).unwrap();
     let hsv_t = time_device(client, iters, || {
         let _ = rgb_to_hsv(client, &rgb).unwrap();

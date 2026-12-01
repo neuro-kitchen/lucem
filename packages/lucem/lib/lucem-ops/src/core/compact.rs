@@ -2,18 +2,15 @@
 //! C-contiguous raster order.
 
 use cubecl::prelude::*;
+use lucem_core::Shape;
 use lucem_core::compute::LaunchGeometry;
 use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
 
 use super::kernels::flag_nonzero_kernel;
 use crate::error::OpsResult;
 
 /// Flags non-zero elements of `input` into a `u32` device array (`1` for non-zero, `0` for zero).
-pub fn flag_nonzero<E: Numeric + CubeElement>(
-    client: &Client,
-    input: &DeviceArray<E>,
-) -> OpsResult<DeviceArray<u32>> {
+pub fn flag_nonzero<E: Numeric + CubeElement>(client: &Client, input: &DeviceArray<E>) -> OpsResult<DeviceArray<u32>> {
     let flags = DeviceArray::<u32>::zeros(client, input.shape().clone())?;
     if input.is_empty() {
         return Ok(flags);

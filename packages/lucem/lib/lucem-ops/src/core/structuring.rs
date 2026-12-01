@@ -5,8 +5,8 @@
 //! offsets on the device through [`DeviceCache`].
 
 use cubecl::prelude::*;
-use lucem_core::memory::{DeviceArray, DeviceCache};
 use lucem_core::Shape;
+use lucem_core::memory::{DeviceArray, DeviceCache};
 
 use crate::error::{OpsError, OpsResult};
 
@@ -62,10 +62,7 @@ impl StructuringElement {
     /// $\sum_d |\Delta_d|^2 \le \text{connectivity}$ (`connectivity` in `1..=ndim`).
     pub fn connectivity(ndim: usize, connectivity: usize) -> OpsResult<Self> {
         if ndim == 0 {
-            return Err(OpsError::InvalidParameter {
-                name: "ndim",
-                reason: "ndim must be at least 1".to_string(),
-            });
+            return Err(OpsError::InvalidParameter { name: "ndim", reason: "ndim must be at least 1".to_string() });
         }
         let conn = connectivity.clamp(1, ndim);
         let dims = vec![3usize; ndim];
@@ -237,9 +234,8 @@ impl StructuringElement {
         let n_active = coords.len();
         let ndim = self.ndim();
         let key = format!("se-{:?}-{:?}-{n_active}", self.dims(), origins);
-        OFFSET_CACHE.get_or_upload(client, &key, Shape::new([n_active, ndim]), || {
-            coords.into_iter().flatten().collect()
-        })
+        OFFSET_CACHE
+            .get_or_upload(client, &key, Shape::new([n_active, ndim]), || coords.into_iter().flatten().collect())
     }
 }
 

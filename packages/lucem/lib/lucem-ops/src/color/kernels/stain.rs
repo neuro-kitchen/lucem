@@ -21,10 +21,8 @@ pub(crate) fn unmix_stains_kernel<F: lucem_core::element::ImageFloat>(
         let od_b = -F::ln(F::max(rgb[base + 2usize], eps)) / ln10;
 
         stains[base] = od_r * inv_mat[0usize] + od_g * inv_mat[3usize] + od_b * inv_mat[6usize];
-        stains[base + 1usize] =
-            od_r * inv_mat[1usize] + od_g * inv_mat[4usize] + od_b * inv_mat[7usize];
-        stains[base + 2usize] =
-            od_r * inv_mat[2usize] + od_g * inv_mat[5usize] + od_b * inv_mat[8usize];
+        stains[base + 1usize] = od_r * inv_mat[1usize] + od_g * inv_mat[4usize] + od_b * inv_mat[7usize];
+        stains[base + 2usize] = od_r * inv_mat[2usize] + od_g * inv_mat[5usize] + od_b * inv_mat[8usize];
     }
 }
 

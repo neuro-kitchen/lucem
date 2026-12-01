@@ -18,13 +18,16 @@ use std::sync::Arc;
 use web_time::Instant;
 
 use gpui_kit::RenderImage;
+use lucem::io::Pyramid;
+use lucem_core::Shape;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
-use lucem::io::Pyramid;
+use lucem_operations::{
+    EvalCache, EvalTimings, Op, Plan, PortType, Value, align_region, at_downsample, crop_and_download, evaluate,
+    evaluate_all, evaluate_cached, halo,
+};
 use lucem_ops::measure::RegionFeatures;
-use lucem_operations::{align_region, at_downsample, crop_and_download, evaluate, evaluate_all, evaluate_cached, halo, EvalCache, EvalTimings, Op, Plan, PortType, Value};
-use lucem_view::{render_layer, ColormapLut, LayerStyle};
+use lucem_view::{ColormapLut, LayerStyle, render_layer};
 
 use crate::domain::annotation::rasterize;
 use crate::domain::graph::{NodeKind, ViewStyle};
@@ -121,18 +124,41 @@ fn level_under(py: &Pyramid, side: usize) -> usize {
 /// source node.
 #[allow(clippy::too_many_arguments)]
 /// `whole`: the whole-image pass (coarse level) rather than the view's region.
-fn node_value(client: &Client, doc: &ProjectDoc, plan: &Plan, py: &Pyramid, image: &str, id: &str, level: usize, z: usize, region: (usize, usize, usize, usize), whole: bool) -> Result<Value, String> {
+fn node_value(
+    client: &Client,
+    doc: &ProjectDoc,
+    plan: &Plan,
+    py: &Pyramid,
+    image: &str,
+    id: &str,
+    level: usize,
+    z: usize,
+    region: (usize, usize, usize, usize),
+    whole: bool,
+) -> Result<Value, String> {
     let Some(NodeKind::Script { path, inputs, output, params, enabled }) = doc.graph.node(id).map(|n| &n.kind) else {
         return source_value(client, doc, py, image, id, level, z, region, whole);
     };
-    let name = std::path::Path::new(path).file_name().map_or_else(|| id.to_string(), |n| n.to_string_lossy().into_owned());
+    let name =
+        std::path::Path::new(path).file_name().map_or_else(|| id.to_string(), |n| n.to_string_lossy().into_owned());
     let feeds = doc.graph.inputs(id);
     let mut host = Vec::with_capacity(inputs.len());
     for (i, port) in inputs.iter().enumerate() {
-        let from = feeds.get(i).cloned().flatten().ok_or_else(|| format!("{name} ({id}): its {} input is not connected", port.name))?;
-        let v = evaluate(client, plan, &from, &mut |sid: &str| node_value(client, doc, plan, py, image, sid, level, z, region, whole))?;
+        let from = feeds
+            .get(i)
+            .cloned()
+            .flatten()
+            .ok_or_else(|| format!("{name} ({id}): its {} input is not connected", port.name))?;
+        let v = evaluate(client, plan, &from, &mut |sid: &str| {
+            node_value(client, doc, plan, py, image, sid, level, z, region, whole)
+        })?;
         if v.port() != port.port {
-            return Err(format!("{name} ({id}): its {} input takes {}, {from} gives {}", port.name, port.port.name(), v.port().name()));
+            return Err(format!(
+                "{name} ({id}): its {} input takes {}, {from} gives {}",
+                port.name,
+                port.port.name(),
+                v.port().name()
+            ));
         }
         // Off: the first input passes through when it is what the script gives
         if !enabled && i == 0 && v.port() == *output {
@@ -148,20 +174,37 @@ fn node_value(client: &Client, doc: &ProjectDoc, plan: &Plan, py: &Pyramid, imag
     let out = crate::data::script::run_node(std::path::Path::new(path), &host, params, *output)?;
     let (rw, rh) = host.first().map_or((region.2, region.3), |a| (a.2.width, a.2.height));
     if (out.width, out.height) != (rw, rh) {
-        return Err(format!("{name} returned {} × {} px; it must keep the size of its input ({rw} × {rh})", out.width, out.height));
+        return Err(format!(
+            "{name} returned {} × {} px; it must keep the size of its input ({rw} × {rh})",
+            out.width, out.height
+        ));
     }
     let shape = Shape::new([out.height, out.width]);
     match output {
         PortType::Image => DeviceArray::from_host(client, shape, out.data).map(Value::Image),
-        PortType::Mask => DeviceArray::from_host(client, shape, out.data.iter().map(|&v| u32::from(v != 0.0)).collect()).map(Value::Mask),
-        _ => DeviceArray::from_host(client, shape, out.data.iter().map(|&v| v.max(0.0) as u32).collect()).map(Value::Labels),
+        PortType::Mask => {
+            DeviceArray::from_host(client, shape, out.data.iter().map(|&v| u32::from(v != 0.0)).collect())
+                .map(Value::Mask)
+        }
+        _ => DeviceArray::from_host(client, shape, out.data.iter().map(|&v| v.max(0.0) as u32).collect())
+            .map(Value::Labels),
     }
     .map_err(|e| e.to_string())
 }
 
 /// A source node's raster over a region of `level`.
 #[allow(clippy::too_many_arguments)]
-fn source_value(client: &Client, doc: &ProjectDoc, py: &Pyramid, image: &str, id: &str, level: usize, z: usize, (x0, y0, w, h): (usize, usize, usize, usize), whole: bool) -> Result<Value, String> {
+fn source_value(
+    client: &Client,
+    doc: &ProjectDoc,
+    py: &Pyramid,
+    image: &str,
+    id: &str,
+    level: usize,
+    z: usize,
+    (x0, y0, w, h): (usize, usize, usize, usize),
+    whole: bool,
+) -> Result<Value, String> {
     let node = doc.graph.node(id).ok_or_else(|| format!("no node {id}"))?;
     let ds = py.levels[level].downsample;
     match &node.kind {
@@ -199,12 +242,19 @@ fn source_value(client: &Client, doc: &ProjectDoc, py: &Pyramid, image: &str, id
             }
             // Models run only when asked (Run in the Inspector); otherwise their last run is drawn
             // where it lies, and nothing runs on a pan, a zoom or another node's change
-            let signature = format!("{id}|{}", serde_json::to_string(&doc.graph.node(id).map(|n| &n.kind)).unwrap_or_default());
+            let signature =
+                format!("{id}|{}", serde_json::to_string(&doc.graph.node(id).map(|n| &n.kind)).unwrap_or_default());
             let asked = !whole && crate::data::model_node::take_armed(id);
             if !asked {
                 let ds = py.levels[level].downsample;
                 return match crate::data::model_node::last_run(&signature) {
-                    Some(run) => DeviceArray::from_host(client, Shape::new([h, w]), crate::data::model_node::sample(&run, (x0, y0, w, h), ds)).map(Value::Labels).map_err(|e| e.to_string()),
+                    Some(run) => DeviceArray::from_host(
+                        client,
+                        Shape::new([h, w]),
+                        crate::data::model_node::sample(&run, (x0, y0, w, h), ds),
+                    )
+                    .map(Value::Labels)
+                    .map_err(|e| e.to_string()),
                     None => Err(format!("{model} has not run: press Run in its Inspector")),
                 };
             }
@@ -215,7 +265,9 @@ fn source_value(client: &Client, doc: &ProjectDoc, py: &Pyramid, image: &str, id
                 Some(r) => {
                     let found: Vec<_> = doc.annotations_of(image).filter(|a| r.matches(a) && a.on_plane(z)).collect();
                     if found.is_empty() {
-                        return Err(format!("{model} ({id}): no region annotation for its region of interest on this plane"));
+                        return Err(format!(
+                            "{model} ({id}): no region annotation for its region of interest on this plane"
+                        ));
                     }
                     found
                 }
@@ -224,7 +276,13 @@ fn source_value(client: &Client, doc: &ProjectDoc, py: &Pyramid, image: &str, id
             let (sx, sy, sw, sh) = if rois.is_empty() {
                 (x0, y0, w, h)
             } else {
-                let b = rois.iter().map(|a| a.shape.outline()).flatten().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1])));
+                let b = rois
+                    .iter()
+                    .map(|a| a.shape.outline())
+                    .flatten()
+                    .fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
+                        (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1]))
+                    });
                 // In level pixels, with a margin, clipped to the asked region
                 let pad = 16.0;
                 let bx0 = ((b.0 / ds - pad).floor().max(x0 as f64)) as usize;
@@ -233,7 +291,9 @@ fn source_value(client: &Client, doc: &ProjectDoc, py: &Pyramid, image: &str, id
                 let by1 = ((b.3 / ds + pad).ceil().min((y0 + h) as f64)).max(0.0) as usize;
                 if bx1 <= bx0 || by1 <= by0 {
                     // Outside the region of interest: nothing to run
-                    return DeviceArray::from_host(client, Shape::new([h, w]), vec![0u32; w * h]).map(Value::Labels).map_err(|e| e.to_string());
+                    return DeviceArray::from_host(client, Shape::new([h, w]), vec![0u32; w * h])
+                        .map(Value::Labels)
+                        .map_err(|e| e.to_string());
                 }
                 (bx0, by0, bx1 - bx0, by1 - by0)
             };
@@ -243,10 +303,24 @@ fn source_value(client: &Client, doc: &ProjectDoc, py: &Pyramid, image: &str, id
                 .iter()
                 .map(|&c| {
                     let top = py.channels.get(c).map_or(1.0, |ch| ch.range.1.max(1e-6));
-                    py.read_region_at(level, c, plane, sx, sy, sw, sh).map(|v| v.into_iter().map(|x| x / top).collect()).map_err(|e| e.to_string())
+                    py.read_region_at(level, c, plane, sx, sy, sw, sh)
+                        .map(|v| v.into_iter().map(|x| x / top).collect())
+                        .map_err(|e| e.to_string())
                 })
                 .collect::<Result<_, _>>()?;
-            let mut sub = crate::data::model_node::run(doc, image, model, prompts.as_deref(), &planes, sw, sh, z, (sx, sy, sw, sh), ds, py.pixel_size_um.map(|u| u * ds))?;
+            let mut sub = crate::data::model_node::run(
+                doc,
+                image,
+                model,
+                prompts.as_deref(),
+                &planes,
+                sw,
+                sh,
+                z,
+                (sx, sy, sw, sh),
+                ds,
+                py.pixel_size_um.map(|u| u * ds),
+            )?;
             if !rois.is_empty() {
                 let inside = rasterize(&rois, None, sx, sy, sw, sh, ds);
                 for (l, m) in sub.iter_mut().zip(inside) {
@@ -255,7 +329,10 @@ fn source_value(client: &Client, doc: &ProjectDoc, py: &Pyramid, image: &str, id
                     }
                 }
             }
-            crate::data::model_node::store_run(signature, crate::data::model_node::Stored { x0: sx, y0: sy, w: sw, h: sh, ds, labels: sub.clone() });
+            crate::data::model_node::store_run(
+                signature,
+                crate::data::model_node::Stored { x0: sx, y0: sy, w: sw, h: sh, ds, labels: sub.clone() },
+            );
             let labels = if (sx, sy, sw, sh) == (x0, y0, w, h) {
                 sub
             } else {
@@ -286,9 +363,14 @@ pub fn analyze(client: &Client, doc: &ProjectDoc, py: &Pyramid, image: &str, z: 
     }
     let plan = at_downsample(&doc.graph.plan(), ds);
     // Views are evaluated through what feeds them
-    let targets: Vec<String> = ids.iter().filter(|id| !matches!(doc.graph.node(id).map(|n| &n.kind), Some(NodeKind::View { .. }))).cloned().collect();
+    let targets: Vec<String> = ids
+        .iter()
+        .filter(|id| !matches!(doc.graph.node(id).map(|n| &n.kind), Some(NodeKind::View { .. })))
+        .cloned()
+        .collect();
     let zz = z.min(py.depth() - 1);
-    let mut source = |id: &str| node_value(client, doc, &plan, py, image, id, level, zz, (0, 0, l.width, l.height), true);
+    let mut source =
+        |id: &str| node_value(client, doc, &plan, py, image, id, level, zz, (0, 0, l.width, l.height), true);
     let values = evaluate_all(client, &plan, &targets, &mut source);
     for (id, v) in &values {
         match v {
@@ -411,7 +493,11 @@ pub fn analyze_remote(doc: &ProjectDoc, py: &Pyramid, image: &str, z: usize) -> 
     }
     let plane = ((z as f64 / l.z_downsample) as usize).min(l.depth.saturating_sub(1));
     let link = crate::data::remote::page_link();
-    let served = py.path.as_ref().map(|p| p.to_string_lossy().into_owned()).and_then(|p| crate::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
+    let served = py
+        .path
+        .as_ref()
+        .map(|p| p.to_string_lossy().into_owned())
+        .and_then(|p| crate::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
     for id in &ids {
         let Some(node) = doc.graph.node(id) else { continue };
         match &node.kind {
@@ -436,14 +522,19 @@ pub fn analyze_remote(doc: &ProjectDoc, py: &Pyramid, image: &str, z: usize) -> 
                     continue;
                 }
                 let (Some(link), Some(served)) = (&link, &served) else { continue };
-                let spec = match spec_for(doc, image, id).and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string())) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        out.errors.insert(id.clone(), e);
-                        continue;
-                    }
-                };
-                match link.open(served, Some(spec)).map_err(|e| e.to_string()).and_then(|p| p.read_region_at(level, 0, plane, 0, 0, l.width, l.height).map_err(|e| e.to_string())) {
+                let spec =
+                    match spec_for(doc, image, id).and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string())) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            out.errors.insert(id.clone(), e);
+                            continue;
+                        }
+                    };
+                match link
+                    .open(served, Some(spec))
+                    .map_err(|e| e.to_string())
+                    .and_then(|p| p.read_region_at(level, 0, plane, 0, 0, l.width, l.height).map_err(|e| e.to_string()))
+                {
                     Ok(vals) => {
                         out.previews.insert(id.clone(), preview_from_host(&vals, l.width, l.height, port));
                     }
@@ -466,7 +557,11 @@ pub fn analyze_remote(doc: &ProjectDoc, py: &Pyramid, image: &str, z: usize) -> 
                         continue;
                     }
                 };
-                match link.open(served, Some(spec)).map_err(|e| e.to_string()).and_then(|p| p.read_region_at(level, 0, plane, 0, 0, l.width, l.height).map_err(|e| e.to_string())) {
+                match link
+                    .open(served, Some(spec))
+                    .map_err(|e| e.to_string())
+                    .and_then(|p| p.read_region_at(level, 0, plane, 0, 0, l.width, l.height).map_err(|e| e.to_string()))
+                {
                     Ok(vals) => {
                         out.previews.insert(id.clone(), preview_from_host(&vals, l.width, l.height, port));
                     }
@@ -502,14 +597,27 @@ fn region_plan(doc: &ProjectDoc, ds: f64, thresholds: &HashMap<String, f64>) -> 
 
 /// Each raster view of `req.image` over the visible region (with a fresh cache; interactive views
 /// pass a persistent [`EvalCache`] through [`compute_cached`]).
-pub fn compute(client: &Client, doc: &ProjectDoc, pyramid: &Pyramid, req: &ResultRequest, analysis: &Analysis) -> Vec<LayerResult> {
+pub fn compute(
+    client: &Client,
+    doc: &ProjectDoc,
+    pyramid: &Pyramid,
+    req: &ResultRequest,
+    analysis: &Analysis,
+) -> Vec<LayerResult> {
     let cache = EvalCache::default();
     compute_cached(client, doc, pyramid, req, analysis, &cache)
 }
 
 /// Each raster view of `req.image` over the visible region, reusing uploaded inputs and unchanged
 /// upstream node outputs from `cache` on the device and cropping halos on the GPU before read-back.
-pub fn compute_cached(client: &Client, doc: &ProjectDoc, pyramid: &Pyramid, req: &ResultRequest, analysis: &Analysis, cache: &EvalCache) -> Vec<LayerResult> {
+pub fn compute_cached(
+    client: &Client,
+    doc: &ProjectDoc,
+    pyramid: &Pyramid,
+    req: &ResultRequest,
+    analysis: &Analysis,
+    cache: &EvalCache,
+) -> Vec<LayerResult> {
     let views: Vec<(String, ViewStyle)> = doc
         .graph
         .views()
@@ -535,7 +643,17 @@ pub fn compute_cached(client: &Client, doc: &ProjectDoc, pyramid: &Pyramid, req:
             continue;
         }
         let t0 = Instant::now();
-        let base = LayerResult { view: view.clone(), image: req.image.clone(), rect: [0.0; 4], layer: None, port: None, error: None, ms: 0.0, level: 0, timings: EvalTimings::default() };
+        let base = LayerResult {
+            view: view.clone(),
+            image: req.image.clone(),
+            rect: [0.0; 4],
+            layer: None,
+            port: None,
+            error: None,
+            ms: 0.0,
+            level: 0,
+            timings: EvalTimings::default(),
+        };
         let Some(target) = doc.graph.input(&view, 0).map(str::to_string) else {
             out.push(LayerResult { error: Some("Not connected: drag a result onto it in Pipeline".into()), ..base });
             continue;
@@ -575,7 +693,8 @@ pub fn compute_cached(client: &Client, doc: &ProjectDoc, pyramid: &Pyramid, req:
             l.height,
         );
         let region_tag = format!("{}|L{level}|Z{}|{x0},{y0},{w},{h}", req.image, req.z);
-        let mut source = |id: &str| node_value(client, doc, &plan, pyramid, &req.image, id, level, req.z, (x0, y0, w, h), false);
+        let mut source =
+            |id: &str| node_value(client, doc, &plan, pyramid, &req.image, id, level, req.z, (x0, y0, w, h), false);
         let (value, mut timings) = match evaluate_cached(client, &plan, &target, &region_tag, cache, &mut source) {
             Ok(v) => v,
             Err(e) => {
@@ -600,7 +719,20 @@ pub fn compute_cached(client: &Client, doc: &ProjectDoc, pyramid: &Pyramid, req:
 /// A view's values over its region (`crop`, `cw × ch`) drawn as its layer: a channel's
 /// processing in that channel's colour and window, else by the view's style.
 #[allow(clippy::too_many_arguments)]
-fn drawn(doc: &ProjectDoc, pyramid: &Pyramid, req: &ResultRequest, processed: &HashMap<usize, String>, style: &ViewStyle, base: LayerResult, port: PortType, crop: &[f32], (cw, ch): (usize, usize), rect: [f64; 4], level: usize, t0: Instant) -> LayerResult {
+fn drawn(
+    doc: &ProjectDoc,
+    pyramid: &Pyramid,
+    req: &ResultRequest,
+    processed: &HashMap<usize, String>,
+    style: &ViewStyle,
+    base: LayerResult,
+    port: PortType,
+    crop: &[f32],
+    (cw, ch): (usize, usize),
+    rect: [f64; 4],
+    level: usize,
+    t0: Instant,
+) -> LayerResult {
     if let Some(c) = processed.iter().find(|(_, v)| **v == base.view).map(|(c, _)| *c)
         && port == PortType::Image
         && let Some(chan) = doc.image(&req.image).and_then(|i| i.channels.get(c))
@@ -608,7 +740,14 @@ fn drawn(doc: &ProjectDoc, pyramid: &Pyramid, req: &ResultRequest, processed: &H
         let top = pyramid.channels.get(c).map_or(1.0, |i| i.range.1.max(1e-6));
         let scale = if top > 1.0 { 1.0 / top } else { 1.0 };
         let image = channel_layer(crop, cw, chan.min * scale, chan.max * scale, chan.gamma, chan.color);
-        return LayerResult { rect, layer: Some(image), port: Some(port), level, ms: t0.elapsed().as_secs_f64() * 1000.0, ..base };
+        return LayerResult {
+            rect,
+            layer: Some(image),
+            port: Some(port),
+            level,
+            ms: t0.elapsed().as_secs_f64() * 1000.0,
+            ..base
+        };
     }
     let layer_style = match port {
         PortType::Image => {
@@ -618,7 +757,14 @@ fn drawn(doc: &ProjectDoc, pyramid: &Pyramid, req: &ResultRequest, processed: &H
         PortType::Mask => LayerStyle::Mask { color: style.color, alpha: style.opacity },
         _ => LayerStyle::Labels { alpha: style.opacity },
     };
-    LayerResult { rect, layer: Some(render_layer(crop, cw, ch, layer_style)), port: Some(port), level, ms: t0.elapsed().as_secs_f64() * 1000.0, ..base }
+    LayerResult {
+        rect,
+        layer: Some(render_layer(crop, cw, ch, layer_style)),
+        port: Some(port),
+        level,
+        ms: t0.elapsed().as_secs_f64() * 1000.0,
+        ..base
+    }
 }
 
 /// The pipeline that computes `target` from the channels of `image`, as data the server runs on
@@ -641,7 +787,8 @@ pub fn spec_for(doc: &ProjectDoc, image: &str, target: &str) -> Result<lucem_ope
         }
     }
     let spec = lucem_operations::PipelineSpec { sources, nodes, target: target.to_string(), level: 0, normalize: true };
-    spec.validate().map_err(|e| format!("{e} (scripts, models and annotations as inputs run in the desktop app for now)"))?;
+    spec.validate()
+        .map_err(|e| format!("{e} (scripts, models and annotations as inputs run in the desktop app for now)"))?;
     Ok(spec)
 }
 
@@ -688,7 +835,10 @@ pub fn compute_remote(
     let mut out = Vec::new();
     let Some(link) = crate::data::remote::page_link() else { return out };
     let Some(path) = pyramid.path.as_ref().map(|p| p.to_string_lossy().into_owned()) else { return out };
-    let Some((_, served)) = crate::data::remote::split_remote(&path).map(|(a, p)| (a.to_string(), p.to_string())) else { return out };
+    let Some((_, served)) = crate::data::remote::split_remote(&path).map(|(a, p)| (a.to_string(), p.to_string()))
+    else {
+        return out;
+    };
     let n_channels = doc.image(&req.image).map_or(0, |i| i.channels.len());
     let processed = doc.graph.processed_channels(&req.image, n_channels);
     // Skip channel views whose steps are all off (or hidden channel), so disabling an op shows
@@ -708,7 +858,17 @@ pub fn compute_remote(
         }
         let NodeKind::View { style, .. } = &v.kind else { continue };
         let t0 = Instant::now();
-        let base = LayerResult { view: v.id.clone(), image: req.image.clone(), rect: [0.0; 4], layer: None, port: None, error: None, ms: 0.0, level: 0, timings: EvalTimings::default() };
+        let base = LayerResult {
+            view: v.id.clone(),
+            image: req.image.clone(),
+            rect: [0.0; 4],
+            layer: None,
+            port: None,
+            error: None,
+            ms: 0.0,
+            level: 0,
+            timings: EvalTimings::default(),
+        };
         let Some(target) = doc.graph.input(&v.id, 0).map(str::to_string) else { continue };
         let Some(port) = doc.graph.node(&target).and_then(|n| n.kind.output()) else { continue };
         if port == PortType::Table || !style.visible {
@@ -720,7 +880,9 @@ pub fn compute_remote(
                 out.push(LayerResult { error: Some(e), ..base });
                 continue;
             }
-            None => match spec_for(doc, &req.image, &target).and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string())) {
+            None => match spec_for(doc, &req.image, &target)
+                .and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string()))
+            {
                 Ok(s) => s,
                 Err(e) => {
                     out.push(LayerResult { error: Some(e), ..base });
@@ -729,7 +891,11 @@ pub fn compute_remote(
             },
         };
         let mut level = pyramid.level_for_zoom(req.zoom);
-        while level < pyramid.coarsest() && ((req.rect[2] / pyramid.levels[level].downsample) as usize).max((req.rect[3] / pyramid.levels[level].downsample) as usize) > MAX_SIDE {
+        while level < pyramid.coarsest()
+            && ((req.rect[2] / pyramid.levels[level].downsample) as usize)
+                .max((req.rect[3] / pyramid.levels[level].downsample) as usize)
+                > MAX_SIDE
+        {
             level += 1;
         }
         let l = pyramid.levels[level].clone();
@@ -780,13 +946,25 @@ pub fn compute_remote(
 
 /// A channel's processed values drawn as the channel is: through its window and gamma, in its
 /// colour, opaque where bright (over the other channels).
-fn channel_layer(v: &[f32], w: usize, min: f32, max: f32, gamma: f32, color: [u8; 3]) -> std::sync::Arc<gpui_kit::RenderImage> {
+fn channel_layer(
+    v: &[f32],
+    w: usize,
+    min: f32,
+    max: f32,
+    gamma: f32,
+    color: [u8; 3],
+) -> std::sync::Arc<gpui_kit::RenderImage> {
     let span = (max - min).abs().max(1e-12);
     let g = 1.0 / gamma.max(1e-3);
     let mut out = vec![0u8; v.len() * 4];
     for (px, &x) in out.as_chunks_mut::<4>().0.iter_mut().zip(v) {
         let t = ((x - min) / span).clamp(0.0, 1.0).powf(g);
-        px.copy_from_slice(&[(color[2] as f32 * t) as u8, (color[1] as f32 * t) as u8, (color[0] as f32 * t) as u8, (t * 255.0) as u8]);
+        px.copy_from_slice(&[
+            (color[2] as f32 * t) as u8,
+            (color[1] as f32 * t) as u8,
+            (color[0] as f32 * t) as u8,
+            (t * 255.0) as u8,
+        ]);
     }
     lucem_view::bgra_image(w, v.len() / w.max(1), out)
 }

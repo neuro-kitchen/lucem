@@ -50,7 +50,12 @@ impl<E: CubeElement> DeviceArray<E> {
     /// If the buffer is smaller than the shape needs.
     pub fn from_handle(handle: Handle, shape: Shape) -> Self {
         let need = buffer::bytes::<E>(shape.len()) as u64;
-        assert!(handle.size_in_used() >= need, "buffer of {} bytes is too small for {:?} ({need} bytes)", handle.size_in_used(), shape.dims());
+        assert!(
+            handle.size_in_used() >= need,
+            "buffer of {} bytes is too small for {:?} ({need} bytes)",
+            handle.size_in_used(),
+            shape.dims()
+        );
         Self { handle, shape, _elem: PhantomData }
     }
 

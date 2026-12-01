@@ -41,15 +41,7 @@ pub fn correlate_1d_kernel<F: lucem_core::element::ImageFloat>(
             }
         } else {
             while t < size {
-                let sample = read_padded::<F>(
-                    input,
-                    base,
-                    inner,
-                    start + (t as i32),
-                    len as i32,
-                    cval,
-                    mode,
-                );
+                let sample = read_padded::<F>(input, base, inner, start + (t as i32), len as i32, cval, mode);
                 acc += weights[t as usize] * sample;
                 t += 1u32;
             }

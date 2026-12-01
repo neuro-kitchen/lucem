@@ -75,7 +75,11 @@ fn install(mut a: Args) -> Result<(), String> {
                 let pct = done.saturating_mul(100) / total;
                 if pct >= last_pct + 20 || done == total {
                     last_pct = pct;
-                    eprint!("\r  {prog}: {pct}% ({:.1} / {:.1} MiB)", done as f64 / 1_048_576.0, total as f64 / 1_048_576.0);
+                    eprint!(
+                        "\r  {prog}: {pct}% ({:.1} / {:.1} MiB)",
+                        done as f64 / 1_048_576.0,
+                        total as f64 / 1_048_576.0
+                    );
                 }
             }
         })?;

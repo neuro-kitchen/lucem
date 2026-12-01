@@ -1,14 +1,14 @@
 //! Edge and gradient filters: Sobel, Prewitt, Scharr, Farid, Roberts cross, and discrete Laplacian.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, ImageFloat};
-use lucem_core::memory::{DeviceArray, DeviceCache, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, cast_all};
+use lucem_core::memory::{DeviceArray, DeviceCache, Workspace};
 
-use super::convolve::{correlate_1d_into, correlate_2d_into, Correlate1d, Correlate2d};
+use super::convolve::{Correlate1d, Correlate2d, correlate_1d_into, correlate_2d_into};
 use super::kernels::{add_sq_kernel, laplace_axis_add_kernel, sqrt_scale_kernel};
-use crate::core::{check, separable, PadMode};
+use crate::core::{PadMode, check, separable};
 use crate::error::OpsResult;
 
 static STENCIL_CACHE: DeviceCache = DeviceCache::new();
@@ -51,7 +51,13 @@ impl StencilKind {
             Self::Scharr => (&[-1.0, 0.0, 1.0], &[3.0, 10.0, 3.0]),
             Self::Farid => (
                 &[-0.109_603_762_960_254, -0.276_690_988_455_557, 0.0, 0.276_690_988_455_557, 0.109_603_762_960_254],
-                &[0.037_659_317_195_812_6, 0.249_153_396_177_344, 0.426_374_573_253_687, 0.249_153_396_177_344, 0.037_659_317_195_812_6],
+                &[
+                    0.037_659_317_195_812_6,
+                    0.249_153_396_177_344,
+                    0.426_374_573_253_687,
+                    0.249_153_396_177_344,
+                    0.037_659_317_195_812_6,
+                ],
             ),
         }
     }
@@ -96,13 +102,7 @@ pub fn directional_stencil_into<F: ImageFloat>(
     let axes: Vec<usize> = (0..ndim).collect();
     separable::run(client, input, output, ws, &axes, |client, src, dst, &ax| {
         let w = if ax == deriv_axis { &d_weights } else { &s_weights };
-        correlate_1d_into(
-            client,
-            src,
-            w,
-            dst,
-            &Correlate1d { axis: ax as isize, mode, cval, origin: 0 },
-        )
+        correlate_1d_into(client, src, w, dst, &Correlate1d { axis: ax as isize, mode, cval, origin: 0 })
     })
 }
 
@@ -219,12 +219,10 @@ pub fn roberts_into<F: ImageFloat>(
     if input.is_empty() {
         return Ok(());
     }
-    let pos_w = STENCIL_CACHE.get_or_upload::<F>(client, "roberts-pos", Shape::new([2, 2]), || {
-        cast_all::<F>(&[1.0, 0.0, 0.0, -1.0])
-    });
-    let neg_w = STENCIL_CACHE.get_or_upload::<F>(client, "roberts-neg", Shape::new([2, 2]), || {
-        cast_all::<F>(&[0.0, 1.0, -1.0, 0.0])
-    });
+    let pos_w = STENCIL_CACHE
+        .get_or_upload::<F>(client, "roberts-pos", Shape::new([2, 2]), || cast_all::<F>(&[1.0, 0.0, 0.0, -1.0]));
+    let neg_w = STENCIL_CACHE
+        .get_or_upload::<F>(client, "roberts-neg", Shape::new([2, 2]), || cast_all::<F>(&[0.0, 1.0, -1.0, 0.0]));
     let g1 = ws.array::<F>("rob_g1", input.shape())?;
     let g2 = ws.array::<F>("rob_g2", input.shape())?;
     let corr = Correlate2d { mode, cval, origin: (0, 0) };

@@ -140,8 +140,8 @@ pub fn complex_mul_into<F: ImageFloat>(
 mod tests {
     use super::*;
     use crate::test_support::{assert_close, runtime_test, sample_f64};
-    use lucem_core::element::cast_all;
     use lucem_core::Shape;
+    use lucem_core::element::cast_all;
 
     fn fft_ifft_round_trips(client: &Client) {
         let shape = Shape::new([7, 9]);

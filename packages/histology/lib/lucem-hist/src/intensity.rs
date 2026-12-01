@@ -120,7 +120,11 @@ mod tests {
                 o
             })
             .collect();
-        let t = IntensityThresholds { measurement: "Nucleus: DAB OD mean".into(), thresholds: vec![0.2, 0.4, 0.6], filter: Some("Tumor".into()) };
+        let t = IntensityThresholds {
+            measurement: "Nucleus: DAB OD mean".into(),
+            thresholds: vec![0.2, 0.4, 0.6],
+            filter: Some("Tumor".into()),
+        };
         assert_eq!(classify(&mut cells, &t), 5);
         let s = summarize(&cells);
         assert_eq!((s.total, s.negative, s.one_plus, s.two_plus, s.three_plus), (5, 2, 1, 1, 1));

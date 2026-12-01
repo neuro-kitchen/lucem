@@ -141,15 +141,30 @@ impl Tool {
             Tool::Eraser => "Erase paint of every class; Shift erases along a straight line; [ and ] change the size",
             Tool::Ruler => "Drag to measure a distance",
             Tool::Probe => "Shows the pixel values under the pointer; click to move the 3D cursor there",
-            Tool::Wand => "Paint: the brush fills only pixels like the one under its centre (tolerance in the options bar)",
-            Tool::Segment => "Click an object (Alt+click: not this) or drag a box around it; a model outlines it in the drawing class",
+            Tool::Wand => {
+                "Paint: the brush fills only pixels like the one under its centre (tolerance in the options bar)"
+            }
+            Tool::Segment => {
+                "Click an object (Alt+click: not this) or drag a box around it; a model outlines it in the drawing class"
+            }
             Tool::Threshold => "Live threshold of a channel; Create annotations segments the whole image",
         }
     }
 
     /// Whether it draws annotations of a class.
     pub fn draws(self) -> bool {
-        matches!(self, Tool::Rect | Tool::Ellipse | Tool::Polygon | Tool::Lasso | Tool::Point | Tool::Brush | Tool::Eraser | Tool::Ruler | Tool::Wand)
+        matches!(
+            self,
+            Tool::Rect
+                | Tool::Ellipse
+                | Tool::Polygon
+                | Tool::Lasso
+                | Tool::Point
+                | Tool::Brush
+                | Tool::Eraser
+                | Tool::Ruler
+                | Tool::Wand
+        )
     }
 
     /// Whether it uses the brush size.
@@ -205,7 +220,31 @@ pub struct ToolState {
 
 impl Default for ToolState {
     fn default() -> Self {
-        Self { tool: Tool::Select, brush_px: 24.0, brush_in_image: false, brush_image_px: 40.0, class: "Region".into(), rulers: true, show_results: true, wand_tolerance: 0.15, wand_flood: true, wand_smooth: 2.0, wand_snap_edges: true, threshold_channel: 0, threshold_value: 0.0, threshold_above: true, threshold_sigma: 2.0, threshold_min_area: 50.0, crosshair: false, brush_fill: false, show_annotations: true, fill_annotations: true, show_names: false, overlay_opacity: 1.0, sam_through_z: false }
+        Self {
+            tool: Tool::Select,
+            brush_px: 24.0,
+            brush_in_image: false,
+            brush_image_px: 40.0,
+            class: "Region".into(),
+            rulers: true,
+            show_results: true,
+            wand_tolerance: 0.15,
+            wand_flood: true,
+            wand_smooth: 2.0,
+            wand_snap_edges: true,
+            threshold_channel: 0,
+            threshold_value: 0.0,
+            threshold_above: true,
+            threshold_sigma: 2.0,
+            threshold_min_area: 50.0,
+            crosshair: false,
+            brush_fill: false,
+            show_annotations: true,
+            fill_annotations: true,
+            show_names: false,
+            overlay_opacity: 1.0,
+            sam_through_z: false,
+        }
     }
 }
 
@@ -224,11 +263,27 @@ pub struct Overlays {
 
 impl ToolState {
     pub fn overlays(&self) -> Overlays {
-        Overlays { annotations: self.show_annotations, fill: self.fill_annotations, names: self.show_names, results: self.show_results, crosshair: self.crosshair, rulers: self.rulers, opacity: self.overlay_opacity }
+        Overlays {
+            annotations: self.show_annotations,
+            fill: self.fill_annotations,
+            names: self.show_names,
+            results: self.show_results,
+            crosshair: self.crosshair,
+            rulers: self.rulers,
+            opacity: self.overlay_opacity,
+        }
     }
 
     pub fn set_overlays(&mut self, o: Overlays) {
-        (self.show_annotations, self.fill_annotations, self.show_names, self.show_results, self.crosshair, self.rulers, self.overlay_opacity) = (o.annotations, o.fill, o.names, o.results, o.crosshair, o.rulers, o.opacity);
+        (
+            self.show_annotations,
+            self.fill_annotations,
+            self.show_names,
+            self.show_results,
+            self.crosshair,
+            self.rulers,
+            self.overlay_opacity,
+        ) = (o.annotations, o.fill, o.names, o.results, o.crosshair, o.rulers, o.opacity);
     }
 
     /// The brush one step bigger (`dir` > 0) or smaller: through [`BRUSH_STEPS`] on screen, by a

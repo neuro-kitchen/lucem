@@ -5,14 +5,14 @@ use std::collections::VecDeque;
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, to_f64};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{canny_grad_dir_kernel, canny_nms_kernel};
-use crate::core::{check, reduce, PadMode};
+use crate::core::{PadMode, check, reduce};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::gaussian::{gaussian_blur_into, GaussianBlur};
-use crate::filter::gradient::{directional_stencil_into, StencilKind};
+use crate::filter::gaussian::{GaussianBlur, gaussian_blur_into};
+use crate::filter::gradient::{StencilKind, directional_stencil_into};
 
 /// Settings for the [`canny`] edge detector.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,11 +44,7 @@ impl Default for Canny {
 }
 
 /// Runs the 2-D Canny edge detector on `image`, returning a binary `u32` edge map (`1` on edges, `0` elsewhere).
-pub fn canny<F: ImageFloat>(
-    client: &Client,
-    image: &DeviceArray<F>,
-    settings: &Canny,
-) -> OpsResult<DeviceArray<u32>> {
+pub fn canny<F: ImageFloat>(client: &Client, image: &DeviceArray<F>, settings: &Canny) -> OpsResult<DeviceArray<u32>> {
     check::ndim_in("canny", image.shape(), &[2], "2")?;
     if !settings.sigma.is_finite() || settings.sigma < 0.0 {
         return Err(OpsError::InvalidParameter {
@@ -109,11 +105,8 @@ pub fn canny<F: ImageFloat>(
     let max_mag = reduce::sum_min_max(client, &mag)?.max.max(0.0);
     let low_raw = settings.low_threshold.unwrap_or(0.1 * max_mag);
     let high_raw = settings.high_threshold.unwrap_or(0.2 * max_mag);
-    let (low, high) = if settings.use_quantiles {
-        (low_raw * max_mag, high_raw * max_mag)
-    } else {
-        (low_raw, high_raw)
-    };
+    let (low, high) =
+        if settings.use_quantiles { (low_raw * max_mag, high_raw * max_mag) } else { (low_raw, high_raw) };
     if high < low {
         return Err(OpsError::InvalidParameter {
             name: "high_threshold",
@@ -173,9 +166,7 @@ mod tests {
             }
         }
         let img = DeviceArray::from_host(client, Shape::new([h, w]), data).unwrap();
-        let edges = canny(client, &img, &Canny { sigma: 1.0, ..Canny::default() })
-            .unwrap()
-            .to_host(client);
+        let edges = canny(client, &img, &Canny { sigma: 1.0, ..Canny::default() }).unwrap().to_host(client);
         let count: u32 = edges.iter().sum();
         assert!((28..=60).contains(&count), "unexpected edge count {count} ({})", client.name());
         assert_eq!(edges[10 * w + 10], 0, "interior of square should not be an edge");

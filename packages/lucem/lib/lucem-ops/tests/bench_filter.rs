@@ -1,15 +1,10 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::filter`.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
 use lucem_ops::core::StructuringElement;
 use lucem_ops::filter::{
-    box_blur, frangi, gaussian_blur, median_filter, sobel, BoxBlur, GaussianBlur, GradientFilter,
-    OrderFilter, RidgeFilter,
+    BoxBlur, GaussianBlur, GradientFilter, OrderFilter, RidgeFilter, box_blur, frangi, gaussian_blur, median_filter,
+    sobel,
 };
 
 fn bench_filter_suite(client: &Client) {
@@ -29,23 +24,15 @@ fn bench_filter_suite(client: &Client) {
         let _ = sobel(client, &arr, &GradientFilter::default()).unwrap();
     });
     let med = time_device(client, iters, || {
-        let _ = median_filter(client, &arr, &StructuringElement::rectangle([3usize, 3]).unwrap(), &OrderFilter::default()).unwrap();
+        let _ =
+            median_filter(client, &arr, &StructuringElement::rectangle([3usize, 3]).unwrap(), &OrderFilter::default())
+                .unwrap();
     });
     let frangi_t = time_device(client, iters, || {
-        let _ = frangi(
-            client,
-            &arr,
-            &RidgeFilter {
-                sigmas: vec![1.0, 2.0],
-                ..RidgeFilter::default()
-            },
-        )
-        .unwrap();
+        let _ = frangi(client, &arr, &RidgeFilter { sigmas: vec![1.0, 2.0], ..RidgeFilter::default() }).unwrap();
     });
 
-    eprintln!(
-        "[bench_filter] gaussian={gauss:?} box={box_t:?} sobel={sobel_t:?} median={med:?} frangi={frangi_t:?}"
-    );
+    eprintln!("[bench_filter] gaussian={gauss:?} box={box_t:?} sobel={sobel_t:?} median={med:?} frangi={frangi_t:?}");
 }
 
 #[test]

@@ -46,7 +46,11 @@ pub fn gaussian(values: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f32> {
                 let mut acc = 0.0;
                 for (t, kv) in k.iter().enumerate() {
                     let d = t as isize - r;
-                    let (sx, sy) = if horizontal { ((x as isize + d).clamp(0, w as isize - 1) as usize, y) } else { (x, (y as isize + d).clamp(0, h as isize - 1) as usize) };
+                    let (sx, sy) = if horizontal {
+                        ((x as isize + d).clamp(0, w as isize - 1) as usize, y)
+                    } else {
+                        (x, (y as isize + d).clamp(0, h as isize - 1) as usize)
+                    };
                     acc += kv * src[sy * w + sx] as f64;
                 }
                 out[y * w + x] = acc as f32;

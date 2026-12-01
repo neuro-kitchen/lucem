@@ -13,10 +13,6 @@ pub fn region_mask_kernel<F: lucem_core::element::ImageFloat>(
 ) {
     let i = element_position();
     if (i as u32) < len {
-        output[i] = if labels[i] == target_label {
-            F::new(1.0f32)
-        } else {
-            F::new(0.0f32)
-        };
+        output[i] = if labels[i] == target_label { F::new(1.0f32) } else { F::new(0.0f32) };
     }
 }

@@ -61,7 +61,14 @@ impl PipelineSpec {
             plan.insert(id.clone(), PlanNode { op: None, enabled: true, inputs: Vec::new() });
         }
         for (id, n) in &self.nodes {
-            plan.insert(id.clone(), PlanNode { op: Some(n.op.clone()), enabled: n.enabled, inputs: n.inputs.iter().cloned().map(Some).collect() });
+            plan.insert(
+                id.clone(),
+                PlanNode {
+                    op: Some(n.op.clone()),
+                    enabled: n.enabled,
+                    inputs: n.inputs.iter().cloned().map(Some).collect(),
+                },
+            );
         }
         plan
     }
@@ -121,11 +128,16 @@ mod tests {
 
     #[test]
     fn wrong_specs_are_refused_with_the_reason() {
-        let missing = parse(r#"{"sources":{"a":0},"nodes":{"b":{"op":{"op":"sobel"},"inputs":["nope"]}},"target":"b"}"#);
+        let missing =
+            parse(r#"{"sources":{"a":0},"nodes":{"b":{"op":{"op":"sobel"},"inputs":["nope"]}},"target":"b"}"#);
         assert!(missing.validate().unwrap_err().contains("nope"));
-        let looped = parse(r#"{"sources":{"a":0},"nodes":{"b":{"op":{"op":"sobel"},"inputs":["c"]},"c":{"op":{"op":"sobel"},"inputs":["b"]}},"target":"b"}"#);
+        let looped = parse(
+            r#"{"sources":{"a":0},"nodes":{"b":{"op":{"op":"sobel"},"inputs":["c"]},"c":{"op":{"op":"sobel"},"inputs":["b"]}},"target":"b"}"#,
+        );
         assert!(looped.validate().unwrap_err().contains("loop"));
-        let ports = parse(r#"{"sources":{"a":0},"nodes":{"b":{"op":{"op":"combine","a":1,"b":1},"inputs":["a"]}},"target":"b"}"#);
+        let ports = parse(
+            r#"{"sources":{"a":0},"nodes":{"b":{"op":{"op":"combine","a":1,"b":1},"inputs":["a"]}},"target":"b"}"#,
+        );
         assert!(ports.validate().unwrap_err().contains("takes 2"));
         assert!(serde_json::from_str::<PipelineSpec>(r#"{"sources":{},"nodes":{},"target":"a","extra":1}"#).is_err());
     }

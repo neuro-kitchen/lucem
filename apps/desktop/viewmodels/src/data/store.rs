@@ -6,24 +6,24 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui_kit::{AppContext as _, Context, EventEmitter};
-use lucem::io::{generate_phantom, PhantomKind, Pyramid};
+use lucem::io::{PhantomKind, Pyramid, generate_phantom};
 use lucem_operations::{Op, PortType};
 
-use crate::domain::command::{Changed, Command};
-use crate::domain::graph::{NodeKind, ViewStyle};
 use crate::domain::annotation::{Annotation, Shape};
+use crate::domain::command::{Changed, Command};
 use crate::domain::geometry;
-use crate::domain::project::{ChannelDoc, ProjectDoc, PROJECT_FILE};
+use crate::domain::graph::{NodeKind, ViewStyle};
+use crate::domain::project::{ChannelDoc, PROJECT_FILE, ProjectDoc};
 use crate::domain::tool::{Tool, ToolState};
 use crate::navigation::route::Workspace;
 
 use super::device::Device;
 use super::prefs::Prefs;
-use super::results::{analysis_key, analyze, compute_cached, Analysis, ResultRequest, Results};
+use super::results::{Analysis, ResultRequest, Results, analysis_key, analyze, compute_cached};
 
 /// Undo steps kept.
 pub(crate) const UNDO_DEPTH: usize = 200;
@@ -120,7 +120,8 @@ pub enum Arrangement {
 }
 
 impl Arrangement {
-    pub const ALL: [Arrangement; 4] = [Arrangement::Tabs, Arrangement::Horizontal, Arrangement::Vertical, Arrangement::Grid];
+    pub const ALL: [Arrangement; 4] =
+        [Arrangement::Tabs, Arrangement::Horizontal, Arrangement::Vertical, Arrangement::Grid];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -325,7 +326,9 @@ impl Store {
             device: None,
             device_pending: false,
             keep_pending: false,
-            device_unavailable: cfg!(target_family = "wasm").then(|| "Processing runs on the server or in the desktop app: this page views and annotates".to_string()),
+            device_unavailable: cfg!(target_family = "wasm").then(|| {
+                "Processing runs on the server or in the desktop app: this page views and annotates".to_string()
+            }),
             device_generation: 0,
             ml: Default::default(),
             mask_radius: 2,
@@ -493,9 +496,10 @@ impl Store {
     pub fn save_in(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         let file = folder.join(PROJECT_FILE);
         if self.doc.name == "Untitled"
-            && let Some(n) = folder.file_name() {
-                self.doc.name = n.to_string_lossy().into_owned();
-            }
+            && let Some(n) = folder.file_name()
+        {
+            self.doc.name = n.to_string_lossy().into_owned();
+        }
         // Image paths inside the folder become relative (the folder can move)
         let old = self.folder();
         for img in &mut self.doc.images {
@@ -528,7 +532,11 @@ impl Store {
                 self.sel.layers.clear();
                 self.doc = doc;
                 // A project saved under the old name is saved again as the new one
-                let file = if file.file_name().is_some_and(|n| n == crate::domain::project::OLD_PROJECT_FILE) { file.with_file_name(PROJECT_FILE) } else { file };
+                let file = if file.file_name().is_some_and(|n| n == crate::domain::project::OLD_PROJECT_FILE) {
+                    file.with_file_name(PROJECT_FILE)
+                } else {
+                    file
+                };
                 self.project_file = Some(file.clone());
                 crate::data::tools::set_scripts_dir(file.parent().map(|d| crate::data::script::scripts_dir(Some(d))));
                 self.pyramids.clear();
@@ -577,7 +585,9 @@ impl Store {
 
     fn open_image(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         // The same file again: show it
-        if let Some(img) = self.doc.images.iter().find(|i| ProjectDoc::resolve(&i.path, self.folder().as_deref()) == path) {
+        if let Some(img) =
+            self.doc.images.iter().find(|i| ProjectDoc::resolve(&i.path, self.folder().as_deref()) == path)
+        {
             let id = img.id.clone();
             let _ = self.execute(Command::SelectImage { id }, cx);
             self.set_workspace(Workspace::Explore, cx);
@@ -601,7 +611,14 @@ impl Store {
                             s.save_prefs();
                         }
                         let stored = ProjectDoc::stored_path(&path, s.folder().as_deref());
-                        let summary = format!("{} · {} × {} px · {} channel(s) · {} level(s)", py.name, py.width(), py.height(), py.channels.len(), py.levels.len());
+                        let summary = format!(
+                            "{} · {} × {} px · {} channel(s) · {} level(s)",
+                            py.name,
+                            py.width(),
+                            py.height(),
+                            py.channels.len(),
+                            py.levels.len()
+                        );
                         let cmd = Command::AddImage { path: stored, name: py.name.clone(), channels };
                         if s.execute(cmd, cx).is_ok() {
                             let id = s.doc.images.last().map(|i| i.id.clone()).unwrap_or_default();
@@ -814,7 +831,14 @@ impl Store {
             return;
         }
         if self.execute(Command::Batch { commands }, cx).is_ok() {
-            self.set_status(format!("Created {n} grid tile(s) ({:.0} px) inside {} shape(s) (Ctrl+Z undoes)", tile_px, selected.len()), cx);
+            self.set_status(
+                format!(
+                    "Created {n} grid tile(s) ({:.0} px) inside {} shape(s) (Ctrl+Z undoes)",
+                    tile_px,
+                    selected.len()
+                ),
+                cx,
+            );
         }
     }
 
@@ -826,12 +850,20 @@ impl Store {
         let last_of = (0..n).find_map(|c| {
             let (steps, view) = self.doc.graph.channel_chain(&image, c);
             (steps == [id.clone()]).then(|| {
-                let source = self.doc.graph.nodes.iter().find(|g| matches!(&g.kind, NodeKind::Source { image: i, channel: ch } if *i == image && *ch == c)).map(|g| g.id.clone());
+                let source = self
+                    .doc
+                    .graph
+                    .nodes
+                    .iter()
+                    .find(|g| matches!(&g.kind, NodeKind::Source { image: i, channel: ch } if *i == image && *ch == c))
+                    .map(|g| g.id.clone());
                 view.into_iter().chain(source).collect::<Vec<String>>()
             })
         });
         let cmd = match last_of {
-            Some(rest) => Command::Batch { commands: vec![Command::RemoveBridging { id: id.clone() }, Command::RemoveNodes { nodes: rest }] },
+            Some(rest) => Command::Batch {
+                commands: vec![Command::RemoveBridging { id: id.clone() }, Command::RemoveNodes { nodes: rest }],
+            },
             None => Command::RemoveBridging { id },
         };
         if self.execute(cmd, cx).is_ok() {
@@ -856,7 +888,14 @@ impl Store {
             return;
         }
         steps.swap(pos, target);
-        let Some(source) = self.doc.graph.nodes.iter().find(|g| matches!(&g.kind, NodeKind::Source { image: i, channel: ch } if *i == image && *ch == c)).map(|g| g.id.clone()) else {
+        let Some(source) = self
+            .doc
+            .graph
+            .nodes
+            .iter()
+            .find(|g| matches!(&g.kind, NodeKind::Source { image: i, channel: ch } if *i == image && *ch == c))
+            .map(|g| g.id.clone())
+        else {
             return;
         };
         // Rewire source -> steps[0] -> ... -> steps[last] -> view (disconnect first to avoid transient loops)
@@ -898,7 +937,11 @@ impl Store {
     /// The hierarchy of `image` for a view drawing it: the cached one when current, else empty
     /// while it is built in the background (the store notifies its views once it is kept). Never
     /// built on the UI thread: a slide's cells number in the hundreds of thousands.
-    pub fn hierarchy_or_build(store: &gpui_kit::Entity<Self>, image: &str, cx: &gpui_kit::App) -> Arc<crate::domain::hierarchy::Hierarchy> {
+    pub fn hierarchy_or_build(
+        store: &gpui_kit::Entity<Self>,
+        image: &str,
+        cx: &gpui_kit::App,
+    ) -> Arc<crate::domain::hierarchy::Hierarchy> {
         let s = store.read(cx);
         if let Some(h) = s.hierarchy_if_current(image) {
             return h;
@@ -909,12 +952,18 @@ impl Store {
             *s.hierarchy_building.borrow_mut() = Some(key);
             let annotations: Vec<Annotation> = s.doc.annotations_of(image).cloned().collect();
             let cells = s.objects.cells.get(image).cloned().unwrap_or_default();
-            let work = cx.background_spawn(async move { Arc::new(crate::domain::hierarchy::Hierarchy::build(annotations.iter(), &cells)) });
+            let work = cx.background_spawn(async move {
+                Arc::new(crate::domain::hierarchy::Hierarchy::build(annotations.iter(), &cells))
+            });
             let (weak, image) = (store.downgrade(), image.to_string());
             cx.spawn(async move |cx| {
                 let h = work.await;
                 let _ = weak.update(cx, |s, cx| {
-                    if s.hierarchy_building.borrow().as_ref().is_some_and(|(i, a, o)| *i == image && (*a, *o) == revisions) {
+                    if s.hierarchy_building
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|(i, a, o)| *i == image && (*a, *o) == revisions)
+                    {
                         *s.hierarchy_building.borrow_mut() = None;
                     }
                     s.keep_hierarchy(&image, revisions, h);
@@ -977,7 +1026,8 @@ impl Store {
             let host: Vec<f32> = (0..n * n).map(|i| ((i % n) as f32 / n as f32) * 0.8 + 0.1).collect();
             let mean_in = host.iter().sum::<f32>() / host.len() as f32;
             let t0 = web_time::Instant::now();
-            let a = DeviceArray::from_host(&device.client, lucem_core::Shape::new([n, n]), host).map_err(|e| e.to_string())?;
+            let a = DeviceArray::from_host(&device.client, lucem_core::Shape::new([n, n]), host)
+                .map_err(|e| e.to_string())?;
             let out = Op::GaussianBlur { sigma: 2.0 }.run(&device.client, &[lucem_operations::Value::Image(a)])?;
             let back = out.to_host(&device.client).ok_or("no raster came back")?;
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -993,7 +1043,10 @@ impl Store {
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |s, cx| match r {
-                Ok((label, ms)) => s.set_status(format!("{label}: a blur of 512 × 512 px, checked, in {ms:.1} ms (first runs include compiling)"), cx),
+                Ok((label, ms)) => s.set_status(
+                    format!("{label}: a blur of 512 × 512 px, checked, in {ms:.1} ms (first runs include compiling)"),
+                    cx,
+                ),
                 Err(e) => s.set_status(format!("Device test failed: {e}"), cx),
             });
         })
@@ -1082,7 +1135,14 @@ impl Store {
 
     /// Runs a request on a plugin in the background, its progress in `ml.busy`; `done` gets the
     /// answer on the UI thread.
-    fn ml_job(&mut self, program: String, label: String, req: lucem_ml::Request, done: impl FnOnce(&mut Self, Result<serde_json::Value, String>, &mut Context<Self>) + 'static, cx: &mut Context<Self>) {
+    fn ml_job(
+        &mut self,
+        program: String,
+        label: String,
+        req: lucem_ml::Request,
+        done: impl FnOnce(&mut Self, Result<serde_json::Value, String>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         if self.ml.busy.is_some() {
             return self.set_status("A model is busy; wait for it to finish", cx);
         }
@@ -1143,7 +1203,10 @@ impl Store {
                     Ok(_) => s.set_status(
                         match model.as_str() {
                             lucem_ml::RUNTIME_ID => "ONNX Runtime installed and verified".to_string(),
-                            lucem_ml::RUNTIME_CUDA_ID => "ONNX Runtime (GPU) installed and verified; it is used once cuDNN 9 is there".to_string(),
+                            lucem_ml::RUNTIME_CUDA_ID => {
+                                "ONNX Runtime (GPU) installed and verified; it is used once cuDNN 9 is there"
+                                    .to_string()
+                            }
                             _ => format!("{model} installed and verified"),
                         },
                         cx,
@@ -1190,10 +1253,31 @@ impl Store {
                 match r {
                     Ok((shapes, score, res)) => {
                         let n = shapes.len();
-                        let annotations = shapes.iter().cloned().map(|shape| Annotation { id: String::new(), image: job.image.clone(), shape, class: job.class.clone(), note: String::new(), z: job.z }).collect();
+                        let annotations = shapes
+                            .iter()
+                            .cloned()
+                            .map(|shape| Annotation {
+                                id: String::new(),
+                                image: job.image.clone(),
+                                shape,
+                                class: job.class.clone(),
+                                note: String::new(),
+                                z: job.z,
+                            })
+                            .collect();
                         if s.execute(Command::AddAnnotations { annotations }, cx).is_ok() {
-                            let enc = if res.encode_ms > 0.0 { format!("view encoded in {:.0} ms, ", res.encode_ms) } else { String::new() };
-                            s.set_status(format!("{n} region(s) of {} (score {score:.2}; {enc}mask in {:.0} ms)", job.class, res.decode_ms), cx);
+                            let enc = if res.encode_ms > 0.0 {
+                                format!("view encoded in {:.0} ms, ", res.encode_ms)
+                            } else {
+                                String::new()
+                            };
+                            s.set_status(
+                                format!(
+                                    "{n} region(s) of {} (score {score:.2}; {enc}mask in {:.0} ms)",
+                                    job.class, res.decode_ms
+                                ),
+                                cx,
+                            );
                             if let Some(run) = through {
                                 s.carry_through_z(job, shapes, run, cx);
                             }
@@ -1209,7 +1293,13 @@ impl Store {
 
     /// Follows a segmented object through the other planes (in the background); every plane it is
     /// found on adds its regions, all in one undo step.
-    fn carry_through_z(&mut self, job: super::ml::SegmentJob, first: Vec<crate::domain::annotation::Shape>, run: super::ml::ZRun, cx: &mut Context<Self>) {
+    fn carry_through_z(
+        &mut self,
+        job: super::ml::SegmentJob,
+        first: Vec<crate::domain::annotation::Shape>,
+        run: super::ml::ZRun,
+        cx: &mut Context<Self>,
+    ) {
         let Some((program, model, true)) = self.ml.segmenter(self.prefs.ml_model.as_deref()) else { return };
         self.ml.busy = Some(("Following it through z".into(), None));
         cx.notify();
@@ -1238,11 +1328,24 @@ impl Store {
             let _ = this.update(cx, |s, cx| {
                 s.ml.busy = None;
                 match r {
-                    Ok(planes) if planes.is_empty() => s.set_status("Through z: the object is not on the next planes (or the model is unsure)", cx),
+                    Ok(planes) if planes.is_empty() => {
+                        s.set_status("Through z: the object is not on the next planes (or the model is unsure)", cx)
+                    }
                     Ok(planes) => {
                         let (lo, hi) = planes.iter().fold((usize::MAX, 0), |(lo, hi), (z, _)| (lo.min(*z), hi.max(*z)));
                         let n = planes.len();
-                        let annotations: Vec<Annotation> = planes.into_iter().flat_map(|(z, shapes)| shapes.into_iter().map(move |shape| (z, shape))).map(|(z, shape)| Annotation { id: String::new(), image: job.image.clone(), shape, class: job.class.clone(), note: String::new(), z: Some(z) }).collect();
+                        let annotations: Vec<Annotation> = planes
+                            .into_iter()
+                            .flat_map(|(z, shapes)| shapes.into_iter().map(move |shape| (z, shape)))
+                            .map(|(z, shape)| Annotation {
+                                id: String::new(),
+                                image: job.image.clone(),
+                                shape,
+                                class: job.class.clone(),
+                                note: String::new(),
+                                z: Some(z),
+                            })
+                            .collect();
                         if s.execute(Command::AddAnnotations { annotations }, cx).is_ok() {
                             s.set_status(format!("Followed through {n} more plane(s), z {lo}–{hi}"), cx);
                         }
@@ -1271,14 +1374,12 @@ impl Store {
             }
             let ext = lang.extension();
             self.set_status(format!("Creating {} script on server…", lang.title()), cx);
-            cx.spawn(async move |this, cx| {
-                match crate::data::server_api::new_server_script(ext).await {
-                    Ok((path, content)) => {
-                        let _ = this.update(cx, |s, cx| s.add_script_from_text(path, &content, cx));
-                    }
-                    Err(e) => {
-                        let _ = this.update(cx, |s, cx| s.set_status(format!("Could not create server script: {e}"), cx));
-                    }
+            cx.spawn(async move |this, cx| match crate::data::server_api::new_server_script(ext).await {
+                Ok((path, content)) => {
+                    let _ = this.update(cx, |s, cx| s.add_script_from_text(path, &content, cx));
+                }
+                Err(e) => {
+                    let _ = this.update(cx, |s, cx| s.set_status(format!("Could not create server script: {e}"), cx));
                 }
             })
             .detach();
@@ -1302,7 +1403,13 @@ impl Store {
             Ok(h) => h,
             Err(e) => return self.set_status(format!("{path}: {e}"), cx),
         };
-        let kind = NodeKind::Script { path: path.clone(), inputs: h.inputs, output: h.output, params: h.params, enabled: true };
+        let kind = NodeKind::Script {
+            path: path.clone(),
+            inputs: h.inputs,
+            output: h.output,
+            params: h.params,
+            enabled: true,
+        };
         let y = self.doc.graph.next_row();
         let before: std::collections::HashSet<String> = self.doc.graph.nodes.iter().map(|n| n.id.clone()).collect();
         if self.execute(Command::AddNode { kind, x: 300.0, y, id: None, after: None }, cx).is_ok()
@@ -1324,14 +1431,12 @@ impl Store {
                 return;
             }
             let path_str = path.to_string_lossy().into_owned();
-            cx.spawn(async move |this, cx| {
-                match crate::data::server_api::read_server_script(&path_str).await {
-                    Ok(content) => {
-                        let _ = this.update(cx, |s, cx| s.add_script_from_text(path_str, &content, cx));
-                    }
-                    Err(e) => {
-                        let _ = this.update(cx, |s, cx| s.set_status(format!("Could not read server script: {e}"), cx));
-                    }
+            cx.spawn(async move |this, cx| match crate::data::server_api::read_server_script(&path_str).await {
+                Ok(content) => {
+                    let _ = this.update(cx, |s, cx| s.add_script_from_text(path_str, &content, cx));
+                }
+                Err(e) => {
+                    let _ = this.update(cx, |s, cx| s.set_status(format!("Could not read server script: {e}"), cx));
                 }
             })
             .detach();
@@ -1341,18 +1446,34 @@ impl Store {
         {
             use crate::data::script;
             if script::Language::of(&path).is_none() {
-                return self.set_status(format!("{}: a script is a .py or .rs file", crate::domain::paths::short_path(&path)), cx);
+                return self.set_status(
+                    format!("{}: a script is a .py or .rs file", crate::domain::paths::short_path(&path)),
+                    cx,
+                );
             }
-            let header = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| script::read_header(&t));
+            let header =
+                std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| script::read_header(&t));
             let h = match header {
                 Ok(h) => h,
                 Err(e) => return self.set_status(format!("{}: {e}", crate::domain::paths::short_path(&path)), cx),
             };
-            let kind = NodeKind::Script { path: path.to_string_lossy().into_owned(), inputs: h.inputs, output: h.output, params: h.params, enabled: true };
+            let kind = NodeKind::Script {
+                path: path.to_string_lossy().into_owned(),
+                inputs: h.inputs,
+                output: h.output,
+                params: h.params,
+                enabled: true,
+            };
             let y = self.doc.graph.next_row();
             let before: std::collections::HashSet<String> = self.doc.graph.nodes.iter().map(|n| n.id.clone()).collect();
             if self.execute(Command::AddNode { kind, x: 0.0, y, id: None, after: self.sel.node.clone() }, cx).is_ok() {
-                self.set_status(format!("Script {} added: edit it in the Inspector, Save and run", crate::domain::paths::short_path(&path)), cx);
+                self.set_status(
+                    format!(
+                        "Script {} added: edit it in the Inspector, Save and run",
+                        crate::domain::paths::short_path(&path)
+                    ),
+                    cx,
+                );
                 if let Some(id) = self.doc.graph.nodes.iter().find(|n| !before.contains(&n.id)).map(|n| n.id.clone()) {
                     self.set_workspace(Workspace::Pipeline, cx);
                     cx.emit(AppEvent::RevealNode(id));
@@ -1369,7 +1490,11 @@ impl Store {
         };
         let prompts = interactive.then(|| self.tool.class.clone());
         // One selected region annotation: the model runs inside it
-        let picked: Vec<&crate::domain::annotation::Annotation> = self.doc.annotations_of(&image).filter(|a| self.sel.shapes.contains(&a.id) && a.shape.is_region()).collect();
+        let picked: Vec<&crate::domain::annotation::Annotation> = self
+            .doc
+            .annotations_of(&image)
+            .filter(|a| self.sel.shapes.contains(&a.id) && a.shape.is_region())
+            .collect();
         let roi = (picked.len() == 1).then(|| crate::domain::graph::Roi::Annotation { id: picked[0].id.clone() });
         let kind = NodeKind::Model { image, channels: Vec::new(), model: model.clone(), roi, prompts, enabled: true };
         let y = self.doc.graph.next_row();
@@ -1380,10 +1505,20 @@ impl Store {
 
     /// Reads a script node's header again (its ports and numbers; values of numbers kept).
     pub fn reload_script(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(NodeKind::Script { path, params, enabled, .. }) = self.doc.graph.node(id).map(|n| n.kind.clone()) else { return };
-        match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| crate::data::script::read_header(&t)) {
+        let Some(NodeKind::Script { path, params, enabled, .. }) = self.doc.graph.node(id).map(|n| n.kind.clone())
+        else {
+            return;
+        };
+        match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| crate::data::script::read_header(&t))
+        {
             Ok(h) => {
-                let params = h.params.into_iter().map(|p| params.iter().find(|q| q.name == p.name).cloned().unwrap_or(p)).collect();
+                let params = h
+                    .params
+                    .into_iter()
+                    .map(|p| params.iter().find(|q| q.name == p.name).cloned().unwrap_or(p))
+                    .collect();
                 let kind = NodeKind::Script { path, inputs: h.inputs, output: h.output, params, enabled };
                 if self.doc.graph.node(id).map(|n| &n.kind) != Some(&kind) {
                     let _ = self.execute(Command::SetScript { id: id.to_string(), kind }, cx);
@@ -1406,7 +1541,19 @@ impl Store {
             loop {
                 cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
                 let alive = this.update(cx, |s, cx| {
-                    let scripts: Vec<(String, String)> = s.doc.graph.nodes.iter().filter_map(|n| if let NodeKind::Script { path, .. } = &n.kind { Some((n.id.clone(), path.clone())) } else { None }).collect();
+                    let scripts: Vec<(String, String)> = s
+                        .doc
+                        .graph
+                        .nodes
+                        .iter()
+                        .filter_map(|n| {
+                            if let NodeKind::Script { path, .. } = &n.kind {
+                                Some((n.id.clone(), path.clone()))
+                            } else {
+                                None
+                            }
+                        })
+                        .collect();
                     if scripts.is_empty() {
                         s.script_watch = false;
                         return false;
@@ -1437,11 +1584,15 @@ impl Store {
 
     /// The selected layers that are masks, in selection order: mask results and annotation classes.
     pub fn selected_masks(&self) -> Vec<String> {
-        self.sel.layers
+        self.sel
+            .layers
             .iter()
             .filter(|k| match k.split_once(':') {
                 Some(("class", _)) => true,
-                Some(("view", id)) => self.doc.graph.input(id, 0).and_then(|i| self.doc.graph.node(i)).and_then(|n| n.kind.output()) == Some(PortType::Mask),
+                Some(("view", id)) => {
+                    self.doc.graph.input(id, 0).and_then(|i| self.doc.graph.node(i)).and_then(|n| n.kind.output())
+                        == Some(PortType::Mask)
+                }
                 _ => false,
             })
             .cloned()
@@ -1463,7 +1614,12 @@ impl Store {
         // Node ids are reserved in a copy of the graph, so they are unique within the batch
         let fresh = |graph: &mut crate::domain::graph::GraphDoc, base: &str| {
             let id = graph.fresh_id(base);
-            graph.nodes.push(crate::domain::graph::GraphNode { id: id.clone(), x: 0.0, y: 0.0, kind: NodeKind::View { name: String::new(), style: ViewStyle::default() } });
+            graph.nodes.push(crate::domain::graph::GraphNode {
+                id: id.clone(),
+                x: 0.0,
+                y: 0.0,
+                kind: NodeKind::View { name: String::new(), style: ViewStyle::default() },
+            });
             id
         };
         let mut sources = Vec::new();
@@ -1483,7 +1639,13 @@ impl Store {
                         Some(n) => n.id.clone(),
                         None => {
                             let id = fresh(&mut graph, "annotations");
-                            commands.push(Command::AddNode { kind: NodeKind::Annotations { image: image.clone(), class: Some(class.to_string()) }, x, y, id: Some(id.clone()), after: None });
+                            commands.push(Command::AddNode {
+                                kind: NodeKind::Annotations { image: image.clone(), class: Some(class.to_string()) },
+                                x,
+                                y,
+                                id: Some(id.clone()),
+                                after: None,
+                            });
                             x += 240.0;
                             id
                         }
@@ -1504,7 +1666,13 @@ impl Store {
             let mut current = sources[0].clone();
             for src in &sources[1..] {
                 let id = fresh(&mut graph, "mask_op");
-                commands.push(Command::AddNode { kind: NodeKind::Op { enabled: true, op: bin.clone() }, x, y, id: Some(id.clone()), after: None });
+                commands.push(Command::AddNode {
+                    kind: NodeKind::Op { enabled: true, op: bin.clone() },
+                    x,
+                    y,
+                    id: Some(id.clone()),
+                    after: None,
+                });
                 commands.push(Command::Connect { from: current, to: id.clone(), port: 0 });
                 commands.push(Command::Connect { from: src.clone(), to: id.clone(), port: 1 });
                 current = id;
@@ -1517,13 +1685,25 @@ impl Store {
                 _ => (Op::MaskInvert {}, "Invert".to_string()),
             };
             let id = fresh(&mut graph, "mask_op");
-            commands.push(Command::AddNode { kind: NodeKind::Op { enabled: true, op: one }, x, y, id: Some(id.clone()), after: None });
+            commands.push(Command::AddNode {
+                kind: NodeKind::Op { enabled: true, op: one },
+                x,
+                y,
+                id: Some(id.clone()),
+                after: None,
+            });
             commands.push(Command::Connect { from: sources[0].clone(), to: id.clone(), port: 0 });
             x += 240.0;
             (id, format!("{label} {}", names.first().map_or("", String::as_str)))
         };
         let view = fresh(&mut graph, "view");
-        commands.push(Command::AddNode { kind: NodeKind::View { name: title, style: ViewStyle::default() }, x, y, id: Some(view.clone()), after: None });
+        commands.push(Command::AddNode {
+            kind: NodeKind::View { name: title, style: ViewStyle::default() },
+            x,
+            y,
+            id: Some(view.clone()),
+            after: None,
+        });
         commands.push(Command::Connect { from: last, to: view.clone(), port: 0 });
         if self.execute(Command::Batch { commands }, cx).is_ok() {
             self.sel.layers = vec![format!("view:{view}")];
@@ -1533,7 +1713,12 @@ impl Store {
 
     /// A view menu command, for Explore.
     pub fn request_view(&mut self, request: ViewRequest, cx: &mut Context<Self>) {
-        if self.walkthrough_active && matches!(request, ViewRequest::Show(ViewKind::Volume) | ViewRequest::Add(ViewKind::Volume) | ViewRequest::TogglePipeline) {
+        if self.walkthrough_active
+            && matches!(
+                request,
+                ViewRequest::Show(ViewKind::Volume) | ViewRequest::Add(ViewKind::Volume) | ViewRequest::TogglePipeline
+            )
+        {
             self.walkthrough_explored_views = true;
         }
         cx.emit(AppEvent::View(request));
@@ -1629,7 +1814,8 @@ impl Store {
                     s.results.retain(|v, r| r.image != image && s.doc.graph.contains(v));
                     // The views' errors first; the whole-image pass' only when no view was computed
                     // (a model node skips that pass on purpose, and says so in Pipeline)
-                    let mut errors: Vec<String> = list.iter().filter_map(|r| r.error.clone().map(|e| format!("{}: {e}", r.view))).collect();
+                    let mut errors: Vec<String> =
+                        list.iter().filter_map(|r| r.error.clone().map(|e| format!("{}: {e}", r.view))).collect();
                     if list.is_empty() {
                         errors.extend(analysis.errors.iter().map(|(n, e)| format!("{n}: {e}")));
                     }
@@ -1774,7 +1960,8 @@ impl Store {
             let before = self.doc.image(&img.id).map(|i| i.channels.clone()).unwrap_or_default();
             for (c, ch) in img.channels.iter().enumerate() {
                 if before.get(c) != Some(ch) {
-                    let _ = self.execute(Command::SetChannel { image: img.id.clone(), channel: c, display: ch.clone() }, cx);
+                    let _ = self
+                        .execute(Command::SetChannel { image: img.id.clone(), channel: c, display: ch.clone() }, cx);
                 }
             }
         }
@@ -1795,11 +1982,15 @@ impl Store {
         let plane = self.drawing_plane();
         self.set_status("Thresholding the whole image…", cx);
         let task = cx.background_spawn(async move {
-            let level = (0..py.levels.len()).find(|&l| py.levels[l].width.max(py.levels[l].height) <= 4096).unwrap_or(py.coarsest());
+            let level = (0..py.levels.len())
+                .find(|&l| py.levels[l].width.max(py.levels[l].height) <= 4096)
+                .unwrap_or(py.coarsest());
             let l = py.levels[level].clone();
             let ds = l.downsample;
             let at = plane.map_or(0, |z| ((z as f64 / l.z_downsample) as usize).min(l.depth - 1));
-            let mut v = py.read_region_at(level, t.threshold_channel, at, 0, 0, l.width, l.height).map_err(|e| e.to_string())?;
+            let mut v = py
+                .read_region_at(level, t.threshold_channel, at, 0, 0, l.width, l.height)
+                .map_err(|e| e.to_string())?;
             geometry::blur(&mut v, l.width, l.height, t.threshold_sigma / ds);
             let mask: Vec<u8> = v.iter().map(|&x| u8::from((x >= t.threshold_value) == t.threshold_above)).collect();
             let min_px = (t.threshold_min_area / (ds * ds)).ceil().max(1.0) as usize;
@@ -1817,7 +2008,17 @@ impl Store {
             let _ = this.update(cx, |s, cx| match r {
                 Ok((shapes, level)) => {
                     let n = shapes.len();
-                    let annotations = shapes.into_iter().map(|shape| Annotation { id: String::new(), image: img.clone(), shape, class: class.clone(), note: String::new(), z: plane }).collect();
+                    let annotations = shapes
+                        .into_iter()
+                        .map(|shape| Annotation {
+                            id: String::new(),
+                            image: img.clone(),
+                            shape,
+                            class: class.clone(),
+                            note: String::new(),
+                            z: plane,
+                        })
+                        .collect();
                     if s.execute(Command::AddAnnotations { annotations }, cx).is_ok() {
                         s.set_status(format!("{n} region(s) of class {class} from the threshold (level {level})"), cx);
                     }
@@ -1832,7 +2033,12 @@ impl Store {
     pub fn threshold_to_pipeline(&mut self, cx: &mut Context<Self>) {
         let Some(img) = self.doc.active().cloned() else { return };
         let t = self.tool.clone();
-        let top = self.pyramids.get(&img.id).and_then(|p| p.channels.get(t.threshold_channel).map(|c| c.range.1)).unwrap_or(1.0).max(1.0);
+        let top = self
+            .pyramids
+            .get(&img.id)
+            .and_then(|p| p.channels.get(t.threshold_channel).map(|c| c.range.1))
+            .unwrap_or(1.0)
+            .max(1.0);
         let value = (t.threshold_value / top) as f64;
         let ops = [
             lucem_operations::Op::GaussianBlur { sigma: t.threshold_sigma.max(0.5) },
@@ -1842,7 +2048,13 @@ impl Store {
         let mut view: Option<String> = None;
         for op in ops {
             let before: Vec<String> = self.doc.graph.views().map(|v| v.id.clone()).collect();
-            if self.execute(Command::ApplyOp { op, view: view.clone(), image: img.id.clone(), channel: t.threshold_channel }, cx).is_err() {
+            if self
+                .execute(
+                    Command::ApplyOp { op, view: view.clone(), image: img.id.clone(), channel: t.threshold_channel },
+                    cx,
+                )
+                .is_err()
+            {
                 return;
             }
             if view.is_none() {
@@ -1863,15 +2075,32 @@ impl Store {
         let runtime = self.prefs.runtime.clone().filter(|r| !r.is_empty());
         self.set_status(format!("Tuning {} in the background (a few minutes)…", device.label), cx);
         let task = cx.background_spawn(async move {
-            let ops = lucem_operations::autotune::autotune(&device.client, &lucem_operations::autotune::DEFAULT_SIDES, |_, _, _| {});
+            let ops = lucem_operations::autotune::autotune(
+                &device.client,
+                &lucem_operations::autotune::DEFAULT_SIDES,
+                |_, _, _| {},
+            );
             let plugins = lucem_ml::tune_plugins(runtime.as_deref(), |_| {});
             (device.label.clone(), ops, plugins)
         });
         cx.spawn(async move |this, cx| {
             let (label, ops, plugins) = task.await;
             let tuned = plugins.iter().filter(|p| p.outcome == lucem_ml::TuneOutcome::Tuned).count();
-            let failed: Vec<String> = ops.failed.iter().map(|(t, side, _)| format!("{t} at {side}")).chain(plugins.iter().filter_map(|p| matches!(p.outcome, lucem_ml::TuneOutcome::Failed(_)).then(|| p.name.clone()))).collect();
-            let mut msg = format!("Tuned {label}: {} operator runs, {tuned} model plugin(s), in {:.0} s", ops.runs - ops.failed.len(), ops.seconds + plugins.iter().map(|p| p.seconds).sum::<f64>());
+            let failed: Vec<String> = ops
+                .failed
+                .iter()
+                .map(|(t, side, _)| format!("{t} at {side}"))
+                .chain(
+                    plugins
+                        .iter()
+                        .filter_map(|p| matches!(p.outcome, lucem_ml::TuneOutcome::Failed(_)).then(|| p.name.clone())),
+                )
+                .collect();
+            let mut msg = format!(
+                "Tuned {label}: {} operator runs, {tuned} model plugin(s), in {:.0} s",
+                ops.runs - ops.failed.len(),
+                ops.seconds + plugins.iter().map(|p| p.seconds).sum::<f64>()
+            );
             if !failed.is_empty() {
                 msg.push_str(&format!("; not tuned: {}", failed.join(", ")));
             }
@@ -1925,7 +2154,9 @@ impl Store {
             // The Threshold tool starts at the channel's Otsu threshold
             if tool == Tool::Threshold && self.tool.threshold_value == 0.0 {
                 let c = self.tool.threshold_channel;
-                if let Some(h) = self.doc.active_image.as_ref().and_then(|id| self.histograms.get(id)).and_then(|h| h.get(c)) {
+                if let Some(h) =
+                    self.doc.active_image.as_ref().and_then(|id| self.histograms.get(id)).and_then(|h| h.get(c))
+                {
                     self.tool.threshold_value = h.otsu();
                 }
             }
@@ -2007,7 +2238,12 @@ impl Store {
             if self.doc.class(&a.class).is_none() && seen.insert(a.class.clone()) {
                 let hue = (seen.len() * 67 % 360) as f32 / 360.0;
                 let c = gpui_kit::hsla(hue, 0.65, 0.55, 1.0).to_rgb();
-                let class = crate::domain::annotation::ClassDoc { name: a.class.clone(), color: [(c.r * 255.0) as u8, (c.g * 255.0) as u8, (c.b * 255.0) as u8], visible: true, opacity: 1.0 };
+                let class = crate::domain::annotation::ClassDoc {
+                    name: a.class.clone(),
+                    color: [(c.r * 255.0) as u8, (c.g * 255.0) as u8, (c.b * 255.0) as u8],
+                    visible: true,
+                    opacity: 1.0,
+                };
                 commands.push(Command::SetClass { class });
             }
         }
@@ -2048,9 +2284,22 @@ impl Store {
 
     /// Deletes every class without annotations in the project (not Measurement).
     pub fn delete_empty_classes(&mut self, cx: &mut Context<Self>) {
-        let empty: Vec<String> = self.doc.classes.iter().filter(|c| c.name != crate::domain::command::MEASUREMENT && !self.doc.annotations.iter().any(|a| a.class == c.name)).map(|c| c.name.clone()).collect();
-        let keep_one = self.doc.classes.iter().filter(|c| c.name != crate::domain::command::MEASUREMENT).count() == empty.len();
-        let commands: Vec<Command> = empty.iter().skip(usize::from(keep_one)).map(|name| Command::RemoveClass { name: name.clone(), move_to: None }).collect();
+        let empty: Vec<String> = self
+            .doc
+            .classes
+            .iter()
+            .filter(|c| {
+                c.name != crate::domain::command::MEASUREMENT && !self.doc.annotations.iter().any(|a| a.class == c.name)
+            })
+            .map(|c| c.name.clone())
+            .collect();
+        let keep_one =
+            self.doc.classes.iter().filter(|c| c.name != crate::domain::command::MEASUREMENT).count() == empty.len();
+        let commands: Vec<Command> = empty
+            .iter()
+            .skip(usize::from(keep_one))
+            .map(|name| Command::RemoveClass { name: name.clone(), move_to: None })
+            .collect();
         let n = commands.len();
         if n > 0 && self.execute(Command::Batch { commands }, cx).is_ok() {
             self.set_status(format!("Deleted {n} empty class(es)"), cx);
@@ -2075,7 +2324,13 @@ impl Store {
         let Some(name) = self.doc.image(&id).map(|i| i.name.clone()) else { return };
         let n = self.doc.annotations.iter().filter(|a| a.image == id).count();
         if self.execute(Command::RemoveImage { id: id.clone() }, cx).is_ok() {
-            self.set_status(format!("Removed {name} from the project{} — the file is untouched (Ctrl+Z brings it back)", if n > 0 { format!(" with its {n} annotation(s)") } else { String::new() }), cx);
+            self.set_status(
+                format!(
+                    "Removed {name} from the project{} — the file is untouched (Ctrl+Z brings it back)",
+                    if n > 0 { format!(" with its {n} annotation(s)") } else { String::new() }
+                ),
+                cx,
+            );
         }
     }
 
@@ -2089,14 +2344,22 @@ impl Store {
     /// results take the first's class; the shapes combined are removed (one undo step).
     pub fn combine_shapes(&mut self, op: crate::domain::boolean::ShapeOp, cx: &mut Context<Self>) {
         let Some(image) = self.doc.active_image.clone() else { return };
-        let picked: Vec<Annotation> = self.doc.annotations_of(&image).filter(|a| self.sel.shapes.contains(&a.id) && a.shape.is_region()).cloned().collect();
+        let picked: Vec<Annotation> = self
+            .doc
+            .annotations_of(&image)
+            .filter(|a| self.sel.shapes.contains(&a.id) && a.shape.is_region())
+            .cloned()
+            .collect();
         if picked.len() < 2 {
             return self.set_status(format!("{} needs two or more selected regions", op.title()), cx);
         }
         let outlines: Vec<Vec<[f64; 2]>> = picked.iter().map(|a| a.shape.outline()).collect();
         let result = crate::domain::boolean::combine(&outlines, op);
         let first = picked[0].clone();
-        let made: Vec<Annotation> = result.into_iter().map(|points| Annotation { id: String::new(), shape: Shape::Polygon { points }, ..first.clone() }).collect();
+        let made: Vec<Annotation> = result
+            .into_iter()
+            .map(|points| Annotation { id: String::new(), shape: Shape::Polygon { points }, ..first.clone() })
+            .collect();
         let n = made.len();
         let ids: Vec<String> = picked.iter().map(|a| a.id.clone()).collect();
         let before: HashSet<String> = self.doc.annotations.iter().map(|a| a.id.clone()).collect();
@@ -2105,15 +2368,30 @@ impl Store {
             commands.push(Command::AddAnnotations { annotations: made });
         }
         if self.execute(Command::Batch { commands }, cx).is_ok() {
-            let new: Vec<String> = self.doc.annotations.iter().filter(|a| !before.contains(&a.id)).map(|a| a.id.clone()).collect();
+            let new: Vec<String> =
+                self.doc.annotations.iter().filter(|a| !before.contains(&a.id)).map(|a| a.id.clone()).collect();
             self.select(new, cx);
-            self.set_status(if n == 0 { format!("{}: nothing left", op.title()) } else { format!("{}: {n} shape(s) (Ctrl+Z undoes)", op.title()) }, cx);
+            self.set_status(
+                if n == 0 {
+                    format!("{}: nothing left", op.title())
+                } else {
+                    format!("{}: {n} shape(s) (Ctrl+Z undoes)", op.title())
+                },
+                cx,
+            );
         }
     }
 
     pub fn delete_selection(&mut self, cx: &mut Context<Self>) {
         if self.sel.shapes.is_empty() {
-            let views: Vec<String> = self.sel.layers.iter().filter_map(|k| k.strip_prefix("view:")).filter(|id| self.doc.graph.contains(id)).map(str::to_string).collect();
+            let views: Vec<String> = self
+                .sel
+                .layers
+                .iter()
+                .filter_map(|k| k.strip_prefix("view:"))
+                .filter(|id| self.doc.graph.contains(id))
+                .map(str::to_string)
+                .collect();
             let n = views.len();
             if n > 0 && self.execute(Command::RemoveNodes { nodes: views }, cx).is_ok() {
                 self.sel.layers.retain(|k| !k.starts_with("view:"));
@@ -2159,7 +2437,8 @@ pub fn open_pyramid(path: &Path) -> Result<Pyramid, String> {
     if let Some(id) = s.strip_prefix("sample:") {
         let id = if id == "volume" { SAMPLE_VOLUME_ID } else { id };
         let link = super::remote::page_link().ok_or("the page is not connected yet")?;
-        let mut py = super::remote::open(&crate::data::remote::remote_name(link.host(), &format!("samples/{id}.ome.zarr")))?;
+        let mut py =
+            super::remote::open(&crate::data::remote::remote_name(link.host(), &format!("samples/{id}.ome.zarr")))?;
         py.path = Some(path.to_path_buf());
         return Ok(py);
     }
@@ -2169,7 +2448,11 @@ pub fn open_pyramid(path: &Path) -> Result<Pyramid, String> {
         return Ok(py);
     }
     if let Some(name) = s.strip_prefix("sample:") {
-        let kind = PhantomKind::ALL.iter().copied().find(|k| sample_name(*k) == name).ok_or_else(|| format!("no sample {name:?}"))?;
+        let kind = PhantomKind::ALL
+            .iter()
+            .copied()
+            .find(|k| sample_name(*k) == name)
+            .ok_or_else(|| format!("no sample {name:?}"))?;
         let mut img = generate_phantom(kind, 2048, 2048);
         img.name = kind.title().to_string();
         img.path = Some(path.to_path_buf());
@@ -2196,7 +2479,11 @@ pub fn default_channels(py: &Pyramid) -> Vec<ChannelDoc> {
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            let (min, max) = if c.window == c.range && c.range.1 > 1.0 { py.auto_window(i, 0.001, 0.998).unwrap_or(c.window) } else { c.window };
+            let (min, max) = if c.window == c.range && c.range.1 > 1.0 {
+                py.auto_window(i, 0.001, 0.998).unwrap_or(c.window)
+            } else {
+                c.window
+            };
             let (min, max) = if max > min { (min, max) } else { (min, min + 1.0) };
             ChannelDoc { label: c.label.clone(), visible: c.active, color: c.color, min, max, gamma: 1.0 }
         })

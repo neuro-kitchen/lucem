@@ -5,13 +5,13 @@
 //! spherical or ellipsoidal height profile.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast_all, to_f64, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast_all, to_f64};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{rolling_ball_2d_dilate_kernel, rolling_ball_2d_erode_kernel};
-use crate::core::{check, PadMode};
+use crate::core::{PadMode, check};
 use crate::error::{OpsError, OpsResult};
 use crate::test_support::host_pad_index;
 
@@ -87,11 +87,7 @@ pub struct RollingBall {
 
 impl Default for RollingBall {
     fn default() -> Self {
-        Self {
-            radius: 25.0,
-            kernel: None,
-            mode: PadMode::Nearest,
-        }
+        Self { radius: 25.0, kernel: None, mode: PadMode::Nearest }
     }
 }
 
@@ -141,10 +137,7 @@ pub fn rolling_ball_into<F: ImageFloat>(
     };
 
     if ndim == 2 {
-        let safe_k: Vec<f64> = kvals
-            .iter()
-            .map(|&v| if v.is_finite() { v } else { 1.0e30 })
-            .collect();
+        let safe_k: Vec<f64> = kvals.iter().map(|&v| if v.is_finite() { v } else { 1.0e30 }).collect();
         let k_dev = DeviceArray::from_host(client, kshape.clone(), cast_all::<F>(&safe_k))?;
         let eroded = ws.array::<F>("rb_eroded", input.shape())?;
         let dims = input.dims();
@@ -198,9 +191,7 @@ pub fn rolling_ball_into<F: ImageFloat>(
     let mut active_offsets: Vec<(Vec<isize>, f64)> = Vec::new();
     for (kidx, &kv) in kvals.iter().enumerate() {
         if kv.is_finite() {
-            let off: Vec<isize> = (0..ndim)
-                .map(|d| ((kidx / kstrides[d]) % kdims[d]) as isize - kradii[d])
-                .collect();
+            let off: Vec<isize> = (0..ndim).map(|d| ((kidx / kstrides[d]) % kdims[d]) as isize - kradii[d]).collect();
             active_offsets.push((off, kv));
         }
     }
@@ -273,13 +264,9 @@ mod tests {
         let mut img = vec![2.5f64; h * w];
         img[7 * w + 7] = 50.0;
         let dev_in = DeviceArray::from_host(client, Shape::new([h, w]), cast_all::<f32>(&img)).unwrap();
-        let bg = rolling_ball(
-            client,
-            &dev_in,
-            &RollingBall { radius: 4.0, kernel: None, mode: PadMode::Nearest },
-        )
-        .unwrap()
-        .to_host(client);
+        let bg = rolling_ball(client, &dev_in, &RollingBall { radius: 4.0, kernel: None, mode: PadMode::Nearest })
+            .unwrap()
+            .to_host(client);
         // Flat background everywhere; under the one-pixel spike the discrete ball rises to what its
         // neighbours at distance 1 allow: 2.5 + (r − √(r² − 1)) (as scikit-image)
         let mut want = vec![2.5; h * w];

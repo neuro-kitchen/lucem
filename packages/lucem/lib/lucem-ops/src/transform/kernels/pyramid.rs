@@ -97,11 +97,7 @@ pub fn resize_mean_2d_kernel<F: lucem_core::element::ImageFloat>(
             }
             iy += 1i32;
         }
-        output[i] = if weight_total > F::new(0.0f32) {
-            weighted_sum / weight_total
-        } else {
-            F::new(0.0f32)
-        };
+        output[i] = if weight_total > F::new(0.0f32) { weighted_sum / weight_total } else { F::new(0.0f32) };
     }
 }
 
@@ -127,16 +123,8 @@ pub fn integrate_box_2d_kernel<F: lucem_core::element::ImageFloat>(
         let right = c1[i];
 
         let br = sat[(bot * width + right) as usize];
-        let tr = if top > 0u32 {
-            sat[((top - 1u32) * width + right) as usize]
-        } else {
-            F::new(0.0f32)
-        };
-        let bl = if left > 0u32 {
-            sat[(bot * width + (left - 1u32)) as usize]
-        } else {
-            F::new(0.0f32)
-        };
+        let tr = if top > 0u32 { sat[((top - 1u32) * width + right) as usize] } else { F::new(0.0f32) };
+        let bl = if left > 0u32 { sat[(bot * width + (left - 1u32)) as usize] } else { F::new(0.0f32) };
         let tl = if top > 0u32 && left > 0u32 {
             sat[((top - 1u32) * width + (left - 1u32)) as usize]
         } else {

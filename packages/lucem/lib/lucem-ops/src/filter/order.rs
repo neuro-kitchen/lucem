@@ -2,13 +2,11 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, cast, to_f64};
 use lucem_core::memory::{DeviceArray, Workspace};
 
-use super::kernels::{
-    extrema_1d_kernel, extrema_2d_footprint_kernel, median_3x3_kernel, rank_2d_footprint_kernel,
-};
-use crate::core::{check, elementwise, separable, PadMode, StructuringElement};
+use super::kernels::{extrema_1d_kernel, extrema_2d_footprint_kernel, median_3x3_kernel, rank_2d_footprint_kernel};
+use crate::core::{PadMode, StructuringElement, check, elementwise, separable};
 use crate::error::{OpsError, OpsResult};
 
 /// Settings for 1-D min/max filters ([`min_filter_1d`], [`max_filter_1d`]).
@@ -134,10 +132,8 @@ pub fn extrema_filter_into<F: ImageFloat>(
     };
 
     if footprint.is_rectangle() {
-        let passes: Vec<(usize, usize, i32)> = (0..input.ndim())
-            .map(|ax| (ax, footprint.dims()[ax], origins[ax]))
-            .filter(|&(_, sz, _)| sz > 1)
-            .collect();
+        let passes: Vec<(usize, usize, i32)> =
+            (0..input.ndim()).map(|ax| (ax, footprint.dims()[ax], origins[ax])).filter(|&(_, sz, _)| sz > 1).collect();
         return separable::run(client, input, output, ws, &passes, |client, src, dst, &(ax, sz, orig)| {
             extrema_1d_into(
                 client,
@@ -253,11 +249,7 @@ pub fn rank_filter_into<F: ImageFloat>(
     };
 
     // Fast path: 3x3 full square median with zero origin uses the 19-step `med9` network
-    if footprint.is_rectangle()
-        && footprint.dims() == [3, 3]
-        && norm_rank == 4
-        && origins == [0, 0]
-    {
+    if footprint.is_rectangle() && footprint.dims() == [3, 3] && norm_rank == 4 && origins == [0, 0] {
         let geom = LaunchGeometry::elementwise(client, input.len());
         unsafe {
             median_3x3_kernel::launch::<F>(
@@ -365,10 +357,7 @@ pub fn percentile_filter<F: ImageFloat>(
 
 /// Replaces every pixel by its non-negative integer rank `0..num_unique` among unique sorted values
 /// of the image, returning `(ranked_image, sorted_unique_values)`.
-pub fn rank_order<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-) -> OpsResult<(DeviceArray<u32>, Vec<f64>)> {
+pub fn rank_order<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> OpsResult<(DeviceArray<u32>, Vec<f64>)> {
     if input.is_empty() {
         return Ok((DeviceArray::<u32>::zeros(client, input.shape().clone())?, Vec::new()));
     }
@@ -376,10 +365,8 @@ pub fn rank_order<F: ImageFloat>(
     let mut unique = host.clone();
     unique.sort_by(f64::total_cmp);
     unique.dedup_by(|a, b| (*a - *b).abs() == 0.0);
-    let ranks: Vec<u32> = host
-        .iter()
-        .map(|v| unique.binary_search_by(|u| u.total_cmp(v)).unwrap_or(0) as u32)
-        .collect();
+    let ranks: Vec<u32> =
+        host.iter().map(|v| unique.binary_search_by(|u| u.total_cmp(v)).unwrap_or(0) as u32).collect();
     Ok((DeviceArray::from_host(client, input.shape().clone(), ranks)?, unique))
 }
 
@@ -403,4 +390,3 @@ mod tests {
     }
     runtime_test!(test_order_filters, median_and_extrema_remove_impulse_spike);
 }
-

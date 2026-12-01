@@ -1,16 +1,10 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::morphology`.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
 use lucem_ops::{
     core::StructuringElement,
     morphology::{
-        binary_close, binary_open, close, isotropic_open, open, skeletonize, BinaryMorphology,
-        GrayMorphology,
+        BinaryMorphology, GrayMorphology, binary_close, binary_open, close, isotropic_open, open, skeletonize,
     },
 };
 

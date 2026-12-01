@@ -25,7 +25,11 @@ pub struct Block {
 impl Block {
     /// Where the owned part starts inside the read part.
     pub fn inner_offset(&self) -> Zyx {
-        [self.origin[0] - self.read_origin[0], self.origin[1] - self.read_origin[1], self.origin[2] - self.read_origin[2]]
+        [
+            self.origin[0] - self.read_origin[0],
+            self.origin[1] - self.read_origin[1],
+            self.origin[2] - self.read_origin[2],
+        ]
     }
 
     /// Pixels the step reads.
@@ -70,7 +74,13 @@ pub fn schedule(dims: Zyx, block: Zyx, halo: Zyx) -> Vec<Block> {
                 let (rz, dz) = span(z, size[0], 0);
                 let (ry, dy) = span(y, size[1], 1);
                 let (rx, dx) = span(x, size[2], 2);
-                out.push(Block { index: out.len(), origin: [z, y, x], size, read_origin: [rz, ry, rx], read_size: [dz, dy, dx] });
+                out.push(Block {
+                    index: out.len(),
+                    origin: [z, y, x],
+                    size,
+                    read_origin: [rz, ry, rx],
+                    read_size: [dz, dy, dx],
+                });
             }
         }
     }

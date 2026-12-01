@@ -21,17 +21,20 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use kitchen_client::{Answer, PreviewOutput, Request, RuntimeError, Source, SourceEntry};
+use lucem::io::{Pyramid, ZarrStore};
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
-use lucem::io::{Pyramid, ZarrStore};
-use lucem_operations::{align_region, at_downsample, crop_and_download_async, evaluate_cached, halo, EvalCache, PipelineSpec, Value};
-use kitchen_client::{Answer, PreviewOutput, Request, RuntimeError, Source, SourceEntry};
+use lucem_operations::{
+    EvalCache, PipelineSpec, Value, align_region, at_downsample, crop_and_download_async, evaluate_cached, halo,
+};
 use prost::Message as _;
 use wasm_bindgen::prelude::*;
 
 /// Why ML model plugins / server-only plugins do not run in the standalone browser worker.
-const NO_PLUGINS: &str = "histology, ML model plugins and server scripts need the desktop app (`lucem app`) or `lucem runtime --web`";
+const NO_PLUGINS: &str =
+    "histology, ML model plugins and server scripts need the desktop app (`lucem app`) or `lucem runtime --web`";
 
 /// A picked file, read whole with the worker's synchronous reader.
 struct FileBytes(web_sys::File);
@@ -79,7 +82,12 @@ impl ZarrStore for SiteStore {
 
 /// The site's samples (`samples/index.json`), read once.
 fn site_samples() -> Vec<String> {
-    SiteStore("../samples".into()).get("index.json").ok().flatten().and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok()).unwrap_or_default()
+    SiteStore("../samples".into())
+        .get("index.json")
+        .ok()
+        .flatten()
+        .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
+        .unwrap_or_default()
 }
 
 /// Whether a picked path's first component names an image the engine opens: an OME-Zarr folder
@@ -174,7 +182,10 @@ impl Inner {
                 return Err("that path is not allowed".into());
             }
             let name = sample.trim_end_matches(".ome.zarr").to_string();
-            let p = Arc::new(Pyramid::open_store(&name, Arc::new(SiteStore(format!("../samples/{sample}")))).map_err(|e| format!("{path}: {e}"))?);
+            let p = Arc::new(
+                Pyramid::open_store(&name, Arc::new(SiteStore(format!("../samples/{sample}"))))
+                    .map_err(|e| format!("{path}: {e}"))?,
+            );
             self.open.insert(path.to_string(), p.clone());
             return Ok(p);
         }
@@ -182,18 +193,28 @@ impl Inner {
         let pyramid = match image_kind(&name) {
             Some(true) => {
                 let prefix = format!("{}/", path.trim_end_matches('/'));
-                let files: HashMap<String, FileBytes> = self.files.range(prefix.clone()..).map_while(|(p, f)| p.strip_prefix(&prefix).map(|key| (key.to_string(), FileBytes(f.clone())))).collect();
+                let files: HashMap<String, FileBytes> = self
+                    .files
+                    .range(prefix.clone()..)
+                    .map_while(|(p, f)| p.strip_prefix(&prefix).map(|key| (key.to_string(), FileBytes(f.clone()))))
+                    .collect();
                 if files.is_empty() {
                     return Err(format!("{path} was not among the folders picked"));
                 }
                 Pyramid::open_store(&name, Arc::new(PickedStore(files))).map_err(|e| format!("{path}: {e}"))?
             }
             Some(false) => {
-                let file = self.files.get(path).map(|f| FileBytes(f.clone())).ok_or_else(|| format!("{path} was not among the files picked"))?;
+                let file = self
+                    .files
+                    .get(path)
+                    .map(|f| FileBytes(f.clone()))
+                    .ok_or_else(|| format!("{path} was not among the files picked"))?;
                 let bytes = file.read().map_err(|e| e.to_string())?;
                 Pyramid::from_image_bytes(&name, &bytes).map_err(|e| format!("{path}: {e}"))?
             }
-            None => return Err(format!("{path} is not an image lucem opens here (an OME-Zarr folder, PNG, TIFF, JPEG)")),
+            None => {
+                return Err(format!("{path} is not an image lucem opens here (an OME-Zarr folder, PNG, TIFF, JPEG)"));
+            }
         };
         let pyramid = Arc::new(pyramid);
         self.open.insert(path.to_string(), pyramid.clone());
@@ -205,7 +226,11 @@ impl Inner {
     async fn answer_call(inner: &RefCell<Inner>, request: Request) -> Result<Answer, RuntimeError> {
         let bad = RuntimeError::Invalid;
         Ok(match request {
-            Request::Hello { .. } => Answer::Welcome { contract: kitchen_contract::CONTRACT_VERSION.into(), capabilities: vec!["preview".into()], apps: vec!["lucem".into()] },
+            Request::Hello { .. } => Answer::Welcome {
+                contract: kitchen_contract::CONTRACT_VERSION.into(),
+                capabilities: vec!["preview".into()],
+                apps: vec!["lucem".into()],
+            },
             Request::Types => Answer::Types { types: kitchen_contract::types::shared() },
             Request::Ops { .. } => Answer::Ops { ops: Vec::new() },
             Request::Sources => Answer::Sources {
@@ -215,16 +240,27 @@ impl Inner {
                     .into_iter()
                     .map(|path| {
                         let zarr = image_kind(path.rsplit('/').next().unwrap_or(&path)) == Some(true);
-                        SourceEntry { path, ty: kitchen_contract::Type::new("image"), format: kitchen_contract::Format::parse(if zarr { "ome-zarr" } else { "image" }).expect("a format") }
+                        SourceEntry {
+                            path,
+                            ty: kitchen_contract::Type::new("image"),
+                            format: kitchen_contract::Format::parse(if zarr { "ome-zarr" } else { "image" })
+                                .expect("a format"),
+                        }
                     })
                     .collect(),
             },
             Request::SourceDescribe { path } => {
                 let p = inner.borrow_mut().open(&path).map_err(RuntimeError::NotFound)?;
-                Answer::Described { description: serde_json::to_value(lucem::io::description::describe(&p)).map_err(|e| RuntimeError::Io(e.to_string()))? }
+                Answer::Described {
+                    description: serde_json::to_value(lucem::io::description::describe(&p))
+                        .map_err(|e| RuntimeError::Io(e.to_string()))?,
+                }
             }
             Request::SourceRange { path, array, start, size, compression } => {
-                let (level, channel) = array.split_once('/').and_then(|(l, c)| Some((l.parse::<usize>().ok()?, c.parse::<usize>().ok()?))).ok_or_else(|| bad(format!("array {array:?}: <level>/<channel>")))?;
+                let (level, channel) = array
+                    .split_once('/')
+                    .and_then(|(l, c)| Some((l.parse::<usize>().ok()?, c.parse::<usize>().ok()?)))
+                    .ok_or_else(|| bad(format!("array {array:?}: <level>/<channel>")))?;
                 let ([z0, y0, x0], [d, h, w]) = (zyx(&start)?, zyx(&size)?);
                 let p = inner.borrow_mut().open(&path).map_err(RuntimeError::NotFound)?;
                 let mut data = Vec::with_capacity(d * h * w * 4);
@@ -239,7 +275,12 @@ impl Inner {
                     Some(Source::Path { path, .. }) => path.to_string_lossy().into_owned(),
                     _ => return Err(bad("a preview here reads a picked image".into())),
                 };
-                let spec = options.get("spec").map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).ok_or_else(|| RuntimeError::Unsupported("a page alone previews lucem's processing specs only".into()))?;
+                let spec = options
+                    .get("spec")
+                    .map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()))
+                    .ok_or_else(|| {
+                        RuntimeError::Unsupported("a page alone previews lucem's processing specs only".into())
+                    })?;
                 let level = options.get("level").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                 let [z, y0, x0] = zyx(&start)?;
                 let (p, client, cache, no_compute) = {
@@ -248,19 +289,37 @@ impl Inner {
                     (p, me.client.clone(), me.cache.clone(), me.no_compute.clone())
                 };
                 if let Some(why) = lucem_core::compute::browser_gpu_lost() {
-                    return Err(RuntimeError::Unsupported(format!("the browser took its GPU back ({why}): reload the page to process again")));
+                    return Err(RuntimeError::Unsupported(format!(
+                        "the browser took its GPU back ({why}): reload the page to process again"
+                    )));
                 }
                 let Some(client) = client else {
-                    return Err(RuntimeError::Unsupported(format!("processing needs WebGPU: {}", no_compute.unwrap_or_else(|| "no WebGPU adapter".into()))));
+                    return Err(RuntimeError::Unsupported(format!(
+                        "processing needs WebGPU: {}",
+                        no_compute.unwrap_or_else(|| "no WebGPU adapter".into())
+                    )));
                 };
                 let l = p.levels.get(level).ok_or_else(|| bad(format!("no level {level}")))?.clone();
-                let (w, h, data) = run_pipeline_tile_async(&client, &cache, &p, &spec, level, z, x0 / l.tile_w, y0 / l.tile_h).await.map_err(bad)?;
+                let (w, h, data) =
+                    run_pipeline_tile_async(&client, &cache, &p, &spec, level, z, x0 / l.tile_w, y0 / l.tile_h)
+                        .await
+                        .map_err(bad)?;
                 Answer::Previewed {
-                    outputs: vec![PreviewOutput { name: "tile".into(), ty: kitchen_contract::Type::new("image"), dtype: "f32".into(), shape: vec![h as u64, w as u64], data: data.iter().flat_map(|v| v.to_le_bytes()).collect() }],
+                    outputs: vec![PreviewOutput {
+                        name: "tile".into(),
+                        ty: kitchen_contract::Type::new("image"),
+                        dtype: "f32".into(),
+                        shape: vec![h as u64, w as u64],
+                        data: data.iter().flat_map(|v| v.to_le_bytes()).collect(),
+                    }],
                 }
             }
             Request::AppCall { .. } => return Err(RuntimeError::Unsupported(NO_PLUGINS.into())),
-            other => return Err(RuntimeError::Unsupported(format!("a page alone does not answer {other:?}: it keeps no results"))),
+            other => {
+                return Err(RuntimeError::Unsupported(format!(
+                    "a page alone does not answer {other:?}: it keeps no results"
+                )));
+            }
         })
     }
 }
@@ -305,7 +364,11 @@ async fn run_pipeline_tile_async(
         l.width,
         l.height,
     );
-    let image_id = image.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| format!("{:p}", image as *const Pyramid));
+    let image_id = image
+        .path
+        .as_ref()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| format!("{:p}", image as *const Pyramid));
     let region_tag = format!("{image_id}|L{level}|Z{z}|{rx0},{ry0},{rw},{rh}|norm:{}", spec.normalize);
     let (value, _) = evaluate_cached(client, &plan, &spec.target, &region_tag, cache, &mut |id: &str| {
         let channel = *spec.sources.get(id).ok_or_else(|| format!("{id} is neither a source nor a node"))?;
@@ -377,7 +440,8 @@ impl Engine {
         let mut inner = self.inner.borrow_mut();
         for entry in files.iter() {
             let path = js_sys::Reflect::get(&entry, &"path".into()).ok().and_then(|p| p.as_string());
-            let file = js_sys::Reflect::get(&entry, &"file".into()).ok().and_then(|f| f.dyn_into::<web_sys::File>().ok());
+            let file =
+                js_sys::Reflect::get(&entry, &"file".into()).ok().and_then(|f| f.dyn_into::<web_sys::File>().ok());
             if let (Some(path), Some(file)) = (path, file) {
                 inner.files.insert(path, file);
             }
@@ -394,7 +458,8 @@ impl Engine {
                 Ok((_, request)) => Inner::answer_call(&inner, request).await,
                 Err(e) => Err(RuntimeError::Invalid(format!("a request that could not be read: {e}"))),
             };
-            let bytes: JsValue = js_sys::Uint8Array::from(kitchen_wire::encode_answer(&answer).encode_to_vec().as_slice()).into();
+            let bytes: JsValue =
+                js_sys::Uint8Array::from(kitchen_wire::encode_answer(&answer).encode_to_vec().as_slice()).into();
             Ok(bytes)
         })
     }

@@ -22,7 +22,7 @@ use lucem_core::Zyx;
 use serde::Deserialize;
 
 use crate::io::error::{IoError, IoResult};
-use crate::io::image_io::{load_image_file, LoadedImage};
+use crate::io::image_io::{LoadedImage, load_image_file};
 use crate::io::ome_zarr::{blosc_decompress, find_ome_zarr_root, is_safe_relative_path, zstd_decompress};
 
 /// A cached chunk and when it was last used.
@@ -154,7 +154,8 @@ struct GlobalChunkCacheState {
     clock: u64,
 }
 
-static GLOBAL_CHUNK_CACHE: std::sync::LazyLock<Mutex<GlobalChunkCacheState>> = std::sync::LazyLock::new(Default::default);
+static GLOBAL_CHUNK_CACHE: std::sync::LazyLock<Mutex<GlobalChunkCacheState>> =
+    std::sync::LazyLock::new(Default::default);
 static NEXT_PYRAMID_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Decoded chunk cache handle for one [`Pyramid`], backed by [`GLOBAL_CHUNK_CACHE`].
@@ -255,12 +256,25 @@ enum Backend {
 /// opens a served image this way), a cache, a test. One tile of one channel of plane `z`, as
 /// `(width, height, values)`, row-major; edge tiles cut to the image. Called from many threads.
 pub trait TileSource: Send + Sync {
-    fn tile(&self, level: usize, channel: usize, z: usize, tx: usize, ty: usize) -> Result<(usize, usize, Vec<f32>), String>;
+    fn tile(
+        &self,
+        level: usize,
+        channel: usize,
+        z: usize,
+        tx: usize,
+        ty: usize,
+    ) -> Result<(usize, usize, Vec<f32>), String>;
 
     /// A whole plane in one piece, when the source can give one (a server cuts it from its
     /// files): an XZ or YZ plane read through tiles would take a tile per z-plane and tile row.
     /// `None`: read it through tiles.
-    fn plane(&self, _level: usize, _channel: usize, _axis: PlaneAxis, _index: usize) -> Option<Result<(usize, usize, Vec<f32>), String>> {
+    fn plane(
+        &self,
+        _level: usize,
+        _channel: usize,
+        _axis: PlaneAxis,
+        _index: usize,
+    ) -> Option<Result<(usize, usize, Vec<f32>), String>> {
         None
     }
 }
@@ -501,7 +515,8 @@ struct LabelsAttrs {
 }
 
 /// Default colours of channels without one (fluorescence first: blue, green, red, …).
-const DEFAULT_COLORS: [[u8; 3]; 7] = [[64, 128, 255], [64, 255, 96], [255, 64, 64], [255, 0, 255], [0, 255, 255], [255, 255, 0], [255, 255, 255]];
+const DEFAULT_COLORS: [[u8; 3]; 7] =
+    [[64, 128, 255], [64, 255, 96], [255, 64, 64], [255, 0, 255], [0, 255, 255], [255, 255, 0], [255, 255, 255]];
 
 impl Pyramid {
     /// Opens an OME-Zarr container (or any path inside one), or an image file.
@@ -558,7 +573,10 @@ impl Pyramid {
         let unit = ms.axes.iter().rev().find_map(|a| a.get("unit").and_then(|u| u.as_str()).map(str::to_string));
         let mut datasets: Vec<Dataset> = ms.datasets;
         if datasets.len() > MAX_LEVELS {
-            return Err(IoError::OmeZarr(format!("{} resolution levels declared (at most {MAX_LEVELS})", datasets.len())));
+            return Err(IoError::OmeZarr(format!(
+                "{} resolution levels declared (at most {MAX_LEVELS})",
+                datasets.len()
+            )));
         }
         if let Some(bad) = datasets.iter().find(|d| !is_safe_relative_path(&d.path)) {
             return Err(IoError::OmeZarr(format!("level path {:?} leaves the container", bad.path)));
@@ -587,13 +605,30 @@ impl Pyramid {
             let (th, tw) = (arr.chunks[arr.y_axis], arr.chunks[arr.x_axis]);
             if i == 0 {
                 // Level 0's scale along x is the pixel size
-                pixel_size_um = scale_of(&ds.transforms).and_then(|s| s.last().copied()).filter(|v| *v > 0.0).map(|v| to_micrometres(v, unit.as_deref()));
+                pixel_size_um = scale_of(&ds.transforms)
+                    .and_then(|s| s.last().copied())
+                    .filter(|v| *v > 0.0)
+                    .map(|v| to_micrometres(v, unit.as_deref()));
             }
             let (d, td) = arr.z_axis.map_or((1, 1), |z| (arr.shape[z], arr.chunks[z]));
             if i == 0 {
-                z_spacing_um = arr.z_axis.and_then(|z| scale_of(&ds.transforms).and_then(|s| s.get(z).copied())).filter(|v| *v > 0.0).map(|v| to_micrometres(v, unit.as_deref()));
+                z_spacing_um = arr
+                    .z_axis
+                    .and_then(|z| scale_of(&ds.transforms).and_then(|s| s.get(z).copied()))
+                    .filter(|v| *v > 0.0)
+                    .map(|v| to_micrometres(v, unit.as_deref()));
             }
-            levels.push(LevelInfo { path: ds.path.clone(), width: w, height: h, tile_w: tw, tile_h: th, downsample: 1.0, depth: d, tile_d: td, z_downsample: 1.0 });
+            levels.push(LevelInfo {
+                path: ds.path.clone(),
+                width: w,
+                height: h,
+                tile_w: tw,
+                tile_h: th,
+                downsample: 1.0,
+                depth: d,
+                tile_d: td,
+                z_downsample: 1.0,
+            });
             arrays.push(arr);
         }
         let (w0, d0) = (levels[0].width.max(1) as f64, levels[0].depth.max(1) as f64);
@@ -614,8 +649,13 @@ impl Pyramid {
         let channels = (0..n_channels)
             .map(|c| {
                 let o = omero.channels.get(c);
-                let label = o.and_then(|o| o.label.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("Channel {c}"));
-                let color = o.and_then(|o| o.color.as_deref()).and_then(parse_hex).unwrap_or(if n_channels == 1 { [255, 255, 255] } else { DEFAULT_COLORS[c % DEFAULT_COLORS.len()] });
+                let label =
+                    o.and_then(|o| o.label.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| format!("Channel {c}"));
+                let color = o.and_then(|o| o.color.as_deref()).and_then(parse_hex).unwrap_or(if n_channels == 1 {
+                    [255, 255, 255]
+                } else {
+                    DEFAULT_COLORS[c % DEFAULT_COLORS.len()]
+                });
                 let win = o.and_then(|o| o.window.as_ref());
                 let window = match win {
                     Some(w) => (w.start.unwrap_or(range.0 as f64) as f32, w.end.unwrap_or(range.1 as f64) as f32),
@@ -632,11 +672,29 @@ impl Pyramid {
 
         let mut label_groups = Vec::new();
         if let Some(text) = store_text(store.as_ref(), "labels/.zattrs")
-            && let Ok(l) = serde_json::from_str::<LabelsAttrs>(&text) {
-                label_groups = l.labels.into_iter().filter(|g| is_safe_relative_path(g) && store.get(&format!("labels/{g}/.zattrs")).ok().flatten().is_some()).collect();
-            }
+            && let Ok(l) = serde_json::from_str::<LabelsAttrs>(&text)
+        {
+            label_groups = l
+                .labels
+                .into_iter()
+                .filter(|g| {
+                    is_safe_relative_path(g) && store.get(&format!("labels/{g}/.zattrs")).ok().flatten().is_some()
+                })
+                .collect();
+        }
         let name = ms.name.filter(|n| !n.is_empty()).unwrap_or_else(|| name.to_string());
-        Ok(Self { name, path: None, levels, channels, pixel_size_um, z_spacing_um, dtype: a0.dtype.label(), label_groups, backend: Backend::Zarr(arrays), chunks: ChunkCache::default() })
+        Ok(Self {
+            name,
+            path: None,
+            levels,
+            channels,
+            pixel_size_um,
+            z_spacing_um,
+            dtype: a0.dtype.label(),
+            label_groups,
+            backend: Backend::Zarr(arrays),
+            chunks: ChunkCache::default(),
+        })
     }
 
     /// An in-memory pyramid of a decoded image: one channel for grey images, three (R, G, B)
@@ -652,14 +710,48 @@ impl Pyramid {
         };
         let channels = if colour {
             vec![
-                ChannelInfo { label: "Red".into(), color: [255, 0, 0], window: (0.0, 1.0), range: (0.0, 1.0), active: true },
-                ChannelInfo { label: "Green".into(), color: [0, 255, 0], window: (0.0, 1.0), range: (0.0, 1.0), active: true },
-                ChannelInfo { label: "Blue".into(), color: [0, 0, 255], window: (0.0, 1.0), range: (0.0, 1.0), active: true },
+                ChannelInfo {
+                    label: "Red".into(),
+                    color: [255, 0, 0],
+                    window: (0.0, 1.0),
+                    range: (0.0, 1.0),
+                    active: true,
+                },
+                ChannelInfo {
+                    label: "Green".into(),
+                    color: [0, 255, 0],
+                    window: (0.0, 1.0),
+                    range: (0.0, 1.0),
+                    active: true,
+                },
+                ChannelInfo {
+                    label: "Blue".into(),
+                    color: [0, 0, 255],
+                    window: (0.0, 1.0),
+                    range: (0.0, 1.0),
+                    active: true,
+                },
             ]
         } else {
-            vec![ChannelInfo { label: "Intensity".into(), color: [255, 255, 255], window: (0.0, 1.0), range: (0.0, 1.0), active: true }]
+            vec![ChannelInfo {
+                label: "Intensity".into(),
+                color: [255, 255, 255],
+                window: (0.0, 1.0),
+                range: (0.0, 1.0),
+                active: true,
+            }]
         };
-        let mut levels = vec![LevelInfo { path: "memory/0".into(), width: w, height: h, tile_w: MEMORY_TILE, tile_h: MEMORY_TILE, downsample: 1.0, depth: 1, tile_d: 1, z_downsample: 1.0 }];
+        let mut levels = vec![LevelInfo {
+            path: "memory/0".into(),
+            width: w,
+            height: h,
+            tile_w: MEMORY_TILE,
+            tile_h: MEMORY_TILE,
+            downsample: 1.0,
+            depth: 1,
+            tile_d: 1,
+            z_downsample: 1.0,
+        }];
         let mut planes = vec![base];
         while {
             let l = levels.last().expect("one level");
@@ -667,8 +759,19 @@ impl Pyramid {
         } {
             let prev = levels.last().expect("one level").clone();
             let (nw, nh) = (prev.width.div_ceil(2), prev.height.div_ceil(2));
-            let down: Vec<Vec<f32>> = planes.last().expect("one level").iter().map(|p| downsample2(p, prev.width, prev.height)).collect();
-            levels.push(LevelInfo { path: format!("memory/{}", levels.len()), width: nw, height: nh, tile_w: MEMORY_TILE, tile_h: MEMORY_TILE, downsample: w as f64 / nw as f64, depth: 1, tile_d: 1, z_downsample: 1.0 });
+            let down: Vec<Vec<f32>> =
+                planes.last().expect("one level").iter().map(|p| downsample2(p, prev.width, prev.height)).collect();
+            levels.push(LevelInfo {
+                path: format!("memory/{}", levels.len()),
+                width: nw,
+                height: nh,
+                tile_w: MEMORY_TILE,
+                tile_h: MEMORY_TILE,
+                downsample: w as f64 / nw as f64,
+                depth: 1,
+                tile_d: 1,
+                z_downsample: 1.0,
+            });
             planes.push(down);
         }
         Self {
@@ -687,12 +790,38 @@ impl Pyramid {
 
     /// An in-memory pyramid of a volume: each element of `channels` holds `depth × height × width`
     /// values. Levels halve x and y, and z too while the voxels stay about cubic.
-    pub fn from_volume(name: impl Into<String>, channel_info: Vec<ChannelInfo>, channels: Vec<Vec<f32>>, [d, h, w]: Zyx, pixel_size_um: Option<f64>, z_spacing_um: Option<f64>, dtype: impl Into<String>) -> IoResult<Self> {
-        let n = d.checked_mul(h).and_then(|v| v.checked_mul(w)).filter(|n| *n > 0 && *n <= MAX_READ_ELEMENTS).ok_or(IoError::InvalidDimensions { width: w, height: h, reason: "volume is empty or too large" })?;
+    pub fn from_volume(
+        name: impl Into<String>,
+        channel_info: Vec<ChannelInfo>,
+        channels: Vec<Vec<f32>>,
+        [d, h, w]: Zyx,
+        pixel_size_um: Option<f64>,
+        z_spacing_um: Option<f64>,
+        dtype: impl Into<String>,
+    ) -> IoResult<Self> {
+        let n = d
+            .checked_mul(h)
+            .and_then(|v| v.checked_mul(w))
+            .filter(|n| *n > 0 && *n <= MAX_READ_ELEMENTS)
+            .ok_or(IoError::InvalidDimensions { width: w, height: h, reason: "volume is empty or too large" })?;
         if channels.is_empty() || channels.len() != channel_info.len() || channels.iter().any(|c| c.len() != n) {
-            return Err(IoError::InvalidDimensions { width: w, height: h, reason: "each channel must hold depth × height × width values" });
+            return Err(IoError::InvalidDimensions {
+                width: w,
+                height: h,
+                reason: "each channel must hold depth × height × width values",
+            });
         }
-        let mut levels = vec![LevelInfo { path: "memory/0".into(), width: w, height: h, tile_w: MEMORY_TILE, tile_h: MEMORY_TILE, downsample: 1.0, depth: d, tile_d: 1, z_downsample: 1.0 }];
+        let mut levels = vec![LevelInfo {
+            path: "memory/0".into(),
+            width: w,
+            height: h,
+            tile_w: MEMORY_TILE,
+            tile_h: MEMORY_TILE,
+            downsample: 1.0,
+            depth: d,
+            tile_d: 1,
+            z_downsample: 1.0,
+        }];
         let mut planes = vec![channels];
         let mut ratio = match (pixel_size_um, z_spacing_um) {
             (Some(p), Some(z)) if p > 0.0 => z / p,
@@ -700,23 +829,64 @@ impl Pyramid {
         };
         loop {
             let prev = levels.last().expect("one level").clone();
-            if prev.width.max(prev.height).max(prev.depth) <= VOLUME_COARSEST || (prev.width <= 1 && prev.height <= 1 && prev.depth <= 1) {
+            if prev.width.max(prev.height).max(prev.depth) <= VOLUME_COARSEST
+                || (prev.width <= 1 && prev.height <= 1 && prev.depth <= 1)
+            {
                 break;
             }
             let halve_z = prev.depth > 1 && ratio <= 1.5;
-            let down: Vec<Vec<f32>> = planes.last().expect("one level").iter().map(|p| downsample_volume(p, [prev.depth, prev.height, prev.width], halve_z)).collect();
-            let (nw, nh, nd) = (prev.width.div_ceil(2), prev.height.div_ceil(2), if halve_z { prev.depth.div_ceil(2) } else { prev.depth });
+            let down: Vec<Vec<f32>> = planes
+                .last()
+                .expect("one level")
+                .iter()
+                .map(|p| downsample_volume(p, [prev.depth, prev.height, prev.width], halve_z))
+                .collect();
+            let (nw, nh, nd) = (
+                prev.width.div_ceil(2),
+                prev.height.div_ceil(2),
+                if halve_z { prev.depth.div_ceil(2) } else { prev.depth },
+            );
             ratio = if halve_z { ratio } else { ratio / 2.0 };
-            levels.push(LevelInfo { path: format!("memory/{}", levels.len()), width: nw, height: nh, tile_w: MEMORY_TILE, tile_h: MEMORY_TILE, downsample: w as f64 / nw as f64, depth: nd, tile_d: 1, z_downsample: d as f64 / nd as f64 });
+            levels.push(LevelInfo {
+                path: format!("memory/{}", levels.len()),
+                width: nw,
+                height: nh,
+                tile_w: MEMORY_TILE,
+                tile_h: MEMORY_TILE,
+                downsample: w as f64 / nw as f64,
+                depth: nd,
+                tile_d: 1,
+                z_downsample: d as f64 / nd as f64,
+            });
             planes.push(down);
         }
-        Ok(Self { name: name.into(), path: None, levels, channels: channel_info, pixel_size_um, z_spacing_um, dtype: dtype.into(), label_groups: Vec::new(), backend: Backend::Memory(planes), chunks: ChunkCache::default() })
+        Ok(Self {
+            name: name.into(),
+            path: None,
+            levels,
+            channels: channel_info,
+            pixel_size_um,
+            z_spacing_um,
+            dtype: dtype.into(),
+            label_groups: Vec::new(),
+            backend: Backend::Memory(planes),
+            chunks: ChunkCache::default(),
+        })
     }
 
     /// A pyramid whose tiles come from `source` (a served image): its levels (finest first) and
     /// channels as described by whoever has the image. Checked as a file's metadata would be.
     #[allow(clippy::too_many_arguments)]
-    pub fn from_source(name: impl Into<String>, path: Option<PathBuf>, levels: Vec<LevelInfo>, channels: Vec<ChannelInfo>, pixel_size_um: Option<f64>, z_spacing_um: Option<f64>, dtype: impl Into<String>, source: Arc<dyn TileSource>) -> IoResult<Self> {
+    pub fn from_source(
+        name: impl Into<String>,
+        path: Option<PathBuf>,
+        levels: Vec<LevelInfo>,
+        channels: Vec<ChannelInfo>,
+        pixel_size_um: Option<f64>,
+        z_spacing_um: Option<f64>,
+        dtype: impl Into<String>,
+        source: Arc<dyn TileSource>,
+    ) -> IoResult<Self> {
         if levels.is_empty() || levels.len() > MAX_LEVELS {
             return Err(IoError::OmeZarr(format!("{} levels (1 to {MAX_LEVELS})", levels.len())));
         }
@@ -725,14 +895,34 @@ impl Pyramid {
         }
         for (i, l) in levels.iter().enumerate() {
             let elements = (l.width as u128) * (l.height as u128) * (l.depth.max(1) as u128) * channels.len() as u128;
-            if l.width == 0 || l.height == 0 || l.depth == 0 || l.tile_w == 0 || l.tile_h == 0 || elements > MAX_ARRAY_ELEMENTS {
-                return Err(IoError::OmeZarr(format!("level {i}: {} × {} × {} in tiles of {} × {}", l.width, l.height, l.depth, l.tile_w, l.tile_h)));
+            if l.width == 0
+                || l.height == 0
+                || l.depth == 0
+                || l.tile_w == 0
+                || l.tile_h == 0
+                || elements > MAX_ARRAY_ELEMENTS
+            {
+                return Err(IoError::OmeZarr(format!(
+                    "level {i}: {} × {} × {} in tiles of {} × {}",
+                    l.width, l.height, l.depth, l.tile_w, l.tile_h
+                )));
             }
             if (l.tile_w as u128) * (l.tile_h as u128) * 4 > MAX_CHUNK_BYTES {
                 return Err(IoError::OmeZarr(format!("level {i}: tiles of {} × {} are too large", l.tile_w, l.tile_h)));
             }
         }
-        Ok(Self { name: name.into(), path, levels, channels, pixel_size_um, z_spacing_um, dtype: dtype.into(), label_groups: Vec::new(), backend: Backend::Source(SourceBox(source)), chunks: ChunkCache::default() })
+        Ok(Self {
+            name: name.into(),
+            path,
+            levels,
+            channels,
+            pixel_size_um,
+            z_spacing_um,
+            dtype: dtype.into(),
+            label_groups: Vec::new(),
+            backend: Backend::Source(SourceBox(source)),
+            chunks: ChunkCache::default(),
+        })
     }
 
     /// A plain image (PNG, TIFF, JPEG) from its bytes, as an in-memory pyramid: a file a browser
@@ -818,7 +1008,10 @@ impl Pyramid {
                     None => {
                         let (tw, th, data) = source.0.tile(level, channel, z, tx, ty).map_err(IoError::OmeZarr)?;
                         if (tw, th) != (w, h) || data.len() != w * h {
-                            return Err(IoError::OmeZarr(format!("tile {tx},{ty} of level {level}: {tw} × {th} with {} values, expected {w} × {h}", data.len())));
+                            return Err(IoError::OmeZarr(format!(
+                                "tile {tx},{ty} of level {level}: {tw} × {th} with {} values, expected {w} × {h}",
+                                data.len()
+                            )));
                         }
                         self.chunks.put(key, Arc::new(data.clone()));
                         data
@@ -830,14 +1023,31 @@ impl Pyramid {
     }
 
     /// A region of the first plane of one channel at `level`.
-    pub fn read_region(&self, level: usize, channel: usize, x0: usize, y0: usize, w: usize, h: usize) -> IoResult<Vec<f32>> {
+    pub fn read_region(
+        &self,
+        level: usize,
+        channel: usize,
+        x0: usize,
+        y0: usize,
+        w: usize,
+        h: usize,
+    ) -> IoResult<Vec<f32>> {
         self.read_region_at(level, channel, 0, x0, y0, w, h)
     }
 
     /// A region of plane `z` of one channel at `level` (`x0, y0, w, h` in that level's pixels,
     /// clipped to it), assembled from its tiles.
     #[allow(clippy::too_many_arguments)]
-    pub fn read_region_at(&self, level: usize, channel: usize, z: usize, x0: usize, y0: usize, w: usize, h: usize) -> IoResult<Vec<f32>> {
+    pub fn read_region_at(
+        &self,
+        level: usize,
+        channel: usize,
+        z: usize,
+        x0: usize,
+        y0: usize,
+        w: usize,
+        h: usize,
+    ) -> IoResult<Vec<f32>> {
         let l = self.levels.get(level).ok_or_else(|| IoError::OmeZarr(format!("no level {level}")))?.clone();
         let (x1, y1) = ((x0 + w).min(l.width), (y0 + h).min(l.height));
         checked_read_len(1, h, w)?;
@@ -846,7 +1056,9 @@ impl Pyramid {
             return Ok(out);
         }
         // The chunks under the region, read in parallel (each is its own file), then assembled
-        let coords: Vec<(usize, usize)> = (y0 / l.tile_h..=(y1 - 1) / l.tile_h).flat_map(|ty| (x0 / l.tile_w..=(x1 - 1) / l.tile_w).map(move |tx| (tx, ty))).collect();
+        let coords: Vec<(usize, usize)> = (y0 / l.tile_h..=(y1 - 1) / l.tile_h)
+            .flat_map(|ty| (x0 / l.tile_w..=(x1 - 1) / l.tile_w).map(move |tx| (tx, ty)))
+            .collect();
         let tiles: Vec<_> = {
             let read = |&(tx, ty): &(usize, usize)| self.read_tile_at(level, channel, z, tx, ty).map(|t| (tx, ty, t));
             // A browser page reads in turn (rayon's pool does not start there)
@@ -906,9 +1118,15 @@ impl Pyramid {
         }
         let (d, h, w) = (l.depth, l.height, l.width);
         Ok(match axis {
-            PlaneAxis::Z => Plane { width: w, height: h, data: self.read_block(level, channel, [index, 0, 0], [1, h, w])? },
-            PlaneAxis::Y => Plane { width: w, height: d, data: self.read_block(level, channel, [0, index, 0], [d, 1, w])? },
-            PlaneAxis::X => Plane { width: h, height: d, data: self.read_block(level, channel, [0, 0, index], [d, h, 1])? },
+            PlaneAxis::Z => {
+                Plane { width: w, height: h, data: self.read_block(level, channel, [index, 0, 0], [1, h, w])? }
+            }
+            PlaneAxis::Y => {
+                Plane { width: w, height: d, data: self.read_block(level, channel, [0, index, 0], [d, 1, w])? }
+            }
+            PlaneAxis::X => {
+                Plane { width: h, height: d, data: self.read_block(level, channel, [0, 0, index], [d, h, 1])? }
+            }
         })
     }
 
@@ -956,13 +1174,17 @@ impl ZarrArray {
             for codec in codecs {
                 match codec.get("name").and_then(|n| n.as_str()) {
                     Some("bytes") => {
-                        if codec.get("configuration").and_then(|c| c.get("endian")).and_then(|e| e.as_str()) == Some("big") {
+                        if codec.get("configuration").and_then(|c| c.get("endian")).and_then(|e| e.as_str())
+                            == Some("big")
+                        {
                             little = false;
                         }
                     }
                     Some("zstd") => compressor = Compressor::Zstd,
                     Some("blosc") => compressor = Compressor::Blosc,
-                    Some("sharding_indexed") => return Err(IoError::OmeZarr("Zarr v3 sharded arrays are not supported yet".into())),
+                    Some("sharding_indexed") => {
+                        return Err(IoError::OmeZarr("Zarr v3 sharded arrays are not supported yet".into()));
+                    }
                     _ => {}
                 }
             }
@@ -979,7 +1201,8 @@ impl ZarrArray {
             "bool" => Dtype { kind: 'b', size: 1, little },
             other => return Err(IoError::OmeZarr(format!("unsupported Zarr v3 data_type {other:?}"))),
         };
-        let enc_name = v.get("chunk_key_encoding").and_then(|e| e.get("name")).and_then(|n| n.as_str()).unwrap_or("default");
+        let enc_name =
+            v.get("chunk_key_encoding").and_then(|e| e.get("name")).and_then(|n| n.as_str()).unwrap_or("default");
         let sep = v
             .get("chunk_key_encoding")
             .and_then(|e| e.get("configuration"))
@@ -1014,7 +1237,11 @@ impl ZarrArray {
                 Compressor::Blosc
             }
             Some("zstd") => Compressor::Zstd,
-            Some(other) => return Err(IoError::OmeZarr(format!("Zarr compressor {other:?} is not supported yet (blosc-lz4, zstd and none are)"))),
+            Some(other) => {
+                return Err(IoError::OmeZarr(format!(
+                    "Zarr compressor {other:?} is not supported yet (blosc-lz4, zstd and none are)"
+                )));
+            }
         };
         if meta.dimension_separator.as_deref().is_some_and(|s| s != "." && s != "/") {
             return Err(IoError::OmeZarr(format!("unsupported dimension separator {:?}", meta.dimension_separator)));
@@ -1060,7 +1287,17 @@ impl ZarrArray {
 
     /// Chunk `(ty, tx)` of `channel` at plane `z` (other axes at 0), cut to `w × h`.
     #[allow(clippy::too_many_arguments)]
-    fn read_chunk(&self, level: usize, cache: &ChunkCache, channel: usize, z: usize, ty: usize, tx: usize, w: usize, h: usize) -> IoResult<Vec<f32>> {
+    fn read_chunk(
+        &self,
+        level: usize,
+        cache: &ChunkCache,
+        channel: usize,
+        z: usize,
+        ty: usize,
+        tx: usize,
+        w: usize,
+        h: usize,
+    ) -> IoResult<Vec<f32>> {
         let nd = self.shape.len();
         let mut idx = vec![0usize; nd];
         idx[self.y_axis] = ty;
@@ -1077,7 +1314,8 @@ impl ZarrArray {
             z_in_chunk = z % self.chunks[a];
         }
         // Chunks holding several planes or several channels are read again for each plane/channel: keep them decoded
-        let multi_slice = self.z_axis.is_some_and(|a| self.chunks[a] > 1) || self.c_axis.is_some_and(|a| self.chunks[a] > 1);
+        let multi_slice =
+            self.z_axis.is_some_and(|a| self.chunks[a] > 1) || self.c_axis.is_some_and(|a| self.chunks[a] > 1);
         let key = (level, idx);
         let values = match multi_slice.then(|| cache.get(&key)).flatten() {
             Some(v) => v,
@@ -1095,7 +1333,8 @@ impl ZarrArray {
         for d in (0..nd - 1).rev() {
             strides[d] = strides[d + 1] * self.chunks[d + 1];
         }
-        let base = self.c_axis.map_or(0, |c| c_in_chunk * strides[c]) + self.z_axis.map_or(0, |a| z_in_chunk * strides[a]);
+        let base =
+            self.c_axis.map_or(0, |c| c_in_chunk * strides[c]) + self.z_axis.map_or(0, |a| z_in_chunk * strides[a]);
         let (sy, sx) = (strides[self.y_axis], strides[self.x_axis]);
         let mut out = Vec::with_capacity(w * h);
         for y in 0..h {
@@ -1120,14 +1359,19 @@ impl ZarrArray {
             Compressor::Blosc => {
                 let declared = raw.get(4..8).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
                 if declared != Some(expected) {
-                    return Err(IoError::OmeZarr(format!("chunk declares {declared:?} bytes, its array needs {expected}")));
+                    return Err(IoError::OmeZarr(format!(
+                        "chunk declares {declared:?} bytes, its array needs {expected}"
+                    )));
                 }
                 blosc_decompress(&raw)?
             }
             Compressor::Zstd => {
                 let bytes = zstd_decompress(&raw)?;
                 if bytes.len() != expected {
-                    return Err(IoError::OmeZarr(format!("a zstd chunk holds {} bytes, its array needs {expected}", bytes.len())));
+                    return Err(IoError::OmeZarr(format!(
+                        "a zstd chunk holds {} bytes, its array needs {expected}",
+                        bytes.len()
+                    )));
                 }
                 bytes
             }
@@ -1140,15 +1384,21 @@ impl ZarrArray {
 
 /// Elements of a read, refused when it would be unreasonably large.
 fn checked_read_len(d: usize, h: usize, w: usize) -> IoResult<usize> {
-    d.checked_mul(h).and_then(|v| v.checked_mul(w)).filter(|n| *n <= MAX_READ_ELEMENTS).ok_or_else(|| IoError::OmeZarr(format!("a read of {d} × {h} × {w} is too large")))
+    d.checked_mul(h)
+        .and_then(|v| v.checked_mul(w))
+        .filter(|n| *n <= MAX_READ_ELEMENTS)
+        .ok_or_else(|| IoError::OmeZarr(format!("a read of {d} × {h} × {w} is too large")))
 }
 
 /// A TIFF file with several same-sized grey pages, as one volume; `None` for anything else (the
 /// usual image reader takes those).
 fn read_tiff_stack(path: &Path) -> IoResult<Option<Pyramid>> {
-    use tiff::decoder::{Decoder, DecodingResult};
     use tiff::ColorType;
-    let is_tiff = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"));
+    use tiff::decoder::{Decoder, DecodingResult};
+    let is_tiff = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("tif") || e.eq_ignore_ascii_case("tiff"));
     if !is_tiff || !path.is_file() {
         return Ok(None);
     }
@@ -1163,7 +1413,9 @@ fn read_tiff_stack(path: &Path) -> IoResult<Option<Pyramid>> {
     let mut range = (0.0f32, 1.0f32);
     let mut dtype = "float32";
     loop {
-        if !matches!(decoder.colortype(), Ok(ColorType::Gray(_))) || decoder.dimensions().ok() != Some((w as u32, h as u32)) {
+        if !matches!(decoder.colortype(), Ok(ColorType::Gray(_)))
+            || decoder.dimensions().ok() != Some((w as u32, h as u32))
+        {
             return Ok(None);
         }
         let page = match decoder.read_image() {
@@ -1201,7 +1453,8 @@ fn read_tiff_stack(path: &Path) -> IoResult<Option<Pyramid>> {
         return Ok(None);
     }
     let name = path.file_name().map_or_else(|| "stack".to_string(), |n| n.to_string_lossy().into_owned());
-    let info = vec![ChannelInfo { label: "Intensity".into(), color: [255, 255, 255], window: range, range, active: true }];
+    let info =
+        vec![ChannelInfo { label: "Intensity".into(), color: [255, 255, 255], window: range, range, active: true }];
     let mut py = Pyramid::from_volume(name, info, vec![values], [depth, h, w], None, None, dtype)?;
     py.path = Some(path.to_path_buf());
     Ok(Some(py))
@@ -1209,7 +1462,12 @@ fn read_tiff_stack(path: &Path) -> IoResult<Option<Pyramid>> {
 
 /// The `scale` transform of a dataset.
 fn scale_of(transforms: &[serde_json::Value]) -> Option<Vec<f64>> {
-    transforms.iter().find(|t| t.get("type").and_then(|t| t.as_str()) == Some("scale")).and_then(|t| t.get("scale")).and_then(|s| s.as_array()).map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
+    transforms
+        .iter()
+        .find(|t| t.get("type").and_then(|t| t.as_str()) == Some("scale"))
+        .and_then(|t| t.get("scale"))
+        .and_then(|s| s.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
 }
 
 fn to_micrometres(v: f64, unit: Option<&str>) -> f64 {
@@ -1290,7 +1548,9 @@ pub fn sample_volume(size: usize, depth: usize) -> IoResult<Pyramid> {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         (seed >> 33) as f32 / (1u64 << 31) as f32
     };
-    let centres: Vec<[f32; 4]> = (0..48).map(|_| [rnd() * d as f32, rnd() * h as f32, rnd() * w as f32, 3.0 + rnd() * size as f32 / 16.0]).collect();
+    let centres: Vec<[f32; 4]> = (0..48)
+        .map(|_| [rnd() * d as f32, rnd() * h as f32, rnd() * w as f32, 3.0 + rnd() * size as f32 / 16.0])
+        .collect();
     for z in 0..d {
         // Scaled so the spheres are round in micrometres (voxels are twice as deep as wide)
         let (zf, turn) = (z as f32, z as f32 / d as f32 * std::f32::consts::TAU * 2.0);
@@ -1311,8 +1571,20 @@ pub fn sample_volume(size: usize, depth: usize) -> IoResult<Pyramid> {
         }
     }
     let info = vec![
-        ChannelInfo { label: "Nuclei".into(), color: [64, 128, 255], window: (0.0, 1.0), range: (0.0, 1.0), active: true },
-        ChannelInfo { label: "Filament".into(), color: [64, 255, 96], window: (0.0, 1.0), range: (0.0, 1.0), active: true },
+        ChannelInfo {
+            label: "Nuclei".into(),
+            color: [64, 128, 255],
+            window: (0.0, 1.0),
+            range: (0.0, 1.0),
+            active: true,
+        },
+        ChannelInfo {
+            label: "Filament".into(),
+            color: [64, 255, 96],
+            window: (0.0, 1.0),
+            range: (0.0, 1.0),
+            active: true,
+        },
     ];
     Pyramid::from_volume("Sample volume", info, vec![blobs, tube], [d, h, w], Some(1.0), Some(2.0), "float32")
 }
@@ -1324,10 +1596,21 @@ mod tests {
     struct Gradient(std::sync::atomic::AtomicUsize);
 
     impl super::TileSource for Gradient {
-        fn tile(&self, level: usize, channel: usize, z: usize, tx: usize, ty: usize) -> Result<(usize, usize, Vec<f32>), String> {
+        fn tile(
+            &self,
+            level: usize,
+            channel: usize,
+            z: usize,
+            tx: usize,
+            ty: usize,
+        ) -> Result<(usize, usize, Vec<f32>), String> {
             self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let (w, h) = (if tx == 2 { 4 } else { 8 }, if ty == 1 { 4 } else { 8 });
-            Ok((w, h, (0..w * h).map(|i| (level * 1000 + channel * 100 + z * 10 + tx + ty) as f32 + i as f32 * 0.0).collect()))
+            Ok((
+                w,
+                h,
+                (0..w * h).map(|i| (level * 1000 + channel * 100 + z * 10 + tx + ty) as f32 + i as f32 * 0.0).collect(),
+            ))
         }
     }
 
@@ -1338,26 +1621,84 @@ mod tests {
         fn tile(&self, _: usize, _: usize, _: usize, _: usize, _: usize) -> Result<(usize, usize, Vec<f32>), String> {
             Err("planes only".into())
         }
-        fn plane(&self, _level: usize, _channel: usize, axis: super::PlaneAxis, index: usize) -> Option<Result<(usize, usize, Vec<f32>), String>> {
+        fn plane(
+            &self,
+            _level: usize,
+            _channel: usize,
+            axis: super::PlaneAxis,
+            index: usize,
+        ) -> Option<Result<(usize, usize, Vec<f32>), String>> {
             Some(Ok((3, 2, vec![index as f32 + if axis == super::PlaneAxis::X { 100.0 } else { 0.0 }; 6])))
         }
     }
 
     #[test]
     fn a_source_that_cuts_planes_is_asked_once_per_plane() {
-        let level = super::LevelInfo { path: "remote".into(), width: 3, height: 3, tile_w: 1, tile_h: 1, downsample: 1.0, depth: 2, tile_d: 1, z_downsample: 1.0 };
-        let channel = super::ChannelInfo { label: "c".into(), color: [255; 3], window: (0.0, 1.0), range: (0.0, 1.0), active: true };
-        let py = super::Pyramid::from_source("p", None, vec![level], vec![channel], None, None, "float32", std::sync::Arc::new(Planes)).unwrap();
+        let level = super::LevelInfo {
+            path: "remote".into(),
+            width: 3,
+            height: 3,
+            tile_w: 1,
+            tile_h: 1,
+            downsample: 1.0,
+            depth: 2,
+            tile_d: 1,
+            z_downsample: 1.0,
+        };
+        let channel = super::ChannelInfo {
+            label: "c".into(),
+            color: [255; 3],
+            window: (0.0, 1.0),
+            range: (0.0, 1.0),
+            active: true,
+        };
+        let py = super::Pyramid::from_source(
+            "p",
+            None,
+            vec![level],
+            vec![channel],
+            None,
+            None,
+            "float32",
+            std::sync::Arc::new(Planes),
+        )
+        .unwrap();
         let yz = py.read_plane(0, 0, super::PlaneAxis::X, 2).unwrap();
         assert_eq!((yz.width, yz.height, yz.data[0]), (3, 2, 102.0), "the source's own plane, no tile read");
     }
 
     #[test]
     fn a_source_backs_a_pyramid_and_its_tiles_are_kept() {
-        let level = |w, h, ds| super::LevelInfo { path: "remote".into(), width: w, height: h, tile_w: 8, tile_h: 8, downsample: ds, depth: 2, tile_d: 1, z_downsample: 1.0 };
-        let channel = super::ChannelInfo { label: "dapi".into(), color: [0, 0, 255], window: (0.0, 10.0), range: (0.0, 65535.0), active: true };
+        let level = |w, h, ds| super::LevelInfo {
+            path: "remote".into(),
+            width: w,
+            height: h,
+            tile_w: 8,
+            tile_h: 8,
+            downsample: ds,
+            depth: 2,
+            tile_d: 1,
+            z_downsample: 1.0,
+        };
+        let channel = super::ChannelInfo {
+            label: "dapi".into(),
+            color: [0, 0, 255],
+            window: (0.0, 10.0),
+            range: (0.0, 65535.0),
+            active: true,
+        };
         let source = std::sync::Arc::new(Gradient(Default::default()));
-        let py = super::Pyramid::from_source("served", None, vec![level(20, 12, 1.0), level(10, 6, 2.0)], vec![channel], None, None, "uint16", source.clone()).unwrap();
+        let py = super::Pyramid::from_source(
+            "served",
+            None,
+            vec![level(20, 12, 1.0), level(10, 6, 2.0)],
+            vec![channel],
+            None,
+            None,
+            "uint16",
+            source.clone(),
+        )
+        .unwrap();
         assert!(py.is_remote());
         let t = py.read_tile_at(0, 0, 1, 2, 1).unwrap();
         assert_eq!((t.width, t.height, t.data[0]), (4, 4, 13.0));
@@ -1367,10 +1708,32 @@ mod tests {
         let r = py.read_region_at(0, 0, 0, 6, 6, 4, 4).unwrap();
         assert_eq!((r[0], r[15]), (0.0, 2.0));
         // A tile of the wrong size is refused
-        let bad = super::Pyramid::from_source("bad", None, vec![level(16, 16, 1.0)], py.channels.clone(), None, None, "uint16", source).unwrap();
+        let bad = super::Pyramid::from_source(
+            "bad",
+            None,
+            vec![level(16, 16, 1.0)],
+            py.channels.clone(),
+            None,
+            None,
+            "uint16",
+            source,
+        )
+        .unwrap();
         assert!(bad.read_tile_at(0, 0, 0, 0, 0).is_ok());
         assert!(bad.read_tile_at(0, 0, 0, 0, 1).is_err(), "8 × 4 where 8 × 8 was expected");
-        assert!(super::Pyramid::from_source("none", None, vec![], py.channels.clone(), None, None, "uint16", std::sync::Arc::new(Gradient(Default::default()))).is_err());
+        assert!(
+            super::Pyramid::from_source(
+                "none",
+                None,
+                vec![],
+                py.channels.clone(),
+                None,
+                None,
+                "uint16",
+                std::sync::Arc::new(Gradient(Default::default()))
+            )
+            .is_err()
+        );
     }
 
     use super::*;
@@ -1401,7 +1764,13 @@ mod tests {
     fn a_volume_reads_planes_along_every_axis() {
         let (d, h, w) = (6usize, 5usize, 4usize);
         let values: Vec<f32> = (0..d * h * w).map(|i| i as f32).collect();
-        let info = vec![ChannelInfo { label: "a".into(), color: [255, 255, 255], window: (0.0, 1.0), range: (0.0, 1.0), active: true }];
+        let info = vec![ChannelInfo {
+            label: "a".into(),
+            color: [255, 255, 255],
+            window: (0.0, 1.0),
+            range: (0.0, 1.0),
+            active: true,
+        }];
         let py = Pyramid::from_volume("v", info, vec![values], [d, h, w], None, None, "float32").unwrap();
         assert!(py.is_volume());
         let at = |z: usize, y: usize, x: usize| ((z * h + y) * w + x) as f32;
@@ -1420,10 +1789,15 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lucem-bad-zarr-{}", std::process::id()));
         fs::create_dir_all(root.join("0")).unwrap();
         fs::write(root.join(".zgroup"), r#"{"zarr_format":2}"#).unwrap();
-        fs::write(root.join(".zattrs"), r#"{"multiscales":[{"axes":["y","x"],"datasets":[{"path":"../../etc"}]}]}"#).unwrap();
+        fs::write(root.join(".zattrs"), r#"{"multiscales":[{"axes":["y","x"],"datasets":[{"path":"../../etc"}]}]}"#)
+            .unwrap();
         assert!(Pyramid::open_zarr(&root).unwrap_err().to_string().contains("leaves the container"));
         fs::write(root.join(".zattrs"), r#"{"multiscales":[{"axes":["y","x"],"datasets":[{"path":"0"}]}]}"#).unwrap();
-        fs::write(root.join("0/.zarray"), r#"{"shape":[18446744073709551615,18446744073709551615],"chunks":[1,1],"dtype":"<f4"}"#).unwrap();
+        fs::write(
+            root.join("0/.zarray"),
+            r#"{"shape":[18446744073709551615,18446744073709551615],"chunks":[1,1],"dtype":"<f4"}"#,
+        )
+        .unwrap();
         assert!(Pyramid::open_zarr(&root).unwrap_err().to_string().contains("too large"));
         fs::write(root.join("0/.zarray"), r#"{"shape":[10,10],"chunks":[0,1],"dtype":"<f4"}"#).unwrap();
         assert!(Pyramid::open_zarr(&root).is_err(), "an empty chunk axis");
@@ -1436,8 +1810,12 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lucem-active-zarr-{}", std::process::id()));
         fs::create_dir_all(root.join("0")).unwrap();
         fs::write(root.join(".zgroup"), r#"{"zarr_format":2}"#).unwrap();
-        fs::write(root.join(".zattrs"), r#"{"multiscales":[{"axes":["c","y","x"],"datasets":[{"path":"0"}]}],
-            "omero":{"channels":[{"label":"DAPI","active":true},{"label":"CD3","active":false},{"label":"CD20"}]}}"#).unwrap();
+        fs::write(
+            root.join(".zattrs"),
+            r#"{"multiscales":[{"axes":["c","y","x"],"datasets":[{"path":"0"}]}],
+            "omero":{"channels":[{"label":"DAPI","active":true},{"label":"CD3","active":false},{"label":"CD20"}]}}"#,
+        )
+        .unwrap();
         fs::write(root.join("0/.zarray"), r#"{"shape":[3,4,4],"chunks":[1,4,4],"dtype":"|u1","compressor":null,"fill_value":0,"order":"C","zarr_format":2}"#).unwrap();
         let py = Pyramid::open_zarr(&root).unwrap();
         let shown: Vec<(&str, bool)> = py.channels.iter().map(|c| (c.label.as_str(), c.active)).collect();
@@ -1447,7 +1825,8 @@ mod tests {
 
     #[test]
     fn memory_pyramid_halves_until_one_tile() {
-        let img = crate::io::phantoms::generate_phantom(crate::io::phantoms::PhantomKind::FluorescenceNuclei, 1500, 1100);
+        let img =
+            crate::io::phantoms::generate_phantom(crate::io::phantoms::PhantomKind::FluorescenceNuclei, 1500, 1100);
         let py = Pyramid::from_loaded(img);
         assert!(py.levels.last().unwrap().width.max(py.levels.last().unwrap().height) <= MEMORY_TILE);
         let r = py.read_region(0, 0, 500, 500, 600, 30).unwrap();

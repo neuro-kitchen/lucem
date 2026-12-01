@@ -167,11 +167,7 @@ pub fn histogram_to_table(bin_centers: &[f64], counts: &[u32]) -> OpsResult<Tabl
     if bin_centers.len() != counts.len() {
         return Err(OpsError::InvalidParameter {
             name: "bin_centers/counts",
-            reason: format!(
-                "bin_centers length ({}) must equal counts length ({})",
-                bin_centers.len(),
-                counts.len()
-            ),
+            reason: format!("bin_centers length ({}) must equal counts length ({})", bin_centers.len(), counts.len()),
         });
     }
     let total: f64 = counts.iter().map(|&c| c as f64).sum::<f64>().max(1.0);

@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use lucem::io::{LevelInfo, PlaneAxis};
 
-use crate::domain::annotation::{rasterize, Annotation};
+use crate::domain::annotation::{Annotation, rasterize};
 
 /// A class to draw: its name and colour.
 pub type ClassColor = (String, [u8; 3]);
@@ -42,7 +42,12 @@ fn on_plane<'a>(anns: &'a [Annotation], class: &str, level: &LevelInfo, p: usize
 /// For each level plane: the mask of `class` over the region `(x0, y0, w, h)` of that plane
 /// (`None` where nothing is drawn). Planes without an annotation of their own share one raster of
 /// the annotations on every plane.
-fn class_planes(anns: &[Annotation], class: &str, level: &LevelInfo, (x0, y0, w, h): (usize, usize, usize, usize)) -> Vec<Option<Vec<u32>>> {
+fn class_planes(
+    anns: &[Annotation],
+    class: &str,
+    level: &LevelInfo,
+    (x0, y0, w, h): (usize, usize, usize, usize),
+) -> Vec<Option<Vec<u32>>> {
     let (planes, everywhere) = planes_of(anns, class, level);
     let shared = everywhere.then(|| {
         let all: Vec<&Annotation> = anns.iter().filter(|a| a.class == class && a.z.is_none()).collect();
@@ -63,7 +68,14 @@ fn class_planes(anns: &[Annotation], class: &str, level: &LevelInfo, (x0, y0, w,
 /// BGRA image with straight alpha (`alpha` where a class is, clear elsewhere), in the plane's
 /// layout of `Pyramid::read_plane`: XY is `width × height`, XZ `width × depth`, YZ
 /// `height × depth`. `None` when nothing is drawn there.
-pub fn plane_overlay(anns: &[Annotation], classes: &[ClassColor], level: &LevelInfo, axis: PlaneAxis, index: usize, alpha: f32) -> Option<(Vec<u8>, usize, usize)> {
+pub fn plane_overlay(
+    anns: &[Annotation],
+    classes: &[ClassColor],
+    level: &LevelInfo,
+    axis: PlaneAxis,
+    index: usize,
+    alpha: f32,
+) -> Option<(Vec<u8>, usize, usize)> {
     if anns.is_empty() || classes.is_empty() {
         return None;
     }
@@ -96,7 +108,9 @@ pub fn plane_overlay(anns: &[Annotation], classes: &[ClassColor], level: &LevelI
             }
             // One row (XZ) or one column (YZ) of every plane
             PlaneAxis::Y => {
-                for (p, row) in class_planes(anns, name, level, (0, index.min(h.saturating_sub(1)), w, 1)).into_iter().enumerate() {
+                for (p, row) in
+                    class_planes(anns, name, level, (0, index.min(h.saturating_sub(1)), w, 1)).into_iter().enumerate()
+                {
                     for (x, &m) in row.iter().flatten().enumerate() {
                         if m != 0 {
                             put(p * w + x, *color);
@@ -105,7 +119,9 @@ pub fn plane_overlay(anns: &[Annotation], classes: &[ClassColor], level: &LevelI
                 }
             }
             PlaneAxis::X => {
-                for (p, col) in class_planes(anns, name, level, (index.min(w.saturating_sub(1)), 0, 1, h)).into_iter().enumerate() {
+                for (p, col) in
+                    class_planes(anns, name, level, (index.min(w.saturating_sub(1)), 0, 1, h)).into_iter().enumerate()
+                {
                     for (y, &m) in col.iter().flatten().enumerate() {
                         if m != 0 {
                             put(p * h + y, *color);
@@ -150,11 +166,28 @@ mod tests {
     use crate::domain::annotation::Shape;
 
     fn level(d: usize, h: usize, w: usize) -> LevelInfo {
-        LevelInfo { path: "test".into(), width: w, height: h, tile_w: w, tile_h: h, downsample: 1.0, depth: d, tile_d: 1, z_downsample: 1.0 }
+        LevelInfo {
+            path: "test".into(),
+            width: w,
+            height: h,
+            tile_w: w,
+            tile_h: h,
+            downsample: 1.0,
+            depth: d,
+            tile_d: 1,
+            z_downsample: 1.0,
+        }
     }
 
     fn rect(z: Option<usize>) -> Annotation {
-        Annotation { id: "a".into(), image: "img".into(), shape: Shape::Rect { x: 2.0, y: 2.0, w: 4.0, h: 4.0 }, class: "Region".into(), note: String::new(), z }
+        Annotation {
+            id: "a".into(),
+            image: "img".into(),
+            shape: Shape::Rect { x: 2.0, y: 2.0, w: 4.0, h: 4.0 },
+            class: "Region".into(),
+            note: String::new(),
+            z,
+        }
     }
 
     #[test]

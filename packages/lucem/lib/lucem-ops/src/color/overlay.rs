@@ -2,10 +2,10 @@
 
 use cubecl::prelude::*;
 use lucem_core::{
-    compute::LaunchGeometry,
-    element::{cast, cast_all, ImageFloat},
-    memory::{DeviceArray, DeviceCache},
     Shape,
+    compute::LaunchGeometry,
+    element::{ImageFloat, cast, cast_all},
+    memory::{DeviceArray, DeviceCache},
 };
 
 use crate::{
@@ -18,16 +18,8 @@ use super::kernels::overlay::colorize_labels_gray_kernel;
 static PALETTE_CACHE: DeviceCache = DeviceCache::new();
 
 const DEFAULT_PALETTE_RGB: [f64; 30] = [
-    1.0, 0.0, 0.0,
-    0.0, 0.0, 1.0,
-    0.0, 0.8, 0.0,
-    1.0, 0.84, 0.0,
-    1.0, 0.0, 1.0,
-    0.0, 0.8, 0.8,
-    1.0, 0.5, 0.0,
-    0.58, 0.0, 0.83,
-    0.6, 0.8, 0.2,
-    1.0, 0.41, 0.71,
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.8, 0.0, 1.0, 0.84, 0.0, 1.0, 0.0, 1.0, 0.0, 0.8, 0.8, 1.0, 0.5, 0.0, 0.58,
+    0.0, 0.83, 0.6, 0.8, 0.2, 1.0, 0.41, 0.71,
 ];
 
 /// Render a 2-D label map (`u32`) into an RGB overlay `[H, W, 3]`, optionally blended with a
@@ -56,18 +48,11 @@ pub fn colorize_labels<F: ImageFloat>(
     };
 
     let num_colors = DEFAULT_PALETTE_RGB.len() / 3;
-    let pal = PALETTE_CACHE.get_or_upload::<F>(
-        client,
-        "default_label_palette_10",
-        Shape::new([num_colors, 3]),
-        || cast_all::<F>(&DEFAULT_PALETTE_RGB),
-    );
+    let pal = PALETTE_CACHE.get_or_upload::<F>(client, "default_label_palette_10", Shape::new([num_colors, 3]), || {
+        cast_all::<F>(&DEFAULT_PALETTE_RGB)
+    });
 
-    let effective_alpha = if background_gray.is_some() {
-        alpha.clamp(0.0, 1.0)
-    } else {
-        1.0
-    };
+    let effective_alpha = if background_gray.is_some() { alpha.clamp(0.0, 1.0) } else { 1.0 };
 
     let out = DeviceArray::<F>::empty(client, Shape::new([h, w, 3]))?;
     let geom = LaunchGeometry::elementwise(client, num_pixels);

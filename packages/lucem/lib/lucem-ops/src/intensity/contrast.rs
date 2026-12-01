@@ -3,7 +3,7 @@
 use cubecl::prelude::*;
 use lucem_core::{
     compute::LaunchGeometry,
-    element::{cast, ImageFloat},
+    element::{ImageFloat, cast},
     memory::DeviceArray,
 };
 

@@ -2,10 +2,10 @@
 
 use cubecl::prelude::*;
 use lucem_core::{
-    compute::LaunchGeometry,
-    element::{cast_all, ImageFloat},
-    memory::{DeviceArray, DeviceCache},
     Shape,
+    compute::LaunchGeometry,
+    element::{ImageFloat, cast_all},
+    memory::{DeviceArray, DeviceCache},
 };
 
 use crate::error::OpsResult;
@@ -46,9 +46,8 @@ impl StainPreset {
 }
 
 fn invert_3x3(m: &[f64; 9]) -> [f64; 9] {
-    let det = m[0] * (m[4] * m[8] - m[5] * m[7])
-        - m[1] * (m[3] * m[8] - m[5] * m[6])
-        + m[2] * (m[3] * m[7] - m[4] * m[6]);
+    let det =
+        m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
     let inv_det = if det.abs() > 1e-12 { 1.0 / det } else { 1.0 };
     [
         (m[4] * m[8] - m[5] * m[7]) * inv_det,
@@ -65,39 +64,21 @@ fn invert_3x3(m: &[f64; 9]) -> [f64; 9] {
 
 fn preset_matrix(preset: StainPreset) -> [f64; 9] {
     match preset {
-        StainPreset::HematoxylinEosinDab => [
-            0.65, 0.70, 0.29,
-            0.07, 0.99, 0.11,
-            0.27, 0.57, 0.78,
-        ],
-        StainPreset::HematoxylinDab => [
-            0.650, 0.704, 0.286,
-            0.268, 0.570, 0.776,
-            0.711, -0.423, 0.562,
-        ],
-        StainPreset::FeulgenLightGreen => [
-            0.46420921, 0.83008335, 0.30827187,
-            0.94705542, 0.25373821, 0.19650764,
-            0.0, 0.0, 1.0,
-        ],
-        StainPreset::Giemsa => [
-            0.834750233, 0.513556283, 0.196330403,
-            0.092789, 0.954111, 0.283111,
-            0.542588, -0.667389, 0.510096,
-        ],
+        StainPreset::HematoxylinEosinDab => [0.65, 0.70, 0.29, 0.07, 0.99, 0.11, 0.27, 0.57, 0.78],
+        StainPreset::HematoxylinDab => [0.650, 0.704, 0.286, 0.268, 0.570, 0.776, 0.711, -0.423, 0.562],
+        StainPreset::FeulgenLightGreen => {
+            [0.46420921, 0.83008335, 0.30827187, 0.94705542, 0.25373821, 0.19650764, 0.0, 0.0, 1.0]
+        }
+        StainPreset::Giemsa => {
+            [0.834750233, 0.513556283, 0.196330403, 0.092789, 0.954111, 0.283111, 0.542588, -0.667389, 0.510096]
+        }
     }
 }
 
-fn get_stain_matrix<F: ImageFloat>(
-    client: &Client,
-    preset: StainPreset,
-    inverse: bool,
-) -> DeviceArray<F> {
+fn get_stain_matrix<F: ImageFloat>(client: &Client, preset: StainPreset, inverse: bool) -> DeviceArray<F> {
     let fwd = preset_matrix(preset);
     let mat = if inverse { invert_3x3(&fwd) } else { fwd };
-    STAIN_CACHE.get_or_upload::<F>(client, preset.key(inverse), Shape::new([3, 3]), || {
-        cast_all::<F>(&mat)
-    })
+    STAIN_CACHE.get_or_upload::<F>(client, preset.key(inverse), Shape::new([3, 3]), || cast_all::<F>(&mat))
 }
 
 /// Separate an RGB image `[H, W, 3]` into optical density stain channels `[H, W, 3]` using `preset`.

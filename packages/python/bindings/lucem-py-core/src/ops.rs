@@ -1,10 +1,10 @@
 //! The operator catalog (`lucem-operations`) on NumPy arrays: one operator, or a chain that stays
 //! on the device between its operators (one upload, every operator, one download).
 
+use lucem_core::Shape;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
-use lucem_operations::{catalog, Op, PortType, Table, Value};
+use lucem_operations::{Op, PortType, Table, Value, catalog};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
@@ -66,7 +66,9 @@ fn upload(client: &Client, input: HostInput) -> Result<Value, String> {
     let e = |e: lucem_core::CoreError| e.to_string();
     Ok(match input {
         HostInput::Image(d, v) => Value::Image(DeviceArray::from_host(client, Shape::new(d), v).map_err(e)?),
-        HostInput::Other(PortType::Mask, d, v) => Value::Mask(DeviceArray::from_host(client, Shape::new(d), v).map_err(e)?),
+        HostInput::Other(PortType::Mask, d, v) => {
+            Value::Mask(DeviceArray::from_host(client, Shape::new(d), v).map_err(e)?)
+        }
         HostInput::Other(_, d, v) => Value::Labels(DeviceArray::from_host(client, Shape::new(d), v).map_err(e)?),
     })
 }
@@ -147,11 +149,21 @@ fn run_chain(py: Python<'_>, specs: Vec<String>, input: Bound<'_, PyAny>) -> PyR
     let ops = specs.iter().map(|s| parse_op(s)).collect::<PyResult<Vec<_>>>()?;
     let first = ops.first().ok_or_else(|| value_err("a chain needs at least one operator"))?;
     if let Some(bad) = ops.iter().find(|o| o.inputs().len() != 1) {
-        return Err(value_err(format!("{} takes {} inputs: it cannot be a chain stage", bad.title(), bad.inputs().len())));
+        return Err(value_err(format!(
+            "{} takes {} inputs: it cannot be a chain stage",
+            bad.title(),
+            bad.inputs().len()
+        )));
     }
     for w in ops.windows(2) {
         if w[0].output() != w[1].inputs()[0].0 {
-            return Err(value_err(format!("{} gives {}, {} takes {}", w[0].title(), w[0].output().name(), w[1].title(), w[1].inputs()[0].0.name())));
+            return Err(value_err(format!(
+                "{} gives {}, {} takes {}",
+                w[0].title(),
+                w[0].output().name(),
+                w[1].title(),
+                w[1].inputs()[0].0.name()
+            )));
         }
     }
     let host = host_input(first.inputs()[0].0, &input)?;

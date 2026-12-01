@@ -19,8 +19,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, Context, Entity};
 use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
 use lucem_app_api::data::store::Store;
-use lucem_app_api::plugin::{AppPlugin, PanelSpec, PluginState, Step, ViewPlugin};
 use lucem_app_api::plugin::PluginTab;
+use lucem_app_api::plugin::{AppPlugin, PanelSpec, PluginState, Step, ViewPlugin};
 
 use crate::state::{HistSlot as _, HistState, HistStore as _};
 
@@ -58,9 +58,15 @@ impl AppPlugin for HistPlugin {
     }
 
     fn steps(&self, store: &Store) -> Vec<Step> {
-        store.plugins.hist().session.steps.iter().map(|s| Step { title: s.action.title().to_string(), image: s.image.clone(), at: s.at }).collect()
+        store
+            .plugins
+            .hist()
+            .session
+            .steps
+            .iter()
+            .map(|s| Step { title: s.action.title().to_string(), image: s.image.clone(), at: s.at })
+            .collect()
     }
-
 }
 
 impl ViewPlugin for HistPlugin {
@@ -83,7 +89,6 @@ impl ViewPlugin for HistPlugin {
     fn pipeline_tabs(&self) -> Vec<PluginTab> {
         vec![PluginTab { id: "histology", title: "Histology", provider: "pipeline.histology" }]
     }
-
 
     fn panel(&self) -> Option<PanelSpec> {
         Some(PanelSpec { key: "histology", title: "Histology", icon: IconName::Microscope })

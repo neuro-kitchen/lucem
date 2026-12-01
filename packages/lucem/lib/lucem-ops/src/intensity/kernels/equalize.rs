@@ -13,11 +13,7 @@ pub(crate) fn normalize_cdf_kernel<F: lucem_core::element::ImageFloat>(
     let idx = element_position() as u32;
     if idx < num_bins {
         let total = cum_hist[(num_bins - 1u32) as usize];
-        cdf_out[idx as usize] = if total > F::new(0.0) {
-            cum_hist[idx as usize] / total
-        } else {
-            F::new(0.0)
-        };
+        cdf_out[idx as usize] = if total > F::new(0.0) { cum_hist[idx as usize] / total } else { F::new(0.0) };
     }
 }
 
@@ -150,15 +146,11 @@ pub(crate) fn clahe_interpolate_kernel<F: lucem_core::element::ImageFloat>(
         let span = F::max(v_max - v_min, F::new(1e-12));
         let val = input[idx as usize];
         let norm = F::min(F::max((val - v_min) / span, F::new(0.0)), F::new(1.0));
-        let bin = u32::min(
-            u32::cast_from(F::floor(norm * F::cast_from(num_bins - 1u32) + F::new(0.5))),
-            num_bins - 1u32,
-        );
+        let bin =
+            u32::min(u32::cast_from(F::floor(norm * F::cast_from(num_bins - 1u32) + F::new(0.5))), num_bins - 1u32);
 
-        let gy = (F::cast_from(y) + F::new(0.5)) * F::cast_from(tiles_y) / F::cast_from(height)
-            - F::new(0.5);
-        let gx = (F::cast_from(x) + F::new(0.5)) * F::cast_from(tiles_x) / F::cast_from(width)
-            - F::new(0.5);
+        let gy = (F::cast_from(y) + F::new(0.5)) * F::cast_from(tiles_y) / F::cast_from(height) - F::new(0.5);
+        let gx = (F::cast_from(x) + F::new(0.5)) * F::cast_from(tiles_x) / F::cast_from(width) - F::new(0.5);
 
         let ty0_i = i32::cast_from(F::floor(gy));
         let tx0_i = i32::cast_from(F::floor(gx));
@@ -166,15 +158,9 @@ pub(crate) fn clahe_interpolate_kernel<F: lucem_core::element::ImageFloat>(
         let fx = F::min(F::max(gx - F::cast_from(tx0_i), F::new(0.0)), F::new(1.0));
 
         let ty0 = u32::cast_from(i32::min(i32::max(ty0_i, 0i32), (tiles_y - 1u32) as i32));
-        let ty1 = u32::cast_from(i32::min(
-            i32::max(ty0_i + 1i32, 0i32),
-            (tiles_y - 1u32) as i32,
-        ));
+        let ty1 = u32::cast_from(i32::min(i32::max(ty0_i + 1i32, 0i32), (tiles_y - 1u32) as i32));
         let tx0 = u32::cast_from(i32::min(i32::max(tx0_i, 0i32), (tiles_x - 1u32) as i32));
-        let tx1 = u32::cast_from(i32::min(
-            i32::max(tx0_i + 1i32, 0i32),
-            (tiles_x - 1u32) as i32,
-        ));
+        let tx1 = u32::cast_from(i32::min(i32::max(tx0_i + 1i32, 0i32), (tiles_x - 1u32) as i32));
 
         let c00 = tile_cdfs[((ty0 * tiles_x + tx0) * num_bins + bin) as usize];
         let c01 = tile_cdfs[((ty0 * tiles_x + tx1) * num_bins + bin) as usize];

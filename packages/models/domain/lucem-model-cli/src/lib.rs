@@ -92,7 +92,10 @@ fn serve(family: &mut dyn ModelFamily) {
                 )
                 .and_then(to_value),
             Request::Instances { model, image, pixel_um, out_dir } => family
-                .instances(InstancesRequest { model: &model, image: &image, pixel_um, out_dir: &out_dir }, &mut progress)
+                .instances(
+                    InstancesRequest { model: &model, image: &image, pixel_um, out_dir: &out_dir },
+                    &mut progress,
+                )
                 .and_then(to_value),
         };
         emit(&match answer {

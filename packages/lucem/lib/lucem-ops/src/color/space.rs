@@ -3,10 +3,10 @@
 
 use cubecl::prelude::*;
 use lucem_core::{
-    compute::LaunchGeometry,
-    element::{cast, cast_all, ImageFloat},
-    memory::{DeviceArray, DeviceCache},
     Shape,
+    compute::LaunchGeometry,
+    element::{ImageFloat, cast, cast_all},
+    memory::{DeviceArray, DeviceCache},
 };
 
 use crate::{
@@ -15,10 +15,10 @@ use crate::{
 };
 
 use super::kernels::space::{
-    apply_color_matrix_kernel, gray_to_rgb_kernel, hsv_to_rgb_kernel, lab_to_lch_kernel,
-    lab_to_xyz_kernel, lch_to_lab_kernel, luv_to_xyz_kernel, rgb_to_gray_kernel,
-    rgb_to_hsv_kernel, rgb_to_xyz_kernel, rgb_to_ycbcr_kernel, rgba_to_rgb_kernel,
-    xyz_to_lab_kernel, xyz_to_luv_kernel, xyz_to_rgb_kernel, ycbcr_to_rgb_kernel,
+    apply_color_matrix_kernel, gray_to_rgb_kernel, hsv_to_rgb_kernel, lab_to_lch_kernel, lab_to_xyz_kernel,
+    lch_to_lab_kernel, luv_to_xyz_kernel, rgb_to_gray_kernel, rgb_to_hsv_kernel, rgb_to_xyz_kernel,
+    rgb_to_ycbcr_kernel, rgba_to_rgb_kernel, xyz_to_lab_kernel, xyz_to_luv_kernel, xyz_to_rgb_kernel,
+    ycbcr_to_rgb_kernel,
 };
 
 static COLOR_MATRIX_CACHE: DeviceCache = DeviceCache::new();
@@ -35,36 +35,19 @@ fn get_matrix<F: ImageFloat>(client: &Client, kind: MatrixKind) -> DeviceArray<F
     let (key, vals): (&'static str, [f64; 9]) = match kind {
         MatrixKind::RgbToXyzD65 => (
             "rgb_to_xyz_d65",
-            [
-                0.4124564, 0.3575761, 0.1804375,
-                0.2126729, 0.7151522, 0.0721750,
-                0.0193339, 0.1191920, 0.9503041,
-            ],
+            [0.4124564, 0.3575761, 0.1804375, 0.2126729, 0.7151522, 0.0721750, 0.0193339, 0.1191920, 0.9503041],
         ),
         MatrixKind::XyzD65ToRgb => (
             "xyz_d65_to_rgb",
-            [
-                3.2404542, -1.5371385, -0.4985314,
-                -0.9692660, 1.8760108, 0.0415560,
-                0.0556434, -0.2040259, 1.0572252,
-            ],
+            [3.2404542, -1.5371385, -0.4985314, -0.9692660, 1.8760108, 0.0415560, 0.0556434, -0.2040259, 1.0572252],
         ),
         MatrixKind::RgbToYuv => (
             "rgb_to_yuv",
-            [
-                0.299, 0.587, 0.114,
-                -0.14714119, -0.28886916, 0.43601035,
-                0.61497538, -0.51496512, -0.10001026,
-            ],
+            [0.299, 0.587, 0.114, -0.14714119, -0.28886916, 0.43601035, 0.61497538, -0.51496512, -0.10001026],
         ),
-        MatrixKind::YuvToRgb => (
-            "yuv_to_rgb",
-            [
-                1.0, 0.0, 1.13988303,
-                1.0, -0.39464233, -0.58062185,
-                1.0, 2.03206185, 0.0,
-            ],
-        ),
+        MatrixKind::YuvToRgb => {
+            ("yuv_to_rgb", [1.0, 0.0, 1.13988303, 1.0, -0.39464233, -0.58062185, 1.0, 2.03206185, 0.0])
+        }
     };
     COLOR_MATRIX_CACHE.get_or_upload::<F>(client, key, Shape::new([3, 3]), || cast_all::<F>(&vals))
 }
@@ -380,10 +363,7 @@ pub fn rgb_to_ycbcr<F: ImageFloat>(client: &Client, rgb: &DeviceArray<F>) -> Ops
 }
 
 /// Convert ITU-R BT.601 YCbCr `[H, W, 3]` to sRGB `[H, W, 3]`.
-pub fn ycbcr_to_rgb<F: ImageFloat>(
-    client: &Client,
-    ycbcr: &DeviceArray<F>,
-) -> OpsResult<DeviceArray<F>> {
+pub fn ycbcr_to_rgb<F: ImageFloat>(client: &Client, ycbcr: &DeviceArray<F>) -> OpsResult<DeviceArray<F>> {
     let (_, _, num_pixels) = check_rgb_shape(ycbcr.shape(), "ycbcr_to_rgb")?;
     let out = DeviceArray::<F>::empty(client, ycbcr.shape().clone())?;
     let geom = LaunchGeometry::elementwise(client, num_pixels);

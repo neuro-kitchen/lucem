@@ -13,10 +13,13 @@ use crate::{py_err, value_err};
 #[pyfunction]
 fn ml_plugins(py: Python<'_>) -> PyResult<String> {
     let found = py.detach(lucem_ml::discover);
-    let list: Vec<serde_json::Value> = found.into_iter().map(|r| match r {
-        Ok(info) => serde_json::json!({ "ok": info }),
-        Err(e) => serde_json::json!({ "error": e }),
-    }).collect();
+    let list: Vec<serde_json::Value> = found
+        .into_iter()
+        .map(|r| match r {
+            Ok(info) => serde_json::json!({ "ok": info }),
+            Err(e) => serde_json::json!({ "error": e }),
+        })
+        .collect();
     serde_json::to_string(&list).map_err(py_err)
 }
 

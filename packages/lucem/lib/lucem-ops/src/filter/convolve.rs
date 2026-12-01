@@ -1,13 +1,13 @@
 //! 1-D and N-D spatial correlation and convolution.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, ImageFloat};
-use lucem_core::memory::{DeviceArray, DeviceCache};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, cast_all};
+use lucem_core::memory::{DeviceArray, DeviceCache};
 
 use super::kernels::{correlate_1d_kernel, correlate_2d_kernel};
-use crate::core::{check, PadMode};
+use crate::core::{PadMode, check};
 use crate::error::OpsResult;
 
 static WEIGHTS_CACHE: DeviceCache = DeviceCache::new();
@@ -84,9 +84,8 @@ pub fn correlate_1d<F: ImageFloat>(
     check::weights(weights)?;
     let output = DeviceArray::empty(client, input.shape().clone())?;
     let key = format!("corr1d-{weights:?}");
-    let dev_weights = WEIGHTS_CACHE.get_or_upload::<F>(client, &key, Shape::vector(weights.len()), || {
-        cast_all::<F>(weights)
-    });
+    let dev_weights =
+        WEIGHTS_CACHE.get_or_upload::<F>(client, &key, Shape::vector(weights.len()), || cast_all::<F>(weights));
     correlate_1d_into(client, input, &dev_weights, &output, settings)?;
     Ok(output)
 }

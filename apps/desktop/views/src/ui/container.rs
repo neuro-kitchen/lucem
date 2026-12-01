@@ -7,15 +7,16 @@
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::dock::{DockArea, DockLayout, DockPlacement, InsertTarget, PanelId};
 use gpui_kit::base::Placement;
+use gpui_kit::base::dock::{DockArea, DockLayout, DockPlacement, InsertTarget, PanelId};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dock::{panel_handle, DockSkin, Panel};
-use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::dock::{DockSkin, Panel, panel_handle};
+use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, FontWeight, InteractiveElement as _,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, div, px,
 };
 
 use crate::data::store::Arrangement;
@@ -62,10 +63,17 @@ pub fn new_dock(id: &'static str, window: &mut Window, cx: &mut App) -> Entity<D
 
 /// Adds `panel` to the dock's centre, split off `beside` (another view's entity) at `placement`
 /// when it is there.
-pub fn add_beside<P: Panel>(dock: &Entity<DockArea>, panel: Entity<P>, beside: Option<(EntityId, Placement)>, window: &mut Window, cx: &mut App) {
+pub fn add_beside<P: Panel>(
+    dock: &Entity<DockArea>,
+    panel: Entity<P>,
+    beside: Option<(EntityId, Placement)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let id = PanelId::from(panel.entity_id());
     dock.update(cx, |d, cx| {
-        let target = beside.and_then(|(e, at)| Some((d.layout(DockPlacement::Center)?.find_panel_node(PanelId::from(e))?, at)));
+        let target =
+            beside.and_then(|(e, at)| Some((d.layout(DockPlacement::Center)?.find_panel_node(PanelId::from(e))?, at)));
         d.add_panel_view(panel_handle(panel), DockPlacement::Center, None, window, cx);
         if let Some((node, placement)) = target {
             d.move_panel(id, InsertTarget::Split { node, placement, size: None }, window, cx);
@@ -82,7 +90,9 @@ pub fn arranged<P: Panel>(panels: &[Entity<P>], how: Arrangement, cx: &App) -> D
         Arrangement::Vertical => panels.iter().fold(DockLayout::v_split(), |l, p| l.child(group(p, cx), None)),
         Arrangement::Grid => {
             let cols = (panels.len() as f64).sqrt().ceil().max(1.0) as usize;
-            panels.chunks(cols).fold(DockLayout::v_split(), |l, row| l.child(row.iter().fold(DockLayout::h_split(), |r, p| r.child(group(p, cx), None)), None))
+            panels.chunks(cols).fold(DockLayout::v_split(), |l, row| {
+                l.child(row.iter().fold(DockLayout::h_split(), |r, p| r.child(group(p, cx), None)), None)
+            })
         }
     }
 }
@@ -91,7 +101,13 @@ type Pick = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// The buttons in a view's tab: one per kind it can show (`current` selected; a click shows that
 /// kind in this view), then "+" (add a view, or arrange them).
-pub fn tab_buttons(key: &str, options: &[ViewOption], current: Option<usize>, show: impl Fn(usize, &mut Window, &mut App) + 'static, add: impl Fn(&mut Window, &mut App) + 'static) -> Vec<Button> {
+pub fn tab_buttons(
+    key: &str,
+    options: &[ViewOption],
+    current: Option<usize>,
+    show: impl Fn(usize, &mut Window, &mut App) + 'static,
+    add: impl Fn(&mut Window, &mut App) + 'static,
+) -> Vec<Button> {
     let show: Pick = Rc::new(show);
     let mut out: Vec<Button> = options
         .iter()
@@ -108,7 +124,14 @@ pub fn tab_buttons(key: &str, options: &[ViewOption], current: Option<usize>, sh
                 .on_click(move |_, window, cx| show(i, window, cx))
         })
         .collect();
-    out.push(Button::new(SharedString::from(format!("{key}-add"))).ghost().xsmall().icon(Icon::new(IconName::Plus)).tooltip("Add a view, or arrange the views").on_click(move |_, window, cx| add(window, cx)));
+    out.push(
+        Button::new(SharedString::from(format!("{key}-add")))
+            .ghost()
+            .xsmall()
+            .icon(Icon::new(IconName::Plus))
+            .tooltip("Add a view, or arrange the views")
+            .on_click(move |_, window, cx| add(window, cx)),
+    );
     out
 }
 
@@ -152,11 +175,16 @@ impl AddViewDialog {
     /// The rows that can run (arrangements first, then the views).
     fn enabled(&self) -> Vec<usize> {
         let arr = (0..ARRANGEMENTS.len()).filter(|_| self.can_arrange);
-        arr.chain(self.options.iter().enumerate().filter(|(_, o)| o.enabled).map(|(i, _)| ARRANGEMENTS.len() + i)).collect()
+        arr.chain(self.options.iter().enumerate().filter(|(_, o)| o.enabled).map(|(i, _)| ARRANGEMENTS.len() + i))
+            .collect()
     }
 
     fn run(&mut self, row: usize, cx: &mut Context<Self>) {
-        cx.emit(if row < ARRANGEMENTS.len() { DialogEvent::Arrange(ARRANGEMENTS[row].0) } else { DialogEvent::Add(row - ARRANGEMENTS.len()) });
+        cx.emit(if row < ARRANGEMENTS.len() {
+            DialogEvent::Arrange(ARRANGEMENTS[row].0)
+        } else {
+            DialogEvent::Add(row - ARRANGEMENTS.len())
+        });
     }
 
     fn on_key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -205,10 +233,33 @@ impl Render for AddViewDialog {
                     })
                 })
                 .when(!enabled, |d| d.opacity(0.5))
-                .child(div().flex_none().size(px(32.)).rounded(px(6.)).border_1().border_color(color::hover()).flex().items_center().justify_center().child(Icon::new(icon)))
-                .child(v_flex().min_w_0().child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title)).child(div().text_xs().text_color(color::text_muted()).truncate().child(text)))
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(32.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(color::hover())
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::new(icon)),
+                )
+                .child(
+                    v_flex()
+                        .min_w_0()
+                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title))
+                        .child(div().text_xs().text_color(color::text_muted()).truncate().child(text)),
+                )
         };
-        let heading = |text: &'static str, hint: &'static str| v_flex().px(px(theme::SM)).pt(px(theme::MD)).pb(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child(text)).child(div().text_xs().text_color(color::text_muted()).child(hint));
+        let heading = |text: &'static str, hint: &'static str| {
+            v_flex()
+                .px(px(theme::SM))
+                .pt(px(theme::MD))
+                .pb(px(theme::XS))
+                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child(text))
+                .child(div().text_xs().text_color(color::text_muted()).child(hint))
+        };
         let close = me.clone();
         let n = ARRANGEMENTS.len();
         let card = v_flex()
@@ -231,16 +282,36 @@ impl Render for AddViewDialog {
                     .px(px(theme::SM))
                     .py(px(theme::XS))
                     .justify_between()
-                    .child(h_flex().gap(px(theme::SM)).items_baseline().child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child("Add view or container")).child(div().text_xs().text_color(color::text_muted()).child("↑ ↓ Enter · Esc")))
-                    .child(Button::new("add-view-close").ghost().small().icon(Icon::new(IconName::X)).tooltip("Close").on_click(move |_, _, cx| {
-                        let _ = close.update(cx, |_, cx| cx.emit(DialogEvent::Close));
-                    })),
+                    .child(
+                        h_flex()
+                            .gap(px(theme::SM))
+                            .items_baseline()
+                            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child("Add view or container"))
+                            .child(div().text_xs().text_color(color::text_muted()).child("↑ ↓ Enter · Esc")),
+                    )
+                    .child(
+                        Button::new("add-view-close")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(IconName::X))
+                            .tooltip("Close")
+                            .on_click(move |_, _, cx| {
+                                let _ = close.update(cx, |_, cx| cx.emit(DialogEvent::Close));
+                            }),
+                    ),
             )
             .child(heading("Containers", "Arrange the views"))
-            .children(ARRANGEMENTS.iter().enumerate().map(|(i, (how, icon, text))| row(i, *icon, how.title().to_string(), text.to_string(), self.can_arrange)))
+            .children(ARRANGEMENTS.iter().enumerate().map(|(i, (how, icon, text))| {
+                row(i, *icon, how.title().to_string(), text.to_string(), self.can_arrange)
+            }))
             .child(div().mx(px(theme::SM)).my(px(theme::SM)).h(px(1.)).bg(color::border()))
             .child(heading("Views", "Added beside the focused view"))
-            .children(self.options.iter().enumerate().map(|(i, o)| row(n + i, o.icon, o.title.clone(), o.hint.clone(), o.enabled)));
+            .children(
+                self.options
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| row(n + i, o.icon, o.title.clone(), o.hint.clone(), o.enabled)),
+            );
         let back = me.clone();
         // The backdrop over the views closes it
         div()

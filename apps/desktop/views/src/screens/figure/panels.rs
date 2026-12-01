@@ -9,18 +9,23 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{h_flex, v_flex, Disableable as _, Selectable as _, Sizable as _};
+use gpui_kit::component::{Disableable as _, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{div, img, px, AnyElement, Context, FontWeight, ObjectFit, SharedString};
+use gpui_kit::{AnyElement, Context, FontWeight, ObjectFit, SharedString, div, img, px};
 use lucem::io::Pyramid;
 
-use crate::domain::figure::{panel_letter, panel_scale_bar, FigureBg, PanelSource, ScaleCorner};
+use crate::domain::figure::{FigureBg, PanelSource, ScaleCorner, panel_letter, panel_scale_bar};
 use crate::screens::figure::FigureView;
 use crate::ui::theme::{self, color};
-use crate::ui::widgets::{divider_v, icon_button, row, MenuSelect};
+use crate::ui::widgets::{MenuSelect, divider_v, icon_button, row};
 
 fn heading(title: impl Into<SharedString>) -> AnyElement {
-    div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child(title.into()).into_any_element()
+    div()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color::text_muted())
+        .child(title.into())
+        .into_any_element()
 }
 
 fn note(text: impl Into<SharedString>) -> AnyElement {
@@ -65,42 +70,30 @@ pub fn top_toolbar(view: &FigureView, has_image: bool, cx: &mut Context<FigureVi
                 .on_click(cx.listener(|this, _, _, cx| this.add_panel(cx))),
         )
         .child(divider_v())
-        .child(
-            h_flex()
-                .gap(px(2.))
-                .p(px(2.))
-                .rounded(px(6.))
-                .bg(color::control())
-                .children([FigureBg::Dark, FigureBg::White, FigureBg::Black].into_iter().map(|bg| {
-                    Button::new(SharedString::from(format!("fig-bg-{}", bg.label())))
-                        .ghost()
-                        .xsmall()
-                        .selected(view.doc.bg == bg)
-                        .label(bg.label())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.doc.bg = bg;
-                            cx.notify();
-                        }))
-                })),
-        )
-        .child(
-            h_flex()
-                .gap(px(2.))
-                .p(px(2.))
-                .rounded(px(6.))
-                .bg(color::control())
-                .children((1..=4).map(|c| {
-                    Button::new(SharedString::from(format!("fig-cols-{c}")))
-                        .ghost()
-                        .xsmall()
-                        .selected(view.doc.cols == c)
-                        .label(format!("{c} col"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.doc.cols = c;
-                            cx.notify();
-                        }))
-                })),
-        )
+        .child(h_flex().gap(px(2.)).p(px(2.)).rounded(px(6.)).bg(color::control()).children(
+            [FigureBg::Dark, FigureBg::White, FigureBg::Black].into_iter().map(|bg| {
+                Button::new(SharedString::from(format!("fig-bg-{}", bg.label())))
+                    .ghost()
+                    .xsmall()
+                    .selected(view.doc.bg == bg)
+                    .label(bg.label())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.doc.bg = bg;
+                        cx.notify();
+                    }))
+            }),
+        ))
+        .child(h_flex().gap(px(2.)).p(px(2.)).rounded(px(6.)).bg(color::control()).children((1..=4).map(|c| {
+            Button::new(SharedString::from(format!("fig-cols-{c}")))
+                .ghost()
+                .xsmall()
+                .selected(view.doc.cols == c)
+                .label(format!("{c} col"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.doc.cols = c;
+                    cx.notify();
+                }))
+        })))
         .child(
             Button::new("fig-link-views")
                 .ghost()
@@ -115,7 +108,9 @@ pub fn top_toolbar(view: &FigureView, has_image: bool, cx: &mut Context<FigureVi
                 })),
         )
         .child(div().flex_1())
-        .when_some(view.status_note.clone(), |d, msg| d.child(div().text_xs().text_color(color::text_muted()).child(msg)))
+        .when_some(view.status_note.clone(), |d, msg| {
+            d.child(div().text_xs().text_color(color::text_muted()).child(msg))
+        })
         .child(
             Button::new("fig-export-svg")
                 .outline()
@@ -138,7 +133,11 @@ pub fn top_toolbar(view: &FigureView, has_image: bool, cx: &mut Context<FigureVi
 }
 
 /// Left sidebar: ordered panel list + one-click ROI crop sync.
-pub fn left_sidebar(view: &FigureView, annotations: &[(String, String, [f64; 4])], cx: &mut Context<FigureView>) -> AnyElement {
+pub fn left_sidebar(
+    view: &FigureView,
+    annotations: &[(String, String, [f64; 4])],
+    cx: &mut Context<FigureView>,
+) -> AnyElement {
     let mut panel_list = v_flex().gap(px(3.));
     let n_panels = view.doc.panels.len();
     for (idx, p) in view.doc.panels.iter().enumerate() {
@@ -158,14 +157,17 @@ pub fn left_sidebar(view: &FigureView, annotations: &[(String, String, [f64; 4])
                     this.doc.selected = Some(idx);
                     cx.notify();
                 }))
-                .child(div().w(px(18.)).text_xs().font_weight(FontWeight::BOLD).text_color(color::text_muted()).child(panel_letter(idx)))
                 .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().text_xs().truncate().child(p.title.clone()))
-                        .child(div().text_size(px(10.)).text_color(color::text_muted()).truncate().child(p.region_label.clone())),
+                    div()
+                        .w(px(18.))
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(color::text_muted())
+                        .child(panel_letter(idx)),
                 )
+                .child(v_flex().flex_1().min_w_0().child(div().text_xs().truncate().child(p.title.clone())).child(
+                    div().text_size(px(10.)).text_color(color::text_muted()).truncate().child(p.region_label.clone()),
+                ))
                 .child(
                     Button::new(SharedString::from(format!("fig-up-{}", p.id)))
                         .ghost()
@@ -195,17 +197,20 @@ pub fn left_sidebar(view: &FigureView, annotations: &[(String, String, [f64; 4])
                         })),
                 )
                 .child(
-                    icon_button(SharedString::from(format!("fig-del-{}", p.id)), IconName::Trash, "Remove panel").on_click(
-                        cx.listener(move |this, _, _, cx| {
+                    icon_button(SharedString::from(format!("fig-del-{}", p.id)), IconName::Trash, "Remove panel")
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             if idx < this.doc.panels.len() {
                                 let removed = this.doc.panels.remove(idx);
                                 this.renders.remove(&removed.id);
-                                this.doc.selected = if this.doc.panels.is_empty() { None } else { Some(idx.min(this.doc.panels.len() - 1)) };
+                                this.doc.selected = if this.doc.panels.is_empty() {
+                                    None
+                                } else {
+                                    Some(idx.min(this.doc.panels.len() - 1))
+                                };
                                 this.last_synced_panel = None;
                                 cx.notify();
                             }
-                        }),
-                    ),
+                        })),
                 ),
         );
     }
@@ -265,7 +270,11 @@ pub fn left_sidebar(view: &FigureView, annotations: &[(String, String, [f64; 4])
 }
 
 /// Center publication artboard canvas.
-pub fn center_artboard(view: &FigureView, pyramids: &HashMap<String, Arc<Pyramid>>, cx: &mut Context<FigureView>) -> AnyElement {
+pub fn center_artboard(
+    view: &FigureView,
+    pyramids: &HashMap<String, Arc<Pyramid>>,
+    cx: &mut Context<FigureView>,
+) -> AnyElement {
     let [br, bg_g, bb] = view.doc.bg.rgb();
     let artboard_bg = gpui_kit::rgba(((br as u32) << 24) | ((bg_g as u32) << 16) | ((bb as u32) << 8) | 0xff);
     let title_color = if view.doc.bg.is_light() { gpui_kit::rgba(0x111318ff) } else { gpui_kit::rgba(0xf3f5f8ff) };
@@ -303,11 +312,14 @@ pub fn center_artboard(view: &FigureView, pyramids: &HashMap<String, Arc<Pyramid
                         cx.stop_propagation();
                     }
                 }))
-                .on_mouse_down(gpui_kit::MouseButton::Left, cx.listener(move |this, ev: &gpui_kit::MouseDownEvent, _, cx| {
-                    this.doc.selected = Some(idx);
-                    this.drag_pan = Some((idx, ev.position));
-                    cx.notify();
-                }))
+                .on_mouse_down(
+                    gpui_kit::MouseButton::Left,
+                    cx.listener(move |this, ev: &gpui_kit::MouseDownEvent, _, cx| {
+                        this.doc.selected = Some(idx);
+                        this.drag_pan = Some((idx, ev.position));
+                        cx.notify();
+                    }),
+                )
                 .on_mouse_move(cx.listener(move |this, ev: &gpui_kit::MouseMoveEvent, _, cx| {
                     if let Some((drag_idx, last)) = this.drag_pan {
                         if drag_idx == idx && ev.pressed_button == Some(gpui_kit::MouseButton::Left) {
@@ -322,9 +334,12 @@ pub fn center_artboard(view: &FigureView, pyramids: &HashMap<String, Arc<Pyramid
                         }
                     }
                 }))
-                .on_mouse_up(gpui_kit::MouseButton::Left, cx.listener(|this, _, _, _| {
-                    this.drag_pan = None;
-                }));
+                .on_mouse_up(
+                    gpui_kit::MouseButton::Left,
+                    cx.listener(|this, _, _, _| {
+                        this.drag_pan = None;
+                    }),
+                );
 
             if let Some(tex) = rendered {
                 img_box = img_box.child(img(tex).w_full().h_full().object_fit(ObjectFit::Contain));
@@ -357,7 +372,13 @@ pub fn center_artboard(view: &FigureView, pyramids: &HashMap<String, Arc<Pyramid
                     .py(px(4.))
                     .rounded(px(4.))
                     .bg(gpui_kit::rgba(0x00000088))
-                    .child(div().text_size(px(10.)).font_weight(FontWeight::SEMIBOLD).text_color(gpui_kit::rgba(0xffffffff)).child(label))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(gpui_kit::rgba(0xffffffff))
+                            .child(label),
+                    )
                     .child(div().w(px(bar_px)).h(px(3.)).rounded(px(1.)).bg(gpui_kit::rgba(0xffffffff)));
                 let sb_pos = match p.scale_corner {
                     ScaleCorner::BottomLeft => div().absolute().bottom(px(8.)).left(px(8.)).child(sb),
@@ -385,8 +406,17 @@ pub fn center_artboard(view: &FigureView, pyramids: &HashMap<String, Arc<Pyramid
                 .child(
                     v_flex()
                         .gap(px(1.))
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(title_color).truncate().child(p.title.clone()))
-                        .when(!p.subtitle.is_empty(), |d| d.child(div().text_xs().text_color(sub_color).truncate().child(p.subtitle.clone()))),
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(title_color)
+                                .truncate()
+                                .child(p.title.clone()),
+                        )
+                        .when(!p.subtitle.is_empty(), |d| {
+                            d.child(div().text_xs().text_color(sub_color).truncate().child(p.subtitle.clone()))
+                        }),
                 )
                 .child(img_box);
 
@@ -411,8 +441,18 @@ pub fn center_artboard(view: &FigureView, pyramids: &HashMap<String, Arc<Pyramid
             d.child(
                 v_flex()
                     .gap(px(3.))
-                    .when(!view.doc.title.is_empty(), |d| d.child(div().text_lg().font_weight(FontWeight::SEMIBOLD).text_color(title_color).child(view.doc.title.clone())))
-                    .when(!view.doc.subtitle.is_empty(), |d| d.child(div().text_xs().text_color(sub_color).child(view.doc.subtitle.clone()))),
+                    .when(!view.doc.title.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .text_lg()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(title_color)
+                                .child(view.doc.title.clone()),
+                        )
+                    })
+                    .when(!view.doc.subtitle.is_empty(), |d| {
+                        d.child(div().text_xs().text_color(sub_color).child(view.doc.subtitle.clone()))
+                    }),
             )
         })
         .child(if view.doc.panels.is_empty() {
@@ -463,8 +503,18 @@ pub fn right_inspector(
         .child(
             v_flex()
                 .gap(px(theme::SM))
-                .child(v_flex().gap(px(3.)).child(div().text_xs().text_color(color::text_muted()).child("Title")).child(Input::new(&view.fig_title_in).small()))
-                .child(v_flex().gap(px(3.)).child(div().text_xs().text_color(color::text_muted()).child("Subtitle")).child(Input::new(&view.fig_sub_in).small()))
+                .child(
+                    v_flex()
+                        .gap(px(3.))
+                        .child(div().text_xs().text_color(color::text_muted()).child("Title"))
+                        .child(Input::new(&view.fig_title_in).small()),
+                )
+                .child(
+                    v_flex()
+                        .gap(px(3.))
+                        .child(div().text_xs().text_color(color::text_muted()).child("Subtitle"))
+                        .child(Input::new(&view.fig_sub_in).small()),
+                )
                 .child(
                     Checkbox::new("fig-show-letters")
                         .checked(view.doc.show_letters)
@@ -488,7 +538,11 @@ pub fn right_inspector(
         }
         for (nid, nlabel) in stage_nodes {
             src_labels.push(SharedString::from(format!("Stage · {nlabel}")));
-            src_values.push(PanelSource::PipelineStage { image: img_id.clone(), node_id: nid.clone(), node_label: nlabel.clone() });
+            src_values.push(PanelSource::PipelineStage {
+                image: img_id.clone(),
+                node_id: nid.clone(),
+                node_label: nlabel.clone(),
+            });
         }
         let cur_src = src_values.iter().position(|s| s == &p.source);
         let ch_names_c = channel_names.to_vec();
@@ -500,7 +554,9 @@ pub fn right_inspector(
                     if let Some(panel) = this.doc.panels.get_mut(sel_idx) {
                         panel.title = match &chosen {
                             PanelSource::Composite { .. } => "Composite".into(),
-                            PanelSource::Channel { channel, .. } => ch_names_c.get(*channel).cloned().unwrap_or_else(|| format!("Channel {}", channel + 1)),
+                            PanelSource::Channel { channel, .. } => {
+                                ch_names_c.get(*channel).cloned().unwrap_or_else(|| format!("Channel {}", channel + 1))
+                            }
                             PanelSource::PipelineStage { node_label, .. } => node_label.clone(),
                         };
                         panel.source = chosen;
@@ -602,35 +658,44 @@ pub fn right_inspector(
                         .label("Sync this crop to all panels")
                         .on_click(cx.listener(move |this, _, _, cx| this.sync_crop_to_all(sel_idx, cx))),
                 )
-                .child(v_flex().gap(px(3.)).child(div().text_xs().text_color(color::text_muted()).child("Panel title")).child(Input::new(&view.panel_title_in).small()))
-                .child(v_flex().gap(px(3.)).child(div().text_xs().text_color(color::text_muted()).child("Panel subtitle")).child(Input::new(&view.panel_sub_in).small()))
                 .child(
-                    Checkbox::new("fig-panel-scale-bar")
-                        .checked(p.show_scale_bar)
-                        .label("Show scale bar")
-                        .on_click(cx.listener(move |this, on: &bool, _, cx| {
-                            if let Some(panel) = this.doc.panels.get_mut(sel_idx) {
-                                panel.show_scale_bar = *on;
-                                cx.notify();
-                            }
-                        })),
+                    v_flex()
+                        .gap(px(3.))
+                        .child(div().text_xs().text_color(color::text_muted()).child("Panel title"))
+                        .child(Input::new(&view.panel_title_in).small()),
                 )
+                .child(
+                    v_flex()
+                        .gap(px(3.))
+                        .child(div().text_xs().text_color(color::text_muted()).child("Panel subtitle"))
+                        .child(Input::new(&view.panel_sub_in).small()),
+                )
+                .child(Checkbox::new("fig-panel-scale-bar").checked(p.show_scale_bar).label("Show scale bar").on_click(
+                    cx.listener(move |this, on: &bool, _, cx| {
+                        if let Some(panel) = this.doc.panels.get_mut(sel_idx) {
+                            panel.show_scale_bar = *on;
+                            cx.notify();
+                        }
+                    }),
+                ))
                 .when(p.show_scale_bar, |d| {
                     d.child(row("Length", sb_pick)).child(row(
                         "Corner",
-                        h_flex().gap(px(2.)).p(px(2.)).rounded(px(6.)).bg(color::control()).children(ScaleCorner::ALL.into_iter().map(|corner| {
-                            Button::new(SharedString::from(format!("fig-corner-{}", corner.short())))
-                                .ghost()
-                                .xsmall()
-                                .selected(p.scale_corner == corner)
-                                .label(corner.short())
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(panel) = this.doc.panels.get_mut(sel_idx) {
-                                        panel.scale_corner = corner;
-                                        cx.notify();
-                                    }
-                                }))
-                        })),
+                        h_flex().gap(px(2.)).p(px(2.)).rounded(px(6.)).bg(color::control()).children(
+                            ScaleCorner::ALL.into_iter().map(|corner| {
+                                Button::new(SharedString::from(format!("fig-corner-{}", corner.short())))
+                                    .ghost()
+                                    .xsmall()
+                                    .selected(p.scale_corner == corner)
+                                    .label(corner.short())
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(panel) = this.doc.panels.get_mut(sel_idx) {
+                                            panel.scale_corner = corner;
+                                            cx.notify();
+                                        }
+                                    }))
+                            }),
+                        ),
                     ))
                 }),
         );

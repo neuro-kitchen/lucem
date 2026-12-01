@@ -2,7 +2,7 @@
 //! command (`crate::commands`), bound by kitchen-shell's registry. Tool keys (V, H, B, …) are
 //! handled by the canvas while it has focus, so typing never switches tools.
 
-use gpui_kit::{actions, App, KeyBinding};
+use gpui_kit::{App, KeyBinding, actions};
 
 actions!(
     lucem_app,
@@ -24,7 +24,8 @@ pub fn bind_keys(cx: &mut App) {
     let context = gpui_kit::KeyBindingContextPredicate::parse("ImageCanvas").ok().map(std::rc::Rc::new);
     let load = |key: &str, cx: &App| KeyBinding::load(key, Box::new(ToggleSidebar), context.clone(), false, None, cx);
     let resolved = kitchen_shell::keys::resolve("canvas", CANVAS_KEYS, |key| load(key, cx).is_ok());
-    let bindings: Vec<KeyBinding> = resolved.iter().flat_map(|(_, keys)| keys.iter().filter_map(|key| load(key, cx).ok())).collect();
+    let bindings: Vec<KeyBinding> =
+        resolved.iter().flat_map(|(_, keys)| keys.iter().filter_map(|key| load(key, cx).ok())).collect();
     cx.bind_keys(bindings);
 }
 
@@ -85,7 +86,10 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
     (
         "Tool Sizing, Shapes & Numbers",
         &[
-            ("[ / ]  or  Ctrl+- / Ctrl+=", "Decrease / increase active tool size (Brush, Eraser, Wand, Threshold smooth)"),
+            (
+                "[ / ]  or  Ctrl+- / Ctrl+=",
+                "Decrease / increase active tool size (Brush, Eraser, Wand, Threshold smooth)",
+            ),
             ("Enter / Esc / Backspace", "Close polygon · cancel gesture · remove last polygon corner"),
             ("Delete", "Delete selected annotations"),
             ("Drag a number", "Scrub any numeric pill left/right (Shift = 5× coarse, Alt = 0.2× fine)"),

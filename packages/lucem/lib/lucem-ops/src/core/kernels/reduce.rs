@@ -2,9 +2,7 @@
 //! and axis reductions.
 
 use cubecl::prelude::*;
-use lucem_core::compute::{
-    cube_row, element_position, negative_infinity, positive_infinity, row_share,
-};
+use lucem_core::compute::{cube_row, element_position, negative_infinity, positive_infinity, row_share};
 
 /// Reduces each row of a `[rows, cols]` matrix to `(sum, min, max)` using one cube per row and
 /// pairwise tree reduction in shared memory. Accumulates sums in `f32` for precision.

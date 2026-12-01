@@ -78,12 +78,7 @@ pub fn scan_u32_blocks_kernel(
 
 /// Adds the scanned block prefix `block_offsets[block]` to every element in `block`.
 #[cube(launch)]
-pub fn scan_u32_add_offsets_kernel(
-    output: &mut [u32],
-    block_offsets: &[u32],
-    len: u32,
-    #[comptime] block_size: u32,
-) {
+pub fn scan_u32_add_offsets_kernel(output: &mut [u32], block_offsets: &[u32], len: u32, #[comptime] block_size: u32) {
     let block = CUBE_POS_Y * CUBE_COUNT_X + CUBE_POS_X;
     let u = UNIT_POS_X;
     let global_idx = block * block_size + u;

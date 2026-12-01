@@ -11,8 +11,10 @@ use std::time::Instant;
 
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_core::{runtime_test, ComputeTarget, Shape};
-use lucem_operations::{align_region, crop_and_download, evaluate, evaluate_cached, halo, EvalCache, Op, Plan, PlanNode, Value};
+use lucem_core::{ComputeTarget, Shape, runtime_test};
+use lucem_operations::{
+    EvalCache, Op, Plan, PlanNode, Value, align_region, crop_and_download, evaluate, evaluate_cached, halo,
+};
 
 fn synthetic_image(w: usize, h: usize) -> Vec<f32> {
     let mut out = Vec::with_capacity(w * h);
@@ -30,20 +32,52 @@ fn synthetic_image(w: usize, h: usize) -> Vec<f32> {
 fn four_step_plan(sigma: f64, gamma: f64, amount: f64, rescale_enabled: bool) -> Plan {
     let mut plan = Plan::new();
     plan.insert("src".into(), PlanNode { op: None, enabled: true, inputs: vec![] });
-    plan.insert("blur".into(), PlanNode { op: Some(Op::GaussianBlur { sigma }), enabled: true, inputs: vec![Some("src".into())] });
-    plan.insert("rescale".into(), PlanNode { op: Some(Op::Rescale { min: 0.1, max: 0.9 }), enabled: rescale_enabled, inputs: vec![Some("blur".into())] });
-    plan.insert("gamma".into(), PlanNode { op: Some(Op::Gamma { gamma, gain: 1.1 }), enabled: true, inputs: vec![Some("rescale".into())] });
-    plan.insert("sharp".into(), PlanNode { op: Some(Op::UnsharpMask { sigma: 1.5, amount }), enabled: true, inputs: vec![Some("gamma".into())] });
+    plan.insert(
+        "blur".into(),
+        PlanNode { op: Some(Op::GaussianBlur { sigma }), enabled: true, inputs: vec![Some("src".into())] },
+    );
+    plan.insert(
+        "rescale".into(),
+        PlanNode {
+            op: Some(Op::Rescale { min: 0.1, max: 0.9 }),
+            enabled: rescale_enabled,
+            inputs: vec![Some("blur".into())],
+        },
+    );
+    plan.insert(
+        "gamma".into(),
+        PlanNode { op: Some(Op::Gamma { gamma, gain: 1.1 }), enabled: true, inputs: vec![Some("rescale".into())] },
+    );
+    plan.insert(
+        "sharp".into(),
+        PlanNode {
+            op: Some(Op::UnsharpMask { sigma: 1.5, amount }),
+            enabled: true,
+            inputs: vec![Some("gamma".into())],
+        },
+    );
     plan
 }
 
 fn pointwise_chain_plan() -> Plan {
     let mut plan = Plan::new();
     plan.insert("src".into(), PlanNode { op: None, enabled: true, inputs: vec![] });
-    plan.insert("p1".into(), PlanNode { op: Some(Op::Rescale { min: 0.08, max: 0.92 }), enabled: true, inputs: vec![Some("src".into())] });
-    plan.insert("p2".into(), PlanNode { op: Some(Op::Gamma { gamma: 0.72, gain: 1.15 }), enabled: true, inputs: vec![Some("p1".into())] });
-    plan.insert("p3".into(), PlanNode { op: Some(Op::Rescale { min: 0.05, max: 1.05 }), enabled: true, inputs: vec![Some("p2".into())] });
-    plan.insert("p4".into(), PlanNode { op: Some(Op::Gamma { gamma: 1.25, gain: 0.95 }), enabled: true, inputs: vec![Some("p3".into())] });
+    plan.insert(
+        "p1".into(),
+        PlanNode { op: Some(Op::Rescale { min: 0.08, max: 0.92 }), enabled: true, inputs: vec![Some("src".into())] },
+    );
+    plan.insert(
+        "p2".into(),
+        PlanNode { op: Some(Op::Gamma { gamma: 0.72, gain: 1.15 }), enabled: true, inputs: vec![Some("p1".into())] },
+    );
+    plan.insert(
+        "p3".into(),
+        PlanNode { op: Some(Op::Rescale { min: 0.05, max: 1.05 }), enabled: true, inputs: vec![Some("p2".into())] },
+    );
+    plan.insert(
+        "p4".into(),
+        PlanNode { op: Some(Op::Gamma { gamma: 1.25, gain: 0.95 }), enabled: true, inputs: vec![Some("p3".into())] },
+    );
     plan
 }
 
@@ -85,7 +119,8 @@ fn incremental_edit_impl(client: &Client) {
 
     // 3. Edit step 3 (Gamma): must reuse step 1 ("blur") without re-uploading source
     let plan_c = four_step_plan(2.0, 1.35, 1.3, true);
-    let (val_cached_c, t3) = evaluate_cached(client, &plan_c, "sharp", region_tag, &cache, &mut |_| make_src()).unwrap();
+    let (val_cached_c, t3) =
+        evaluate_cached(client, &plan_c, "sharp", region_tag, &cache, &mut |_| make_src()).unwrap();
     assert_eq!(uploads.load(Ordering::Relaxed), 1, "{target}: editing step 3 must not re-upload source");
     assert!(t3.cache_hits >= 1, "{target}: editing step 3 must hit prefix checkpoint");
 
@@ -128,7 +163,11 @@ fn toggle_op_impl(client: &Client) {
         DeviceArray::from_host(client, Shape::new([h, w]), data.clone()).map(Value::Image).map_err(|e| e.to_string())
     })
     .unwrap();
-    assert_eq!(got_off.to_host(client).unwrap(), fresh_off.to_host(client).unwrap(), "{target}: toggle off must be bit-exact");
+    assert_eq!(
+        got_off.to_host(client).unwrap(),
+        fresh_off.to_host(client).unwrap(),
+        "{target}: toggle off must be bit-exact"
+    );
 
     // Toggle rescale back ON: final node "sharp" itself is still cached!
     let (got_on, t_on) = evaluate_cached(client, &on, "sharp", region_tag, &cache, &mut |_| make_src()).unwrap();
@@ -231,7 +270,11 @@ fn small_budget_evicts_impl(client: &Client) {
     })
     .unwrap();
     assert!(t3.kept_bytes <= budget);
-    assert_eq!(v1.to_host(client).unwrap(), v1_rebuilt.to_host(client).unwrap(), "{target}: evicted entry rebuilt must be bit-exact");
+    assert_eq!(
+        v1.to_host(client).unwrap(),
+        v1_rebuilt.to_host(client).unwrap(),
+        "{target}: evicted entry rebuilt must be bit-exact"
+    );
 }
 runtime_test!(small_budget_evicts_and_rebuilds_bit_exact, small_budget_evicts_impl);
 
@@ -264,18 +307,24 @@ fn where_a_processed_view_spends_its_time() {
             // Warm up kernel compilation once
             let warm_cache = EvalCache::default();
             let _ = evaluate_cached(&client, &plan_a, "sharp", &region_tag, &warm_cache, &mut |_| {
-                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone()).map(Value::Image).map_err(|e| e.to_string())
+                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone())
+                    .map(Value::Image)
+                    .map_err(|e| e.to_string())
             })
             .unwrap();
             let _ = evaluate_cached(&client, &plan_b, "sharp", &region_tag, &warm_cache, &mut |_| {
-                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone()).map(Value::Image).map_err(|e| e.to_string())
+                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone())
+                    .map(Value::Image)
+                    .map_err(|e| e.to_string())
             })
             .unwrap();
 
             // Baseline: uncached full eval + host crop (simulating pre-optimization path)
             let t_base = Instant::now();
             let v_base = evaluate(&client, &plan_b, "sharp", &mut |_| {
-                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone()).map(Value::Image).map_err(|e| e.to_string())
+                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone())
+                    .map(Value::Image)
+                    .map_err(|e| e.to_string())
             })
             .unwrap();
             let full_host = v_base.to_host(&client).unwrap();
@@ -290,7 +339,9 @@ fn where_a_processed_view_spends_its_time() {
             let cache = EvalCache::default();
             let t_cold = Instant::now();
             let (v_cold, mut tm_cold) = evaluate_cached(&client, &plan_a, "sharp", &region_tag, &cache, &mut |_| {
-                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone()).map(Value::Image).map_err(|e| e.to_string())
+                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone())
+                    .map(Value::Image)
+                    .map_err(|e| e.to_string())
             })
             .unwrap();
             let (_, rb_cold) = crop_and_download(&client, &v_cold, rx0, ry0, rw, rh, vx0, vy0, vw, vh).unwrap();
@@ -299,7 +350,9 @@ fn where_a_processed_view_spends_its_time() {
 
             let t_edit = Instant::now();
             let (v_edit, mut tm_edit) = evaluate_cached(&client, &plan_b, "sharp", &region_tag, &cache, &mut |_| {
-                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone()).map(Value::Image).map_err(|e| e.to_string())
+                DeviceArray::from_host(&client, Shape::new([rh, rw]), data.clone())
+                    .map(Value::Image)
+                    .map_err(|e| e.to_string())
             })
             .unwrap();
             let (dev_crop, rb_edit) = crop_and_download(&client, &v_edit, rx0, ry0, rw, rh, vx0, vy0, vw, vh).unwrap();

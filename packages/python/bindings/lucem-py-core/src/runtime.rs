@@ -3,8 +3,8 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use lucem_core::cubecl::prelude::Client;
 use lucem_core::ComputeTarget;
+use lucem_core::cubecl::prelude::Client;
 use pyo3::prelude::*;
 
 use crate::{py_err, value_err};
@@ -53,7 +53,13 @@ fn current_runtime() -> PyResult<String> {
 /// was done: `{"operator_runs", "operator_failures", "seconds", "plugins": {name: "tuned" | "skipped" | why}}`.
 #[pyfunction]
 #[pyo3(signature = (runtime=None, sides=None, operators=true, models=true))]
-fn autotune(py: Python<'_>, runtime: Option<&str>, sides: Option<Vec<usize>>, operators: bool, models: bool) -> PyResult<String> {
+fn autotune(
+    py: Python<'_>,
+    runtime: Option<&str>,
+    sides: Option<Vec<usize>>,
+    operators: bool,
+    models: bool,
+) -> PyResult<String> {
     let targets: Vec<ComputeTarget> = match runtime {
         Some(name) => vec![ComputeTarget::parse(name).and_then(ComputeTarget::checked).map_err(value_err)?],
         None => ComputeTarget::ALL.into_iter().filter(|t| t.is_available() && t.unusable_reason().is_none()).collect(),
@@ -69,7 +75,12 @@ fn autotune(py: Python<'_>, runtime: Option<&str>, sides: Option<Vec<usize>>, op
                 let Ok(Ok(client)) = opened else { return serde_json::json!({"error": "no device here"}) };
                 let s = lucem_operations::autotune::autotune(&client, &sides, |_, _, _| {});
                 e["operator_runs"] = (s.runs - s.failed.len()).into();
-                e["operator_failures"] = s.failed.iter().map(|(t, side, why)| serde_json::json!({"operator": t, "side": side, "why": why})).collect::<Vec<_>>().into();
+                e["operator_failures"] = s
+                    .failed
+                    .iter()
+                    .map(|(t, side, why)| serde_json::json!({"operator": t, "side": side, "why": why}))
+                    .collect::<Vec<_>>()
+                    .into();
                 e["seconds"] = s.seconds.into();
             }
             if models && target != ComputeTarget::Hip {

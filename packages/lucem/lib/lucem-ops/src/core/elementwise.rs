@@ -2,15 +2,14 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast as scalar_cast, ImageFloat, ImageInt};
+use lucem_core::element::{ImageFloat, ImageInt, cast as scalar_cast};
 use lucem_core::memory::DeviceArray;
 
 use super::check;
 use super::kernels::{
-    affine_kernel, cast_kernel, clip_kernel, copy_kernel, float_to_uint_kernel, hypot_kernel,
-    linear_comb_kernel, lut_kernel, mask_image_kernel, mask_invert_kernel, mask_pair_kernel,
-    mul_kernel, norm_diff_kernel, ratio_kernel, rescale_clip_kernel, threshold_device_kernel,
-    threshold_scalar_kernel, uint_to_float_kernel,
+    affine_kernel, cast_kernel, clip_kernel, copy_kernel, float_to_uint_kernel, hypot_kernel, linear_comb_kernel,
+    lut_kernel, mask_image_kernel, mask_invert_kernel, mask_pair_kernel, mul_kernel, norm_diff_kernel, ratio_kernel,
+    rescale_clip_kernel, threshold_device_kernel, threshold_scalar_kernel, uint_to_float_kernel,
 };
 use crate::error::OpsResult;
 
@@ -527,11 +526,7 @@ pub fn mask_image_into<F: ImageFloat>(
 }
 
 /// Inverts a boolean `u32` mask on the device (`0 -> 1`, `!= 0 -> 0`).
-pub fn mask_invert_into(
-    client: &Client,
-    mask: &DeviceArray<u32>,
-    output: &DeviceArray<u32>,
-) -> OpsResult<()> {
+pub fn mask_invert_into(client: &Client, mask: &DeviceArray<u32>, output: &DeviceArray<u32>) -> OpsResult<()> {
     check::same_shape("mask", mask, "output", output)?;
     check::not_aliased(mask, output)?;
     if mask.is_empty() {
@@ -586,8 +581,8 @@ pub fn mask_pair_into(
 mod tests {
     use super::*;
     use crate::test_support::{assert_close, runtime_test, sample_f64};
-    use lucem_core::element::cast_all;
     use lucem_core::Shape;
+    use lucem_core::element::cast_all;
 
     fn elementwise_ops_match_host(client: &Client) {
         let shape = Shape::new([17, 29]);

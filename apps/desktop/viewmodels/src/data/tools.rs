@@ -51,7 +51,9 @@ impl Tool {
     pub fn what(self) -> &'static str {
         match self {
             Tool::Python => "Runs Python script nodes and table code. Needs NumPy for script nodes, unless uv is set.",
-            Tool::Uv => "Optional. When set, Python scripts run through uv, which provides NumPy and each script's own packages.",
+            Tool::Uv => {
+                "Optional. When set, Python scripts run through uv, which provides NumPy and each script's own packages."
+            }
             Tool::Ruff => "Optional. Formats and checks Python scripts in the code view.",
             Tool::Cargo => "Builds Rust scripts that use crates from crates.io.",
             Tool::Rustc => "Compiles Rust scripts.",
@@ -101,7 +103,8 @@ impl Tool {
     }
 }
 
-static PATHS: RwLock<ToolPaths> = RwLock::new(ToolPaths { python: None, uv: None, ruff: None, cargo: None, rustc: None });
+static PATHS: RwLock<ToolPaths> =
+    RwLock::new(ToolPaths { python: None, uv: None, ruff: None, cargo: None, rustc: None });
 
 /// Uses the paths set in Settings (the store calls it when the preferences load or change).
 pub fn set(paths: &ToolPaths) {
@@ -176,7 +179,10 @@ pub fn python_env() -> Option<kitchen_shell::env::PythonEnv> {
 /// `uv.lock`, `.venv`; NumPy, which script nodes need, in a new one).
 pub fn sync_project_env() -> Result<String, String> {
     let dir = scripts_dir();
-    let name = dir.parent().and_then(|p| p.file_name()).map_or("lucem-scripts".to_string(), |n| format!("{}-scripts", n.to_string_lossy()));
+    let name = dir
+        .parent()
+        .and_then(|p| p.file_name())
+        .map_or("lucem-scripts".to_string(), |n| format!("{}-scripts", n.to_string_lossy()));
     kitchen_shell::env::sync_python(&dir, &name, &["numpy"])
 }
 
@@ -243,7 +249,9 @@ fn on_path(program: &Path) -> Option<PathBuf> {
         return program.is_file().then(|| program.to_path_buf());
     }
     let exts: Vec<String> = if cfg!(windows) { vec![String::new(), ".exe".into()] } else { vec![String::new()] };
-    std::env::split_paths(&std::env::var_os("PATH")?).flat_map(|dir| exts.iter().map(move |e| dir.join(format!("{}{e}", program.display())))).find(|p| p.is_file())
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .flat_map(|dir| exts.iter().map(move |e| dir.join(format!("{}{e}", program.display()))))
+        .find(|p| p.is_file())
 }
 
 #[cfg(test)]

@@ -105,7 +105,8 @@ impl ZarrWriter {
         if options.channels.is_empty() || options.shape.contains(&0) || options.chunks.contains(&0) {
             return Err(IoError::OmeZarr("a store needs at least one channel and non-empty shape and chunks".into()));
         }
-        if options.shape.iter().chain(options.chunks.iter()).try_fold(1u128, |a, &v| a.checked_mul(v as u128)).is_none() {
+        if options.shape.iter().chain(options.chunks.iter()).try_fold(1u128, |a, &v| a.checked_mul(v as u128)).is_none()
+        {
             return Err(IoError::OmeZarr("the store's shape is too large".into()));
         }
         fs::create_dir_all(root.join("0"))?;
@@ -121,7 +122,10 @@ impl ZarrWriter {
     fn chunk_of(&self, origin: Zyx) -> IoResult<Zyx> {
         let c = self.options.chunks;
         if (0..3).any(|a| !origin[a].is_multiple_of(c[a]) || origin[a] >= self.options.shape[a]) {
-            return Err(IoError::OmeZarr(format!("block at {origin:?} is not on the chunk grid {c:?} of shape {:?}", self.options.shape)));
+            return Err(IoError::OmeZarr(format!(
+                "block at {origin:?} is not on the chunk grid {c:?} of shape {:?}",
+                self.options.shape
+            )));
         }
         Ok([origin[0] / c[0], origin[1] / c[1], origin[2] / c[2]])
     }
@@ -137,7 +141,10 @@ impl ZarrWriter {
         let (c, s) = (self.options.chunks, self.options.shape);
         let whole = (0..3).all(|a| size[a] == c[a].min(s[a] - origin[a]));
         if !whole || data.len() != size[0] * size[1] * size[2] {
-            return Err(IoError::OmeZarr(format!("block of {size:?} with {} values at {origin:?} is not a whole chunk of {c:?}", data.len())));
+            return Err(IoError::OmeZarr(format!(
+                "block of {size:?} with {} values at {origin:?} is not a whole chunk of {c:?}",
+                data.len()
+            )));
         }
         write_chunk(&self.chunk_path(0, channel, index), data, size, c)
     }
@@ -150,12 +157,20 @@ impl ZarrWriter {
     }
 
     fn check_type<T: Sample>(&self) -> IoResult<()> {
-        if T::TYPE == self.sample { Ok(()) } else { Err(IoError::OmeZarr("this store holds another element type".into())) }
+        if T::TYPE == self.sample {
+            Ok(())
+        } else {
+            Err(IoError::OmeZarr("this store holds another element type".into()))
+        }
     }
 
     fn chunk_path(&self, level: usize, channel: usize, [z, y, x]: Zyx) -> PathBuf {
         let dir = self.root.join(level.to_string()).join(channel.to_string());
-        if self.options.shape[0] > 1 { dir.join(z.to_string()).join(y.to_string()).join(x.to_string()) } else { dir.join(y.to_string()).join(x.to_string()) }
+        if self.options.shape[0] > 1 {
+            dir.join(z.to_string()).join(y.to_string()).join(x.to_string())
+        } else {
+            dir.join(y.to_string()).join(x.to_string())
+        }
     }
 
     /// Replaces every label of level 0 by `map[label]` (labels past its end become 0). Used once
@@ -195,7 +210,10 @@ impl ZarrWriter {
     pub fn finish<T: Sample>(self) -> IoResult<PathBuf> {
         self.check_type::<T>()?;
         let mut levels = vec![Level { shape: self.options.shape, scale: [1.0; 3] }];
-        let (px, dz) = (self.options.pixel_size_um.unwrap_or(1.0), self.options.z_spacing_um.unwrap_or(self.options.pixel_size_um.unwrap_or(1.0)));
+        let (px, dz) = (
+            self.options.pixel_size_um.unwrap_or(1.0),
+            self.options.z_spacing_um.unwrap_or(self.options.pixel_size_um.unwrap_or(1.0)),
+        );
         let largest_chunk = self.options.chunks[1].max(self.options.chunks[2]);
         while {
             let l = levels.last().expect("one level");
@@ -204,7 +222,11 @@ impl ZarrWriter {
             let prev = levels.last().expect("one level").clone();
             let halve_z = prev.shape[0] > 1 && (dz * prev.scale[0]) <= 1.5 * (px * prev.scale[1]);
             let next = Level {
-                shape: [if halve_z { prev.shape[0].div_ceil(2) } else { prev.shape[0] }, prev.shape[1].div_ceil(2), prev.shape[2].div_ceil(2)],
+                shape: [
+                    if halve_z { prev.shape[0].div_ceil(2) } else { prev.shape[0] },
+                    prev.shape[1].div_ceil(2),
+                    prev.shape[2].div_ceil(2),
+                ],
                 scale: [prev.scale[0] * if halve_z { 2.0 } else { 1.0 }, prev.scale[1] * 2.0, prev.scale[2] * 2.0],
             };
             self.build_level::<T>(levels.len(), &prev, &next, halve_z)?;
@@ -235,9 +257,17 @@ impl ZarrWriter {
         use rayon::prelude::*;
         jobs.par_iter().try_for_each(|&(channel, [cz, cy, cx])| {
             let origin = [cz * c[0], cy * c[1], cx * c[2]];
-            let size = [c[0].min(next.shape[0] - origin[0]), c[1].min(next.shape[1] - origin[1]), c[2].min(next.shape[2] - origin[2])];
+            let size = [
+                c[0].min(next.shape[0] - origin[0]),
+                c[1].min(next.shape[1] - origin[1]),
+                c[2].min(next.shape[2] - origin[2]),
+            ];
             let src_origin = [origin[0] * zf, origin[1] * 2, origin[2] * 2];
-            let src_size = [(size[0] * zf).min(prev.shape[0] - src_origin[0]), (size[1] * 2).min(prev.shape[1] - src_origin[1]), (size[2] * 2).min(prev.shape[2] - src_origin[2])];
+            let src_size = [
+                (size[0] * zf).min(prev.shape[0] - src_origin[0]),
+                (size[1] * 2).min(prev.shape[1] - src_origin[1]),
+                (size[2] * 2).min(prev.shape[2] - src_origin[2]),
+            ];
             let src = self.read_box::<T>(index - 1, channel, prev, src_origin, src_size)?;
             let reduced = reduce::<T>(&src, src_size, size, zf);
             write_chunk(&self.chunk_path(index, channel, [cz, cy, cx]), &reduced, size, c)
@@ -256,7 +286,11 @@ impl ZarrWriter {
                     let values = T::from_bytes(&bytes);
                     let at = [cz * c[0], cy * c[1], cx * c[2]];
                     let lo = [origin[0].max(at[0]), origin[1].max(at[1]), origin[2].max(at[2])];
-                    let hi = [(origin[0] + size[0]).min(at[0] + c[0]).min(l.shape[0]), (origin[1] + size[1]).min(at[1] + c[1]).min(l.shape[1]), (origin[2] + size[2]).min(at[2] + c[2]).min(l.shape[2])];
+                    let hi = [
+                        (origin[0] + size[0]).min(at[0] + c[0]).min(l.shape[0]),
+                        (origin[1] + size[1]).min(at[1] + c[1]).min(l.shape[1]),
+                        (origin[2] + size[2]).min(at[2] + c[2]).min(l.shape[2]),
+                    ];
                     for z in lo[0]..hi[0] {
                         for y in lo[1]..hi[1] {
                             let from = ((z - at[0]) * c[1] + (y - at[1])) * c[2] + (lo[2] - at[2]);
@@ -276,7 +310,11 @@ impl ZarrWriter {
     fn write_zarray(&self, level: usize, l: &Level) -> IoResult<()> {
         let c = self.options.chunks;
         let n = self.options.channels.len();
-        let (shape, chunks) = if self.options.shape[0] > 1 { (json!([n, l.shape[0], l.shape[1], l.shape[2]]), json!([1, c[0], c[1], c[2]])) } else { (json!([n, l.shape[1], l.shape[2]]), json!([1, c[1], c[2]])) };
+        let (shape, chunks) = if self.options.shape[0] > 1 {
+            (json!([n, l.shape[0], l.shape[1], l.shape[2]]), json!([1, c[0], c[1], c[2]]))
+        } else {
+            (json!([n, l.shape[1], l.shape[2]]), json!([1, c[1], c[2]]))
+        };
         let meta = json!({
             "zarr_format": 2, "shape": shape, "chunks": chunks, "dtype": self.sample.dtype(), "compressor": null,
             "fill_value": 0, "order": "C", "filters": null, "dimension_separator": "/",
@@ -303,7 +341,11 @@ impl ZarrWriter {
             .iter()
             .enumerate()
             .map(|(i, l)| {
-                let scale = if volume { json!([1.0, dz * l.scale[0], px * l.scale[1], px * l.scale[2]]) } else { json!([1.0, px * l.scale[1], px * l.scale[2]]) };
+                let scale = if volume {
+                    json!([1.0, dz * l.scale[0], px * l.scale[1], px * l.scale[2]])
+                } else {
+                    json!([1.0, px * l.scale[1], px * l.scale[2]])
+                };
                 json!({"path": i.to_string(), "coordinateTransformations": [{"type": "scale", "scale": scale}]})
             })
             .collect();
@@ -386,11 +428,21 @@ mod tests {
         let root = temp(&format!("{}-{}", shape[0], chunks[1]));
         let n = shape[0] * shape[1] * shape[2];
         let values: Vec<f32> = (0..n).map(|i| i as f32).collect();
-        let options = WriterOptions { name: "t".into(), channels: vec!["a".into(), "b".into()], shape, chunks, pixel_size_um: Some(0.5), z_spacing_um: Some(0.5) };
+        let options = WriterOptions {
+            name: "t".into(),
+            channels: vec!["a".into(), "b".into()],
+            shape,
+            chunks,
+            pixel_size_um: Some(0.5),
+            z_spacing_um: Some(0.5),
+        };
         let w = ZarrWriter::create::<f32>(&root, options).unwrap();
         for b in schedule(shape, chunks, [0; 3]) {
             for c in 0..2 {
-                let part: Vec<f32> = lucem_core::tiling::crop(&values, shape, b.origin, b.size).into_iter().map(|v| v + c as f32).collect();
+                let part: Vec<f32> = lucem_core::tiling::crop(&values, shape, b.origin, b.size)
+                    .into_iter()
+                    .map(|v| v + c as f32)
+                    .collect();
                 w.write(c, b.origin, b.size, &part).unwrap();
             }
         }
@@ -418,7 +470,14 @@ mod tests {
     #[test]
     fn an_existing_path_is_never_replaced_and_blocks_stay_on_the_grid() {
         let root = temp("exists");
-        let options = WriterOptions { name: "t".into(), channels: vec!["a".into()], shape: [1, 10, 10], chunks: [1, 4, 4], pixel_size_um: None, z_spacing_um: None };
+        let options = WriterOptions {
+            name: "t".into(),
+            channels: vec!["a".into()],
+            shape: [1, 10, 10],
+            chunks: [1, 4, 4],
+            pixel_size_um: None,
+            z_spacing_um: None,
+        };
         let w = ZarrWriter::create::<u32>(&root, options.clone()).unwrap();
         assert!(ZarrWriter::create::<u32>(&root, options).is_err());
         assert!(w.write(0, [0, 1, 0], [1, 4, 4], &[0u32; 16]).is_err());
@@ -429,7 +488,14 @@ mod tests {
     #[test]
     fn labels_can_be_remapped_after_writing() {
         let root = temp("remap");
-        let options = WriterOptions { name: "t".into(), channels: vec!["a".into()], shape: [1, 4, 4], chunks: [1, 4, 4], pixel_size_um: None, z_spacing_um: None };
+        let options = WriterOptions {
+            name: "t".into(),
+            channels: vec!["a".into()],
+            shape: [1, 4, 4],
+            chunks: [1, 4, 4],
+            pixel_size_um: None,
+            z_spacing_um: None,
+        };
         let w = ZarrWriter::create::<u32>(&root, options).unwrap();
         let data: Vec<u32> = vec![0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3];
         w.write(0, [0, 0, 0], [1, 4, 4], &data).unwrap();

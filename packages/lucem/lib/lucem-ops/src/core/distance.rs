@@ -3,7 +3,7 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::check;
@@ -348,12 +348,18 @@ mod tests {
             let strides = shape.strides();
             let fg: Vec<bool> = (0..n).map(|i| ((i * 2_654_435_761usize) >> 7) % 10 < 8).collect();
             let got = feature_transform(&fg, &dims, &strides, &spacing, n);
-            let coord = |i: usize| -> Vec<f64> { (0..dims.len()).map(|d| ((i / strides[d]) % dims[d]) as f64 * spacing[d]).collect() };
+            let coord = |i: usize| -> Vec<f64> {
+                (0..dims.len()).map(|d| ((i / strides[d]) % dims[d]) as f64 * spacing[d]).collect()
+            };
             let d2 = |a: usize, b: usize| coord(a).iter().zip(coord(b)).map(|(x, y)| (x - y).powi(2)).sum::<f64>();
             for i in 0..n {
                 let best = (0..n).filter(|&j| !fg[j]).map(|j| d2(i, j)).fold(f64::INFINITY, f64::min);
                 assert!(!fg[got[i] as usize], "pixel {i}: its site {} is not background", got[i]);
-                assert!((d2(i, got[i] as usize) - best).abs() < 1e-9, "pixel {i} of {dims:?}: {} vs {best}", d2(i, got[i] as usize));
+                assert!(
+                    (d2(i, got[i] as usize) - best).abs() < 1e-9,
+                    "pixel {i} of {dims:?}: {} vs {best}",
+                    d2(i, got[i] as usize)
+                );
             }
         }
     }

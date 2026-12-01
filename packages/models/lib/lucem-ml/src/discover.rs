@@ -22,7 +22,9 @@ pub fn plugin_dirs() -> Vec<PathBuf> {
     if let Some(v) = std::env::var_os("LUCEM_PLUGINS") {
         dirs.extend(std::env::split_paths(&v));
     }
-    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")));
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")));
     if let Some(d) = data {
         dirs.push(d.join("lucem").join("plugins"));
     }
@@ -53,7 +55,10 @@ pub fn programs() -> BTreeMap<String, PathBuf> {
             let p = e.path();
             if is_plugin(&p) {
                 // An old-named program answers to the new name (a new-named one comes first)
-                let name = p.file_name().map(|n| n.to_string_lossy().replacen(OLD_PROGRAM_PREFIX, PROGRAM_PREFIX, 1)).unwrap_or_default();
+                let name = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().replacen(OLD_PROGRAM_PREFIX, PROGRAM_PREFIX, 1))
+                    .unwrap_or_default();
                 let old = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(OLD_PROGRAM_PREFIX));
                 match out.get(&name) {
                     Some(_) if old => {}
@@ -77,7 +82,8 @@ pub fn discover() -> Vec<Result<PluginInfo, String>> {
             if !out.status.success() {
                 return Err(format!("{name}: {}", String::from_utf8_lossy(&out.stderr).trim()));
             }
-            let mut info: PluginInfo = serde_json::from_slice(&out.stdout).map_err(|e| format!("{name}: its manifest does not read: {e}"))?;
+            let mut info: PluginInfo =
+                serde_json::from_slice(&out.stdout).map_err(|e| format!("{name}: its manifest does not read: {e}"))?;
             info.program = path.to_string_lossy().into_owned();
             Ok(info)
         })
@@ -95,7 +101,13 @@ mod tests {
         for n in ["lucem-ml-sam", "lucem-ml-sam.d", "lucem-app", "notes.txt"] {
             std::fs::write(dir.join(n), b"").unwrap();
         }
-        let found: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| is_plugin(p)).map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let found: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| is_plugin(p))
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(found, vec!["lucem-ml-sam".to_string()]);
         let _ = std::fs::remove_dir_all(&dir);
     }

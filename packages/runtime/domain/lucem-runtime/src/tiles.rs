@@ -4,11 +4,13 @@
 
 use std::sync::{Arc, Mutex};
 
+use lucem::io::Pyramid;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
-use lucem::io::Pyramid;
-use lucem_operations::{align_region, at_downsample, crop_and_download, evaluate_cached, halo, EvalCache, EvalTimings, PipelineSpec, Value};
+use lucem_operations::{
+    EvalCache, EvalTimings, PipelineSpec, Value, align_region, at_downsample, crop_and_download, evaluate_cached, halo,
+};
 
 /// Pipelines on tiles, on one compute device of the server's.
 ///
@@ -69,7 +71,8 @@ fn parse_script_tile(spec_json: &str) -> Option<ScriptTileSpec> {
     if let Some(arr) = n.get("params").and_then(|p| p.as_array()) {
         for item in arr {
             if let Some(pair) = item.as_array()
-                && let (Some(k), Some(val)) = (pair.first().and_then(|s| s.as_str()), pair.get(1).and_then(|f| f.as_f64()))
+                && let (Some(k), Some(val)) =
+                    (pair.first().and_then(|s| s.as_str()), pair.get(1).and_then(|f| f.as_f64()))
             {
                 params.push((k.to_string(), val));
             }
@@ -249,7 +252,8 @@ impl ServerPythonWorker {
             c.args(["python", "-u"]);
             c
         } else {
-            let py = std::env::var("LUCEM_PYTHON").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "python3".into());
+            let py =
+                std::env::var("LUCEM_PYTHON").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "python3".into());
             let mut c = std::process::Command::new(py);
             c.arg("-u");
             c
@@ -276,7 +280,8 @@ impl ServerPythonWorker {
         if n == 0 {
             return Err("warm Python worker exited unexpectedly".into());
         }
-        let resp: serde_json::Value = serde_json::from_str(line.trim()).map_err(|e| format!("worker reply parse error: {e} ({line})"))?;
+        let resp: serde_json::Value =
+            serde_json::from_str(line.trim()).map_err(|e| format!("worker reply parse error: {e} ({line})"))?;
         if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
             Ok(())
         } else {
@@ -286,11 +291,19 @@ impl ServerPythonWorker {
 }
 
 fn server_worker_pool() -> &'static Mutex<std::collections::HashMap<String, ServerPythonWorker>> {
-    static POOL: std::sync::OnceLock<Mutex<std::collections::HashMap<String, ServerPythonWorker>>> = std::sync::OnceLock::new();
+    static POOL: std::sync::OnceLock<Mutex<std::collections::HashMap<String, ServerPythonWorker>>> =
+        std::sync::OnceLock::new();
     POOL.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
 }
 
-fn run_script_tile(image: &Pyramid, spec: &ScriptTileSpec, level: usize, z: usize, tx: usize, ty: usize) -> Result<(usize, usize, Vec<f32>), String> {
+fn run_script_tile(
+    image: &Pyramid,
+    spec: &ScriptTileSpec,
+    level: usize,
+    z: usize,
+    tx: usize,
+    ty: usize,
+) -> Result<(usize, usize, Vec<f32>), String> {
     let l = image.levels.get(level).ok_or_else(|| format!("no level {level}"))?.clone();
     let (x0, y0) = (tx * l.tile_w, ty * l.tile_h);
     if x0 >= l.width || y0 >= l.height || z >= l.depth {
@@ -302,7 +315,8 @@ fn run_script_tile(image: &Pyramid, spec: &ScriptTileSpec, level: usize, z: usiz
     let ry0 = y0.saturating_sub(reach);
     let rw = (x0 + w + reach).min(l.width) - rx0;
     let rh = (y0 + h + reach).min(l.height) - ry0;
-    let mut values = image.read_region_at(level, spec.source_channel, z, rx0, ry0, rw, rh).map_err(|e| e.to_string())?;
+    let mut values =
+        image.read_region_at(level, spec.source_channel, z, rx0, ry0, rw, rh).map_err(|e| e.to_string())?;
     let top = image.channels.get(spec.source_channel).map_or(1.0, |c| c.range.1);
     if spec.normalize && top > 1.0 {
         let k = 1.0 / top;
@@ -387,7 +401,15 @@ fn run_script_tile(image: &Pyramid, spec: &ScriptTileSpec, level: usize, z: usiz
 impl PipelineTiles {
     /// Tile `(tx, ty)` of plane `z` at `level` of `image`, processed by `spec_json` (a
     /// `PipelineSpec`, or a script node's JSON): `(width, height, values)`.
-    pub fn tile(&self, image: &Pyramid, spec_json: &str, level: usize, z: usize, tx: usize, ty: usize) -> Result<(usize, usize, Vec<f32>), String> {
+    pub fn tile(
+        &self,
+        image: &Pyramid,
+        spec_json: &str,
+        level: usize,
+        z: usize,
+        tx: usize,
+        ty: usize,
+    ) -> Result<(usize, usize, Vec<f32>), String> {
         if let Some(spec) = parse_script_tile(spec_json) {
             return run_script_tile(image, &spec, level, z, tx, ty);
         }
@@ -411,32 +433,45 @@ impl PipelineTiles {
             l.width,
             l.height,
         );
-        let image_id = image.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| format!("{:p}", image as *const Pyramid));
+        let image_id = image
+            .path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| format!("{:p}", image as *const Pyramid));
         let region_tag = format!("{image_id}|L{level}|Z{z}|{rx0},{ry0},{rw},{rh}|norm:{}", spec.normalize);
         let client = &self.client;
-        let (value, mut timings) = evaluate_cached(client, &plan, &spec.target, &region_tag, &self.cache, &mut |id: &str| {
-            let channel = *spec.sources.get(id).ok_or_else(|| format!("{id} is neither a source nor a node"))?;
-            let mut values = image.read_region_at(level, channel, z, rx0, ry0, rw, rh).map_err(|e| e.to_string())?;
-            // Raw values to 0–1 by the type's range, as the app does
-            let top = image.channels.get(channel).map_or(1.0, |c| c.range.1);
-            if spec.normalize && top > 1.0 {
-                let k = 1.0 / top;
-                values.iter_mut().for_each(|v| *v *= k);
-            }
-            DeviceArray::from_host(client, Shape::new([rh, rw]), values).map(Value::Image).map_err(|e| e.to_string())
-        })?;
+        let (value, mut timings) =
+            evaluate_cached(client, &plan, &spec.target, &region_tag, &self.cache, &mut |id: &str| {
+                let channel = *spec.sources.get(id).ok_or_else(|| format!("{id} is neither a source nor a node"))?;
+                let mut values =
+                    image.read_region_at(level, channel, z, rx0, ry0, rw, rh).map_err(|e| e.to_string())?;
+                // Raw values to 0–1 by the type's range, as the app does
+                let top = image.channels.get(channel).map_or(1.0, |c| c.range.1);
+                if spec.normalize && top > 1.0 {
+                    let k = 1.0 / top;
+                    values.iter_mut().for_each(|v| *v *= k);
+                }
+                DeviceArray::from_host(client, Shape::new([rh, rw]), values)
+                    .map(Value::Image)
+                    .map_err(|e| e.to_string())
+            })?;
         // Crop halo on the device so only the requested w × h tile crosses back to the host.
-        let (out, readback_ms) = crop_and_download(client, &value, rx0, ry0, rw, rh, x0, y0, w, h)
-            .map_err(|e| if e.contains("table") { "a table is not a tile: its rows are a plugin call".to_string() } else { e })?;
+        let (out, readback_ms) = crop_and_download(client, &value, rx0, ry0, rw, rh, x0, y0, w, h).map_err(|e| {
+            if e.contains("table") { "a table is not a tile: its rows are a plugin call".to_string() } else { e }
+        })?;
         timings.readback_ms = readback_ms;
         if std::env::var_os("LUCEM_PREVIEW_TIMING").is_some() {
             eprintln!(
                 "[lucem-tile] L{level} ({tx},{ty}) {w}x{h} (read {rw}x{rh}): src={:.2}ms compute={:.2}ms readback={:.2}ms hits={} fused={} reused={}",
-                timings.source_ms, timings.compute_ms, timings.readback_ms, timings.cache_hits, timings.fused_runs, timings.input_reused
+                timings.source_ms,
+                timings.compute_ms,
+                timings.readback_ms,
+                timings.cache_hits,
+                timings.fused_runs,
+                timings.input_reused
             );
         }
         *self.last_timings.lock().unwrap_or_else(|e| e.into_inner()) = timings;
         Ok((w, h, out))
     }
 }
-

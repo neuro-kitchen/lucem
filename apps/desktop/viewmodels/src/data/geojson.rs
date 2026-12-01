@@ -2,7 +2,7 @@
 //! exchange: regions as polygons, points as points, rulers and brush strokes as lines (a stroke
 //! keeps its radius). Properties: `class` (also read from `classification.name`), `note`, `z`.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::domain::annotation::{Annotation, Shape};
 
@@ -54,26 +54,57 @@ pub fn import(text: &str, image: &str, default_class: &str) -> Result<Vec<Annota
     for f in features {
         let g = &f["geometry"];
         let p = &f["properties"];
-        let class = p["class"].as_str().or_else(|| p["classification"]["name"].as_str()).unwrap_or(default_class).to_string();
+        let class =
+            p["class"].as_str().or_else(|| p["classification"]["name"].as_str()).unwrap_or(default_class).to_string();
         let coords = &g["coordinates"];
         let shapes: Vec<Shape> = match g["type"].as_str() {
             Some("Point") => pt(coords).map(|[x, y]| Shape::Point { x, y }).into_iter().collect(),
-            Some("MultiPoint") => coords.as_array().map(|a| a.iter().filter_map(pt).map(|[x, y]| Shape::Point { x, y }).collect()).unwrap_or_default(),
+            Some("MultiPoint") => coords
+                .as_array()
+                .map(|a| a.iter().filter_map(pt).map(|[x, y]| Shape::Point { x, y }).collect())
+                .unwrap_or_default(),
             Some("LineString") => {
-                let pts: Vec<[f64; 2]> = coords.as_array().map(|a| a.iter().filter_map(pt).collect()).unwrap_or_default();
+                let pts: Vec<[f64; 2]> =
+                    coords.as_array().map(|a| a.iter().filter_map(pt).collect()).unwrap_or_default();
                 match (p["radius"].as_f64(), pts.as_slice()) {
-                    (Some(radius), _) => vec![Shape::Stroke { points: pts.clone(), radius, erase: p["erase"].as_bool().unwrap_or(false) }],
+                    (Some(radius), _) => vec![Shape::Stroke {
+                        points: pts.clone(),
+                        radius,
+                        erase: p["erase"].as_bool().unwrap_or(false),
+                    }],
                     (None, [a, b]) => vec![Shape::Line { x0: a[0], y0: a[1], x1: b[0], y1: b[1] }],
                     (None, _) if pts.len() > 2 => vec![Shape::Stroke { points: pts, radius: 1.0, erase: false }],
                     _ => Vec::new(),
                 }
             }
-            Some("Polygon") => coords.get(0).and_then(Value::as_array).map(|r| ring_shape(r.iter().filter_map(pt).collect())).into_iter().flatten().collect(),
-            Some("MultiPolygon") => coords.as_array().map(|polys| polys.iter().filter_map(|poly| poly.get(0)?.as_array()).filter_map(|r| ring_shape(r.iter().filter_map(pt).collect())).collect()).unwrap_or_default(),
+            Some("Polygon") => coords
+                .get(0)
+                .and_then(Value::as_array)
+                .map(|r| ring_shape(r.iter().filter_map(pt).collect()))
+                .into_iter()
+                .flatten()
+                .collect(),
+            Some("MultiPolygon") => coords
+                .as_array()
+                .map(|polys| {
+                    polys
+                        .iter()
+                        .filter_map(|poly| poly.get(0)?.as_array())
+                        .filter_map(|r| ring_shape(r.iter().filter_map(pt).collect()))
+                        .collect()
+                })
+                .unwrap_or_default(),
             _ => Vec::new(),
         };
         for shape in shapes {
-            out.push(Annotation { id: String::new(), image: image.to_string(), shape, class: class.clone(), note: p["note"].as_str().unwrap_or("").to_string(), z: p["z"].as_u64().map(|z| z as usize) });
+            out.push(Annotation {
+                id: String::new(),
+                image: image.to_string(),
+                shape,
+                class: class.clone(),
+                note: p["note"].as_str().unwrap_or("").to_string(),
+                z: p["z"].as_u64().map(|z| z as usize),
+            });
         }
     }
     Ok(out)
@@ -93,8 +124,19 @@ mod tests {
 
     #[test]
     fn regions_points_and_strokes_round_trip() {
-        let ann = |shape: Shape| Annotation { id: "a1".into(), image: "img".into(), shape, class: "Tumor".into(), note: String::new(), z: Some(3) };
-        let list = [ann(Shape::Polygon { points: vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0]] }), ann(Shape::Point { x: 1.0, y: 2.0 }), ann(Shape::Stroke { points: vec![[0.0, 0.0], [5.0, 5.0], [9.0, 1.0]], radius: 3.0, erase: false })];
+        let ann = |shape: Shape| Annotation {
+            id: "a1".into(),
+            image: "img".into(),
+            shape,
+            class: "Tumor".into(),
+            note: String::new(),
+            z: Some(3),
+        };
+        let list = [
+            ann(Shape::Polygon { points: vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0]] }),
+            ann(Shape::Point { x: 1.0, y: 2.0 }),
+            ann(Shape::Stroke { points: vec![[0.0, 0.0], [5.0, 5.0], [9.0, 1.0]], radius: 3.0, erase: false }),
+        ];
         let text = export(&list.iter().collect::<Vec<_>>());
         let back = import(&text, "img", "Region").unwrap();
         assert_eq!(back.len(), 3);

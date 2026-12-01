@@ -22,13 +22,7 @@ pub enum ColormapLut {
 }
 
 impl ColormapLut {
-    pub const ALL: &'static [Self] = &[
-        Self::Grayscale,
-        Self::CyanGfp,
-        Self::Viridis,
-        Self::Magma,
-        Self::Inferno,
-    ];
+    pub const ALL: &'static [Self] = &[Self::Grayscale, Self::CyanGfp, Self::Viridis, Self::Magma, Self::Inferno];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -70,11 +64,7 @@ impl ColormapLut {
                 (r, g, b)
             }
         };
-        [
-            (r * 255.0).round() as u8,
-            (g * 255.0).round() as u8,
-            (b * 255.0).round() as u8,
-        ]
+        [(r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8]
     }
 }
 
@@ -143,10 +133,7 @@ pub fn build_render_image(
     let lut_table = build_bgra_lut_table(settings);
 
     let valid_lum = &luminance[..luminance.len().min(n_pixels)];
-    let num_threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
-        .clamp(1, 16);
+    let num_threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 16);
 
     // A browser page has no threads to scope (std::thread does not spawn there): in turn
     if n_pixels >= 65_536 && num_threads > 1 && cfg!(not(target_family = "wasm")) {
@@ -154,9 +141,7 @@ pub fn build_render_image(
         let bytes_per_chunk = pixels_per_chunk * 4;
 
         std::thread::scope(|s| {
-            for (lum_slice, bgra_slice) in valid_lum
-                .chunks(pixels_per_chunk)
-                .zip(raw_bgra.chunks_mut(bytes_per_chunk))
+            for (lum_slice, bgra_slice) in valid_lum.chunks(pixels_per_chunk).zip(raw_bgra.chunks_mut(bytes_per_chunk))
             {
                 let lut_ref = &lut_table;
                 s.spawn(move || {

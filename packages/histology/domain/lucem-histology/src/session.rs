@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use lucem_hist::cells::CellDetection;
 use lucem_hist::classify::ObjectClassifier;
 use lucem_hist::density::DensitySettings;
-use lucem_hist::error::{invalid, HistResult};
+use lucem_hist::error::{HistResult, invalid};
 use lucem_hist::intensity::IntensityThresholds;
 use lucem_hist::objects::Polygon;
 use lucem_hist::pixel::PixelClassifier;
@@ -119,7 +119,11 @@ impl Session {
         let text = std::fs::read_to_string(path).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
         let s: Session = serde_json::from_str(&text).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
         if s.lucem_session != SESSION_VERSION {
-            return Err(invalid(format!("{}: session version {}, this lucem reads {SESSION_VERSION}", path.display(), s.lucem_session)));
+            return Err(invalid(format!(
+                "{}: session version {}, this lucem reads {SESSION_VERSION}",
+                path.display(),
+                s.lucem_session
+            )));
         }
         Ok(s)
     }
@@ -170,8 +174,13 @@ pub struct RunResult {
 /// Runs `recipe` (see [`Session::recipe`]) on one image through the engine (the same steps
 /// the app runs). Regions drawn on the image the session was recorded on become this image's
 /// tissue (`Within::Tissue`).
-pub fn run(client: &lucem_core::cubecl::prelude::Client, p: &lucem::io::Pyramid, recipe: &[&Action], progress: &mut dyn FnMut(&str)) -> HistResult<RunResult> {
-    use crate::engine::{apply, Analysis, Ctx, PluginModels};
+pub fn run(
+    client: &lucem_core::cubecl::prelude::Client,
+    p: &lucem::io::Pyramid,
+    recipe: &[&Action],
+    progress: &mut dyn FnMut(&str),
+) -> HistResult<RunResult> {
+    use crate::engine::{Analysis, Ctx, PluginModels, apply};
     let mut a = Analysis::default();
     let mut models = PluginModels::default();
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -190,9 +199,19 @@ pub fn run(client: &lucem_core::cubecl::prelude::Client, p: &lucem::io::Pyramid,
 fn retarget(action: &Action) -> Action {
     let to_tissue = |w: &Within| if matches!(w, Within::Regions { .. }) { Within::Tissue } else { w.clone() };
     match action {
-        Action::Cells { within, staining, detection, auto_threshold, model } => Action::Cells { within: to_tissue(within), staining: staining.clone(), detection: detection.clone(), auto_threshold: *auto_threshold, model: model.clone() },
-        Action::Superpixels { within, settings, pixel_um } => Action::Superpixels { within: to_tissue(within), settings: settings.clone(), pixel_um: *pixel_um },
-        Action::PixelClasses { classifier, pixel_um, within } => Action::PixelClasses { classifier: classifier.clone(), pixel_um: *pixel_um, within: to_tissue(within) },
+        Action::Cells { within, staining, detection, auto_threshold, model } => Action::Cells {
+            within: to_tissue(within),
+            staining: staining.clone(),
+            detection: detection.clone(),
+            auto_threshold: *auto_threshold,
+            model: model.clone(),
+        },
+        Action::Superpixels { within, settings, pixel_um } => {
+            Action::Superpixels { within: to_tissue(within), settings: settings.clone(), pixel_um: *pixel_um }
+        }
+        Action::PixelClasses { classifier, pixel_um, within } => {
+            Action::PixelClasses { classifier: classifier.clone(), pixel_um: *pixel_um, within: to_tissue(within) }
+        }
         other => other.clone(),
     }
 }
@@ -205,9 +224,27 @@ mod tests {
     fn a_session_reads_back_and_keeps_the_last_of_each_step() {
         let mut s = Session::default();
         s.push("a", Action::Tissue { settings: TissueSettings::default() });
-        s.push("a", Action::Cells { within: Within::Tissue, staining: Staining::Fluorescence { nuclear: 0 }, detection: CellDetection::default(), auto_threshold: true, model: None });
+        s.push(
+            "a",
+            Action::Cells {
+                within: Within::Tissue,
+                staining: Staining::Fluorescence { nuclear: 0 },
+                detection: CellDetection::default(),
+                auto_threshold: true,
+                model: None,
+            },
+        );
         let detection = CellDetection { threshold: 300.0, ..CellDetection::default() };
-        s.push("a", Action::Cells { within: Within::Image, staining: Staining::Fluorescence { nuclear: 0 }, detection: detection.clone(), auto_threshold: false, model: Some("stardist-fluo".into()) });
+        s.push(
+            "a",
+            Action::Cells {
+                within: Within::Image,
+                staining: Staining::Fluorescence { nuclear: 0 },
+                detection: detection.clone(),
+                auto_threshold: false,
+                model: Some("stardist-fluo".into()),
+            },
+        );
         s.push("a", Action::Export);
         let path = std::env::temp_dir().join(format!("lucem-session-{}.json", std::process::id()));
         s.save(&path).unwrap();

@@ -19,9 +19,14 @@ use kitchen_shell::MenuSpec;
 use lucem::io::Pyramid;
 
 use crate::data::store::{AppEvent, Store};
-use crate::domain::figure::{node_stage_label, pan_panel_region, panel_render_key, sanitize_filename, zoom_panel_region, FigureDoc, FigurePanel, PanelSource, ScaleCorner};
+use crate::domain::figure::{
+    FigureDoc, FigurePanel, PanelSource, ScaleCorner, node_stage_label, pan_panel_region, panel_render_key,
+    sanitize_filename, zoom_panel_region,
+};
 use crate::domain::project::ChannelDoc;
-use crate::screens::figure::export::{compose_artboard_rgb, compose_artboard_svg, render_image_to_rgb, render_panel_rgb, save_or_download, RenderedPanel};
+use crate::screens::figure::export::{
+    RenderedPanel, compose_artboard_rgb, compose_artboard_svg, render_image_to_rgb, render_panel_rgb, save_or_download,
+};
 
 /// Publication Figure Composer workspace view-model.
 pub struct FigureView {
@@ -47,10 +52,12 @@ impl FigureView {
     }
 
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let fig_title_in = cx.new(|cx| InputState::new(window, cx).placeholder("Figure title (e.g. Multiplex Overview)"));
+        let fig_title_in =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Figure title (e.g. Multiplex Overview)"));
         let fig_sub_in = cx.new(|cx| InputState::new(window, cx).placeholder("Subtitle / caption (optional)"));
         let panel_title_in = cx.new(|cx| InputState::new(window, cx).placeholder("Panel title"));
-        let panel_sub_in = cx.new(|cx| InputState::new(window, cx).placeholder("Panel subtitle (e.g. 405 nm · nuclei)"));
+        let panel_sub_in =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Panel subtitle (e.g. 405 nm · nuclei)"));
 
         let mut subs = vec![cx.subscribe(&store, |this, _, _: &AppEvent, cx| {
             this.ensure_default_panels(cx);
@@ -115,7 +122,8 @@ impl FigureView {
         let s = self.store.read(cx);
         let Some(img_id) = s.doc.active_image.clone() else { return };
         let Some(img_doc) = s.doc.image(&img_id) else { return };
-        let channels: Vec<(usize, String)> = img_doc.channels.iter().enumerate().map(|(i, c)| (i, c.label.clone())).collect();
+        let channels: Vec<(usize, String)> =
+            img_doc.channels.iter().enumerate().map(|(i, c)| (i, c.label.clone())).collect();
         let _ = s;
 
         self.doc.panels.clear();
@@ -283,7 +291,12 @@ impl FigureView {
             return;
         }
         self.last_synced_panel = cur_id;
-        let (title, sub) = self.doc.selected.and_then(|i| self.doc.panels.get(i)).map(|p| (p.title.clone(), p.subtitle.clone())).unwrap_or_default();
+        let (title, sub) = self
+            .doc
+            .selected
+            .and_then(|i| self.doc.panels.get(i))
+            .map(|p| (p.title.clone(), p.subtitle.clone()))
+            .unwrap_or_default();
         self.panel_title_in.update(cx, |i, cx| i.set_value(title, window, cx));
         self.panel_sub_in.update(cx, |i, cx| i.set_value(sub, window, cx));
     }
@@ -291,14 +304,17 @@ impl FigureView {
     fn sync_panel_renders(&mut self, cx: &mut Context<Self>) {
         let s = self.store.read(cx);
         let z = 0usize;
-        let mut to_render: Vec<(usize, String, PanelSource, Option<[f64; 4]>, Arc<Pyramid>, Vec<ChannelDoc>, usize)> = Vec::new();
+        let mut to_render: Vec<(usize, String, PanelSource, Option<[f64; 4]>, Arc<Pyramid>, Vec<ChannelDoc>, usize)> =
+            Vec::new();
         for p in &self.doc.panels {
             let img_id = p.source.image_id();
             let Some(pyr) = s.pyramids.get(img_id).cloned() else { continue };
             let Some(img_doc) = s.doc.image(img_id) else { continue };
             let channels_doc = img_doc.channels.clone();
             let key = panel_render_key(p, &channels_doc, z);
-            if !self.renders.get(&p.id).is_some_and(|r| r.key == key) && !self.inflight.get(&p.id).is_some_and(|k| k == &key) {
+            if !self.renders.get(&p.id).is_some_and(|r| r.key == key)
+                && !self.inflight.get(&p.id).is_some_and(|k| k == &key)
+            {
                 to_render.push((p.id, key, p.source.clone(), p.region, pyr, channels_doc, z));
             }
         }
@@ -306,7 +322,9 @@ impl FigureView {
 
         for (pid, key, source, region, pyr, channels_doc, z) in to_render {
             if let PanelSource::PipelineStage { ref node_id, .. } = source {
-                if let Some(preview_img) = self.store.read(cx).analysis.as_ref().and_then(|a| a.previews.get(node_id).cloned()) {
+                if let Some(preview_img) =
+                    self.store.read(cx).analysis.as_ref().and_then(|a| a.previews.get(node_id).cloned())
+                {
                     let (w, h, rgb) = render_image_to_rgb(&preview_img);
                     self.renders.insert(pid, RenderedPanel { key, image: preview_img, rgb: Arc::new(rgb), w, h });
                     continue;
@@ -343,7 +361,13 @@ impl FigureView {
         let folder = s.folder();
         let _ = s;
         let mut png = Vec::new();
-        if let Err(e) = image::ImageEncoder::write_image(image::codecs::png::PngEncoder::new(&mut png), &rgb, w as u32, h as u32, image::ExtendedColorType::Rgb8) {
+        if let Err(e) = image::ImageEncoder::write_image(
+            image::codecs::png::PngEncoder::new(&mut png),
+            &rgb,
+            w as u32,
+            h as u32,
+            image::ExtendedColorType::Rgb8,
+        ) {
             self.status_note = Some(format!("PNG encode failed: {e}"));
             cx.notify();
             return;
@@ -395,7 +419,11 @@ impl Render for FigureView {
                     .annotations_of(img_id)
                     .map(|a| {
                         let (x0, y0, x1, y1) = a.shape.bounds();
-                        (a.id.clone(), format!("{} {} ({})", a.shape.kind(), a.id, a.class), [x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0)])
+                        (
+                            a.id.clone(),
+                            format!("{} {} ({})", a.shape.kind(), a.id, a.class),
+                            [x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0)],
+                        )
                     })
                     .collect()
             })
@@ -416,16 +444,13 @@ impl Render for FigureView {
         let pyramids = s.pyramids.clone();
         let _ = s;
 
-        v_flex()
-            .size_full()
-            .child(panels::top_toolbar(self, has_image, cx))
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(panels::left_sidebar(self, &annotations, cx))
-                    .child(panels::center_artboard(self, &pyramids, cx))
-                    .child(panels::right_inspector(self, &channel_names, &stage_nodes, &annotations, cx)),
-            )
+        v_flex().size_full().child(panels::top_toolbar(self, has_image, cx)).child(
+            h_flex()
+                .flex_1()
+                .min_h_0()
+                .child(panels::left_sidebar(self, &annotations, cx))
+                .child(panels::center_artboard(self, &pyramids, cx))
+                .child(panels::right_inspector(self, &channel_names, &stage_nodes, &annotations, cx)),
+        )
     }
 }

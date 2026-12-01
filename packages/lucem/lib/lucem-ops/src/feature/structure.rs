@@ -7,10 +7,10 @@ use lucem_core::element::ImageFloat;
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{hessian_det_2d_kernel, outer_product_2d_kernel, shape_index_2d_kernel};
-use crate::core::{check, eigen, PadMode};
+use crate::core::{PadMode, check, eigen};
 use crate::error::OpsResult;
-use crate::filter::gaussian::{gaussian_blur_into, GaussianBlur};
-use crate::filter::gradient::{directional_stencil_into, StencilKind};
+use crate::filter::gaussian::{GaussianBlur, gaussian_blur_into};
+use crate::filter::gradient::{StencilKind, directional_stencil_into};
 
 /// Computes the 2-D Gaussian Hessian components `(H_rr, H_rc, H_cc)` at scale `sigma`.
 pub fn hessian_matrix<F: ImageFloat>(

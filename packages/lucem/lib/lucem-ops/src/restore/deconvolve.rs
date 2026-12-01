@@ -4,17 +4,15 @@
 //! (`unsupervised_wiener`).
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, to_f64, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, cast_all, to_f64};
+use lucem_core::memory::{DeviceArray, Workspace};
 
-use super::kernels::{
-    fft_shift_2d_kernel, rl_div_clamp_kernel, rl_mul_clamp_kernel, wiener_freq_filter_kernel,
-};
-use crate::core::{check, elementwise, fft, reduce, PadMode};
+use super::kernels::{fft_shift_2d_kernel, rl_div_clamp_kernel, rl_mul_clamp_kernel, wiener_freq_filter_kernel};
+use crate::core::{PadMode, check, elementwise, fft, reduce};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::convolve::{correlate_2d_into, Correlate2d};
+use crate::filter::convolve::{Correlate2d, correlate_2d_into};
 
 /// Settings for iterative Richardson-Lucy deconvolution ([`richardson_lucy`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -31,12 +29,7 @@ pub struct RichardsonLucy {
 
 impl Default for RichardsonLucy {
     fn default() -> Self {
-        Self {
-            num_iter: 30,
-            clip: true,
-            filter_epsilon: None,
-            mode: PadMode::Reflect,
-        }
+        Self { num_iter: 30, clip: true, filter_epsilon: None, mode: PadMode::Reflect }
     }
 }
 
@@ -55,16 +48,10 @@ pub fn richardson_lucy_into<F: ImageFloat>(
     check::ndim_in("richardson_lucy input", input.shape(), &[2], "2")?;
     check::ndim_in("richardson_lucy psf", psf.shape(), &[2], "2")?;
     if psf.is_empty() {
-        return Err(OpsError::InvalidWeights {
-            what: "psf",
-            reason: "PSF cannot be empty",
-        });
+        return Err(OpsError::InvalidWeights { what: "psf", reason: "PSF cannot be empty" });
     }
     if settings.num_iter == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "num_iter",
-            reason: "num_iter must be >= 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "num_iter", reason: "num_iter must be >= 1".to_string() });
     }
     if input.is_empty() {
         return Ok(());
@@ -96,11 +83,7 @@ pub fn richardson_lucy_into<F: ImageFloat>(
     let rel_blur = ws.array::<F>("rl_rel_blur", shape)?;
     let err_est = ws.array::<F>("rl_err_est", shape)?;
 
-    let corr_settings = Correlate2d {
-        mode: settings.mode,
-        cval: 0.0,
-        origin: (0, 0),
-    };
+    let corr_settings = Correlate2d { mode: settings.mode, cval: 0.0, origin: (0, 0) };
     let eps = cast::<F>(settings.filter_epsilon.unwrap_or(1.0e-12).max(1.0e-15));
     let total = input.len() as u32;
     let geom = LaunchGeometry::elementwise(client, input.len());
@@ -173,10 +156,7 @@ pub struct WienerDeconvolve {
 
 impl Default for WienerDeconvolve {
     fn default() -> Self {
-        Self {
-            balance: 0.1,
-            clip: true,
-        }
+        Self { balance: 0.1, clip: true }
     }
 }
 
@@ -226,10 +206,7 @@ pub fn wiener_deconvolve_into<F: ImageFloat>(
     check::ndim_in("wiener_deconvolve input", input.shape(), &[2], "2")?;
     check::ndim_in("wiener_deconvolve psf", psf.shape(), &[2], "2")?;
     if psf.is_empty() {
-        return Err(OpsError::InvalidWeights {
-            what: "psf",
-            reason: "PSF cannot be empty",
-        });
+        return Err(OpsError::InvalidWeights { what: "psf", reason: "PSF cannot be empty" });
     }
     if !settings.balance.is_finite() || settings.balance < 0.0 {
         return Err(OpsError::InvalidParameter {
@@ -301,11 +278,7 @@ pub fn wiener_deconvolve_into<F: ImageFloat>(
         );
     }
 
-    let raw_out = if settings.clip {
-        ws.array::<F>("wiener_raw", shape)?
-    } else {
-        output.clone()
-    };
+    let raw_out = if settings.clip { ws.array::<F>("wiener_raw", shape)? } else { output.clone() };
     let out_im = ws.array::<F>("wiener_out_im", shape)?;
     fft::fft_nd_into(client, &x_re, &x_im, &raw_out, &out_im, true, ws)?;
     if settings.clip {
@@ -342,12 +315,7 @@ pub struct UnsupervisedWiener {
 
 impl Default for UnsupervisedWiener {
     fn default() -> Self {
-        Self {
-            num_iter: 30,
-            burnin: 10,
-            clip: true,
-            seed: 0,
-        }
+        Self { num_iter: 30, burnin: 10, clip: true, seed: 0 }
     }
 }
 
@@ -363,18 +331,12 @@ pub fn unsupervised_wiener<F: ImageFloat>(
     check::ndim_in("unsupervised_wiener input", input.shape(), &[2], "2")?;
     check::ndim_in("unsupervised_wiener psf", psf.shape(), &[2], "2")?;
     if psf.is_empty() {
-        return Err(OpsError::InvalidWeights {
-            what: "psf",
-            reason: "PSF cannot be empty",
-        });
+        return Err(OpsError::InvalidWeights { what: "psf", reason: "PSF cannot be empty" });
     }
     if settings.num_iter == 0 || settings.burnin >= settings.num_iter {
         return Err(OpsError::InvalidParameter {
             name: "num_iter",
-            reason: format!(
-                "num_iter ({}) must be > burnin ({}) and >= 1",
-                settings.num_iter, settings.burnin
-            ),
+            reason: format!("num_iter ({}) must be > burnin ({}) and >= 1", settings.num_iter, settings.burnin),
         });
     }
     if input.is_empty() {
@@ -511,7 +473,7 @@ pub fn unsupervised_wiener<F: ImageFloat>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter::convolve::{correlate_2d, Correlate2d};
+    use crate::filter::convolve::{Correlate2d, correlate_2d};
     use crate::test_support::{assert_close, runtime_test};
 
     fn richardson_lucy_and_wiener_sharpen_blurred_impulse(client: &Client) {
@@ -538,14 +500,9 @@ mod tests {
         let want: Vec<f64> = img.iter().map(|&v| v as f64).collect();
         assert_close(&rl_out, &want, 1e-4, client.name());
 
-        let w_out = wiener_deconvolve(
-            client,
-            &dev_in,
-            &psf_dev,
-            &WienerDeconvolve { balance: 1e-7, clip: false },
-        )
-        .unwrap()
-        .to_host(client);
+        let w_out = wiener_deconvolve(client, &dev_in, &psf_dev, &WienerDeconvolve { balance: 1e-7, clip: false })
+            .unwrap()
+            .to_host(client);
         assert_close(&w_out, &want, 1e-3, client.name());
 
         // Non-trivial 3x3 box PSF: RL increases peak contrast of a blurred central spot

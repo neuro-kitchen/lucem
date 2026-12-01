@@ -4,14 +4,14 @@
 use std::f64::consts::PI;
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast_all, ImageFloat};
-use lucem_core::memory::{DeviceArray, DeviceCache, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast_all};
+use lucem_core::memory::{DeviceArray, DeviceCache, Workspace};
 
-use super::convolve::{correlate_2d, Correlate2d};
+use super::convolve::{Correlate2d, correlate_2d};
 use super::kernels::{spectral_phase_axis_kernel, spectral_scale_axis_kernel};
-use crate::core::{check, fft, PadMode};
+use crate::core::{PadMode, check, fft};
 use crate::error::{OpsError, OpsResult};
 
 static SPECTRAL_CACHE: DeviceCache = DeviceCache::new();
@@ -38,7 +38,11 @@ pub fn fourier_gaussian_into<F: ImageFloat>(
         let transfer = SPECTRAL_CACHE.get_or_upload::<F>(client, &key, Shape::vector(n), || {
             let weights: Vec<f64> = (0..n)
                 .map(|k| {
-                    let f = if k <= n / 2 { (k as f64) / (n as f64) } else { ((k as isize - n as isize) as f64) / (n as f64) };
+                    let f = if k <= n / 2 {
+                        (k as f64) / (n as f64)
+                    } else {
+                        ((k as isize - n as isize) as f64) / (n as f64)
+                    };
                     (-2.0 * PI * PI * sigma * sigma * f * f).exp()
                 })
                 .collect();
@@ -83,7 +87,11 @@ pub fn fourier_box_into<F: ImageFloat>(
         let transfer = SPECTRAL_CACHE.get_or_upload::<F>(client, &key, Shape::vector(n), || {
             let weights: Vec<f64> = (0..n)
                 .map(|k| {
-                    let f = if k <= n / 2 { (k as f64) / (n as f64) } else { ((k as isize - n as isize) as f64) / (n as f64) };
+                    let f = if k <= n / 2 {
+                        (k as f64) / (n as f64)
+                    } else {
+                        ((k as isize - n as isize) as f64) / (n as f64)
+                    };
                     let x = PI * size * f;
                     if x.abs() < 1e-12 { 1.0 } else { x.sin() / x }
                 })
@@ -130,7 +138,11 @@ pub fn fourier_shift_into<F: ImageFloat>(
         let cos_phase = SPECTRAL_CACHE.get_or_upload::<F>(client, &cos_key, Shape::vector(n), || {
             let w: Vec<f64> = (0..n)
                 .map(|k| {
-                    let f = if k <= n / 2 { (k as f64) / (n as f64) } else { ((k as isize - n as isize) as f64) / (n as f64) };
+                    let f = if k <= n / 2 {
+                        (k as f64) / (n as f64)
+                    } else {
+                        ((k as isize - n as isize) as f64) / (n as f64)
+                    };
                     (-2.0 * PI * shift * f).cos()
                 })
                 .collect();
@@ -139,7 +151,11 @@ pub fn fourier_shift_into<F: ImageFloat>(
         let sin_phase = SPECTRAL_CACHE.get_or_upload::<F>(client, &sin_key, Shape::vector(n), || {
             let w: Vec<f64> = (0..n)
                 .map(|k| {
-                    let f = if k <= n / 2 { (k as f64) / (n as f64) } else { ((k as isize - n as isize) as f64) / (n as f64) };
+                    let f = if k <= n / 2 {
+                        (k as f64) / (n as f64)
+                    } else {
+                        ((k as isize - n as isize) as f64) / (n as f64)
+                    };
                     (-2.0 * PI * shift * f).sin()
                 })
                 .collect();

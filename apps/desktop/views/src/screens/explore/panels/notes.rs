@@ -4,8 +4,11 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{h_flex, v_flex, Icon, Sizable as _};
-use gpui_kit::{div, px, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window};
+use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::{
+    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
+};
 
 use crate::data::store::{AppEvent, Store};
 use crate::domain::command::Command;
@@ -70,14 +73,24 @@ impl Render for NotesPanel {
                     .bg(color::raised())
                     .hover(|d| d.bg(color::control()))
                     .cursor_pointer()
-                    .child(Icon::new(if at.is_some() { IconName::MapPin } else { IconName::StickyNote }).small().text_color(color::text_muted()))
+                    .child(
+                        Icon::new(if at.is_some() { IconName::MapPin } else { IconName::StickyNote })
+                            .small()
+                            .text_color(color::text_muted()),
+                    )
                     .child(div().flex_1().min_w_0().text_sm().child(n.text.clone()))
-                    .child(Button::new(SharedString::from(format!("note-del-{}", n.id))).ghost().xsmall().icon(Icon::new(IconName::X)).on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        store.update(cx, |s, cx| {
-                            let _ = s.execute(Command::RemoveNote { id: id.clone() }, cx);
-                        });
-                    }))
+                    .child(
+                        Button::new(SharedString::from(format!("note-del-{}", n.id)))
+                            .ghost()
+                            .xsmall()
+                            .icon(Icon::new(IconName::X))
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                store.update(cx, |s, cx| {
+                                    let _ = s.execute(Command::RemoveNote { id: id.clone() }, cx);
+                                });
+                            }),
+                    )
                     .on_click(move |_, _, cx| {
                         if let Some(p) = at {
                             canvas.update(cx, |c, cx| c.reveal(p, cx));

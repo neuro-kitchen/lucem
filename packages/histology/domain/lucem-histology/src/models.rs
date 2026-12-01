@@ -18,7 +18,7 @@
 //! weights are for non-commercial research only, or gated behind an agreement, and the plugin
 //! must say so in its manifest.
 
-use lucem_hist::error::{invalid, HistResult};
+use lucem_hist::error::{HistResult, invalid};
 use lucem_hist::objects::HistObject;
 
 /// A model family to bring in as a plugin.
@@ -102,7 +102,12 @@ pub fn labels_from_result(r: &lucem_ml::InstancesResult) -> HistResult<(Vec<u32>
 /// Gives cells the class the model gave their nucleus. `original` maps each object's id (its
 /// label after [`lucem_hist::cells::cells_from_nuclei`] renumbered them) back to the model's label:
 /// the model's label of a pixel inside the object's nucleus.
-pub fn apply_instance_classes(objects: &mut [HistObject], model_labels: &[u32], kept: &[u32], classes: &[lucem_ml::InstanceClass]) {
+pub fn apply_instance_classes(
+    objects: &mut [HistObject],
+    model_labels: &[u32],
+    kept: &[u32],
+    classes: &[lucem_ml::InstanceClass],
+) {
     let class_of: std::collections::HashMap<u32, &str> = classes.iter().map(|c| (c.label, c.class.as_str())).collect();
     let mut first: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
     for (&k, &m) in kept.iter().zip(model_labels) {
@@ -123,7 +128,17 @@ pub fn apply_instance_classes(objects: &mut [HistObject], model_labels: &[u32], 
 /// to 0–255 (a 16-bit channel kept dim by its range would otherwise lose its nuclei to
 /// rounding). Its labels read back (none when it found none).
 #[allow(clippy::too_many_arguments)]
-pub fn model_nuclei(send: &mut dyn FnMut(&lucem_ml::Request) -> Result<serde_json::Value, String>, model: &str, channels: usize, nuclear: usize, raw: &[Vec<f32>], ranges: &[f32], w: usize, h: usize, pixel_um: f64) -> HistResult<Vec<u32>> {
+pub fn model_nuclei(
+    send: &mut dyn FnMut(&lucem_ml::Request) -> Result<serde_json::Value, String>,
+    model: &str,
+    channels: usize,
+    nuclear: usize,
+    raw: &[Vec<f32>],
+    ranges: &[f32],
+    w: usize,
+    h: usize,
+    pixel_um: f64,
+) -> HistResult<Vec<u32>> {
     let rgb: Vec<u8> = if channels == 1 {
         let v = raw.get(nuclear).ok_or_else(|| invalid(format!("no channel {nuclear}")))?;
         // Sample at most ~16k evenly-spaced pixels for the 0.1st / 99.9th percentiles instead of
@@ -141,8 +156,12 @@ pub fn model_nuclei(send: &mut dyn FnMut(&lucem_ml::Request) -> Result<serde_jso
         if raw.len() < 3 {
             return Err(invalid("this nucleus model takes RGB (brightfield) images"));
         }
-        let scale: Vec<f32> = (0..3).map(|c| 255.0 / ranges.get(c).copied().filter(|r| *r > 0.0).unwrap_or(255.0)).collect();
-        (0..w * h).flat_map(|i| (0..3).map(move |c| (i, c))).map(|(i, c)| (raw[c][i] * scale[c]).round().clamp(0.0, 255.0) as u8).collect()
+        let scale: Vec<f32> =
+            (0..3).map(|c| 255.0 / ranges.get(c).copied().filter(|r| *r > 0.0).unwrap_or(255.0)).collect();
+        (0..w * h)
+            .flat_map(|i| (0..3).map(move |c| (i, c)))
+            .map(|(i, c)| (raw[c][i] * scale[c]).round().clamp(0.0, 255.0) as u8)
+            .collect()
     };
     let channels = if channels == 1 { 1 } else { 3 };
     // Prefer `/dev/shm` RAM disk on Linux so tile rasters & label maps never touch physical disk
@@ -150,13 +169,19 @@ pub fn model_nuclei(send: &mut dyn FnMut(&lucem_ml::Request) -> Result<serde_jso
         let shm = std::path::Path::new("/dev/shm");
         if shm.is_dir() { shm.to_path_buf() } else { std::env::temp_dir() }
     };
-    let dir = base_tmp.join(format!("lucem-nuclei-{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
+    let dir = base_tmp
+        .join(format!("lucem-nuclei-{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
     std::fs::create_dir_all(&dir).map_err(|e| invalid(e.to_string()))?;
     let path = dir.join("tile.rgb");
     std::fs::write(&path, &rgb).map_err(|e| invalid(e.to_string()))?;
     let req = lucem_ml::Request::Instances {
         model: model.to_string(),
-        image: lucem_ml::RasterRef { path: path.to_string_lossy().into_owned(), width: w as u32, height: h as u32, channels },
+        image: lucem_ml::RasterRef {
+            path: path.to_string_lossy().into_owned(),
+            width: w as u32,
+            height: h as u32,
+            channels,
+        },
         pixel_um: Some(pixel_um),
         out_dir: dir.to_string_lossy().into_owned(),
     };
@@ -200,11 +225,18 @@ mod tests {
         let path = dir.join("labels.u32");
         let labels: Vec<u32> = vec![0, 7, 7, 0, 9, 9];
         std::fs::write(&path, labels.iter().flat_map(|l| l.to_le_bytes()).collect::<Vec<_>>()).unwrap();
-        let r = lucem_ml::InstancesResult { labels: lucem_ml::RasterRef { path: path.to_string_lossy().into(), width: 3, height: 2, channels: 1 }, classes: vec![lucem_ml::InstanceClass { label: 9, class: "Inflammatory".into(), score: None }], ms: 1.0 };
+        let r = lucem_ml::InstancesResult {
+            labels: lucem_ml::RasterRef { path: path.to_string_lossy().into(), width: 3, height: 2, channels: 1 },
+            classes: vec![lucem_ml::InstanceClass { label: 9, class: "Inflammatory".into(), score: None }],
+            ms: 1.0,
+        };
         let (l, w, h) = labels_from_result(&r).unwrap();
         assert_eq!((l, w, h), (labels.clone(), 3, 2));
         let kept = vec![0, 1, 1, 0, 2, 2];
-        let mut objs = vec![HistObject::new(1, ObjectKind::Cell, vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]), HistObject::new(2, ObjectKind::Cell, vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]])];
+        let mut objs = vec![
+            HistObject::new(1, ObjectKind::Cell, vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]),
+            HistObject::new(2, ObjectKind::Cell, vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]),
+        ];
         apply_instance_classes(&mut objs, &labels, &kept, &r.classes);
         assert_eq!((objs[0].class.as_deref(), objs[1].class.as_deref()), (None, Some("Inflammatory")));
         std::fs::write(&path, vec![0u8; 24]).unwrap();
@@ -213,6 +245,9 @@ mod tests {
         // A family's licence is confirmed when its plugin is added: only families with a plugin
         // (plugins/tools/lucem-ml-<id>) may say so
         let with_plugin = ["stardist", "instanseg"];
-        assert!(FAMILIES.iter().filter(|f| f.licence_checked).all(|f| with_plugin.contains(&f.id)), "a family's licence is confirmed when its plugin is added");
+        assert!(
+            FAMILIES.iter().filter(|f| f.licence_checked).all(|f| with_plugin.contains(&f.id)),
+            "a family's licence is confirmed when its plugin is added"
+        );
     }
 }

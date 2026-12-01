@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::annotation::{Annotation, ClassDoc};
-use super::graph::{GraphNode, NodeKind, ViewStyle, COLUMN};
+use super::graph::{COLUMN, GraphNode, NodeKind, ViewStyle};
 use super::project::{ChannelDoc, ImageRef, NoteDoc, ProjectDoc};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -25,11 +25,19 @@ pub enum Command {
         channels: Vec<ChannelDoc>,
     },
     /// Removes an image, its annotations and the nodes reading it.
-    RemoveImage { id: String },
+    RemoveImage {
+        id: String,
+    },
     /// Shows an image in Explore.
-    SelectImage { id: String },
+    SelectImage {
+        id: String,
+    },
     /// How channel `channel` of `image` is shown.
-    SetChannel { image: String, channel: usize, display: ChannelDoc },
+    SetChannel {
+        image: String,
+        channel: usize,
+        display: ChannelDoc,
+    },
     /// Adds a node at (`x`, `y`); `after`'s output feeds its first fitting input.
     AddNode {
         kind: NodeKind,
@@ -43,10 +51,16 @@ pub enum Command {
         after: Option<String>,
     },
     /// Removes nodes and their edges.
-    RemoveNodes { nodes: Vec<String> },
+    RemoveNodes {
+        nodes: Vec<String>,
+    },
     /// Removes a node; its first input feeds what it fed (where the types allow).
-    RemoveBridging { id: String },
-    MoveNodes { moves: Vec<NodeMove> },
+    RemoveBridging {
+        id: String,
+    },
+    MoveNodes {
+        moves: Vec<NodeMove>,
+    },
     /// Feeds input `port` of `to` from `from`.
     Connect {
         from: String,
@@ -61,13 +75,29 @@ pub enum Command {
         port: usize,
     },
     /// Replaces an op node's operator.
-    SetOp { id: String, op: Op },
-    EnableNode { id: String, enabled: bool },
-    SetView { id: String, name: String, style: ViewStyle },
+    SetOp {
+        id: String,
+        op: Op,
+    },
+    EnableNode {
+        id: String,
+        enabled: bool,
+    },
+    SetView {
+        id: String,
+        name: String,
+        style: ViewStyle,
+    },
     /// Points a source node at another channel.
-    SetSourceChannel { id: String, channel: usize },
+    SetSourceChannel {
+        id: String,
+        channel: usize,
+    },
     /// Replaces a script node's file, ports and numbers (edges past its inputs are dropped).
-    SetScript { id: String, kind: NodeKind },
+    SetScript {
+        id: String,
+        kind: NodeKind,
+    },
     /// Applies `op` to the result shown by `view` (inserted just before it); without a view, a
     /// new chain from channel `channel` of `image` into a new view.
     ApplyOp {
@@ -79,18 +109,36 @@ pub enum Command {
         channel: usize,
     },
     /// Adds an annotation (an empty id gets one).
-    AddAnnotation { annotation: Annotation },
+    AddAnnotation {
+        annotation: Annotation,
+    },
     /// Adds many annotations in one step (ids given where empty).
-    AddAnnotations { annotations: Vec<Annotation> },
+    AddAnnotations {
+        annotations: Vec<Annotation>,
+    },
     /// Replaces the annotation with its id.
-    SetAnnotation { annotation: Annotation },
-    RemoveAnnotations { ids: Vec<String> },
-    MoveAnnotations { ids: Vec<String>, dx: f64, dy: f64 },
+    SetAnnotation {
+        annotation: Annotation,
+    },
+    RemoveAnnotations {
+        ids: Vec<String>,
+    },
+    MoveAnnotations {
+        ids: Vec<String>,
+        dx: f64,
+        dy: f64,
+    },
     /// Adds a class, or replaces the one with its name.
-    SetClass { class: ClassDoc },
+    SetClass {
+        class: ClassDoc,
+    },
     /// Adds a note (an empty id gets one) or replaces the one with its id.
-    SetNote { note: NoteDoc },
-    RemoveNote { id: String },
+    SetNote {
+        note: NoteDoc,
+    },
+    RemoveNote {
+        id: String,
+    },
     /// Deletes a class. Its annotations move to `move_to` when given, else they are deleted too;
     /// the pipeline's annotation sources of the class follow them (or go). The rulers' class
     /// (Measurement) and the last class stay.
@@ -100,14 +148,26 @@ pub enum Command {
         move_to: Option<String>,
     },
     /// Renames a class, with its annotations and the pipeline's sources of it.
-    RenameClass { from: String, to: String },
+    RenameClass {
+        from: String,
+        to: String,
+    },
     /// Puts annotations in another class.
-    SetAnnotationsClass { ids: Vec<String>, class: String },
-    Rename { name: String },
+    SetAnnotationsClass {
+        ids: Vec<String>,
+        class: String,
+    },
+    Rename {
+        name: String,
+    },
     /// Replaces the whole graph (the Pipeline workspace's edit, as one step).
-    SetGraph { graph: super::graph::GraphDoc },
+    SetGraph {
+        graph: super::graph::GraphDoc,
+    },
     /// Several commands as one step: all of them apply, or none.
-    Batch { commands: Vec<Command> },
+    Batch {
+        commands: Vec<Command>,
+    },
 }
 
 impl Command {
@@ -124,7 +184,10 @@ impl Command {
                 NodeKind::Annotations { .. } => "Add annotations source".into(),
                 NodeKind::Op { op, .. } => format!("Add {}", op.title()),
                 NodeKind::View { .. } => "Add view".into(),
-                NodeKind::Script { path, .. } => format!("Add script {}", std::path::Path::new(path).file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())),
+                NodeKind::Script { path, .. } => format!(
+                    "Add script {}",
+                    std::path::Path::new(path).file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())
+                ),
                 NodeKind::Model { model, .. } => format!("Add model {model}"),
             },
             C::RemoveNodes { nodes } => format!("Remove {} node(s)", nodes.len()),
@@ -133,7 +196,13 @@ impl Command {
             C::Connect { .. } => "Connect".into(),
             C::Disconnect { .. } => "Disconnect".into(),
             C::SetOp { op, .. } => format!("Edit {}", op.title()),
-            C::EnableNode { enabled, .. } => if *enabled { "Enable node".into() } else { "Bypass node".into() },
+            C::EnableNode { enabled, .. } => {
+                if *enabled {
+                    "Enable node".into()
+                } else {
+                    "Bypass node".into()
+                }
+            }
             C::SetView { name, .. } => format!("Edit view {name}"),
             C::SetSourceChannel { .. } => "Source channel".into(),
             C::SetScript { .. } => "Edit script".into(),
@@ -234,7 +303,8 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
             image(doc, &id)?;
             doc.images.retain(|i| i.id != id);
             doc.annotations.retain(|a| a.image != id);
-            let reading: Vec<String> = doc.graph.nodes.iter().filter(|n| n.kind.image() == Some(id.as_str())).map(|n| n.id.clone()).collect();
+            let reading: Vec<String> =
+                doc.graph.nodes.iter().filter(|n| n.kind.image() == Some(id.as_str())).map(|n| n.id.clone()).collect();
             for n in reading {
                 doc.graph.remove(&n);
             }
@@ -256,7 +326,8 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
                 return Err(invalid("gamma must be positive"));
             }
             let img = doc.image_mut(&id).ok_or_else(|| CommandError::NoImage(id.clone()))?;
-            let slot = img.channels.get_mut(channel).ok_or_else(|| invalid(format!("{id} has no channel {channel}")))?;
+            let slot =
+                img.channels.get_mut(channel).ok_or_else(|| invalid(format!("{id} has no channel {channel}")))?;
             *slot = display;
             Ok(Changed::Display(id))
         }
@@ -270,7 +341,10 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
             };
             doc.graph.nodes.push(GraphNode { id: id.clone(), x, y, kind });
             if let Some(from) = after {
-                let port = doc.graph.port_for(&from, &id).ok_or_else(|| invalid(format!("{from}'s output fits no input of the new node")))?;
+                let port = doc
+                    .graph
+                    .port_for(&from, &id)
+                    .ok_or_else(|| invalid(format!("{from}'s output fits no input of the new node")))?;
                 // Splice: if `from` already feeds downstream node(s) whose input accepts the new
                 // node's output, rewire `from -> next` into `from -> id -> next`.
                 let outgoing: Vec<_> = doc.graph.edges.iter().filter(|e| e.from == from).cloned().collect();
@@ -323,7 +397,8 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
                     let same_ports = o.inputs() == op.inputs() && o.output() == op.output();
                     *o = op;
                     if !same_ports {
-                        let edges: Vec<_> = doc.graph.edges.iter().filter(|e| e.to == id || e.from == id).cloned().collect();
+                        let edges: Vec<_> =
+                            doc.graph.edges.iter().filter(|e| e.to == id || e.from == id).cloned().collect();
                         doc.graph.edges.retain(|e| e.to != id && e.from != id);
                         for e in edges {
                             let _ = doc.graph.connect(&e.from, &e.to, e.port);
@@ -357,7 +432,10 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
             Ok(Changed::Layout)
         }
         C::SetScript { id, kind } => {
-            let same = matches!((&kind, &node(doc, &id)?.kind), (NodeKind::Script { .. }, NodeKind::Script { .. }) | (NodeKind::Model { .. }, NodeKind::Model { .. }));
+            let same = matches!(
+                (&kind, &node(doc, &id)?.kind),
+                (NodeKind::Script { .. }, NodeKind::Script { .. }) | (NodeKind::Model { .. }, NodeKind::Model { .. })
+            );
             if !same {
                 return Err(invalid(format!("{id} is not a script or model node of that kind")));
             }
@@ -404,12 +482,27 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
                 None => {
                     let y = doc.graph.next_row();
                     let s = doc.graph.fresh_id("source");
-                    doc.graph.nodes.push(GraphNode { id: s.clone(), x: 0.0, y, kind: NodeKind::Source { image: img.clone(), channel } });
+                    doc.graph.nodes.push(GraphNode {
+                        id: s.clone(),
+                        x: 0.0,
+                        y,
+                        kind: NodeKind::Source { image: img.clone(), channel },
+                    });
                     let id = doc.graph.fresh_id(op.tag());
                     let title = op.title().to_string();
-                    doc.graph.nodes.push(GraphNode { id: id.clone(), x: COLUMN, y, kind: NodeKind::Op { enabled: true, op } });
+                    doc.graph.nodes.push(GraphNode {
+                        id: id.clone(),
+                        x: COLUMN,
+                        y,
+                        kind: NodeKind::Op { enabled: true, op },
+                    });
                     let v = doc.graph.fresh_id("view");
-                    doc.graph.nodes.push(GraphNode { id: v.clone(), x: 2.0 * COLUMN, y, kind: NodeKind::View { name: title, style: ViewStyle::default() } });
+                    doc.graph.nodes.push(GraphNode {
+                        id: v.clone(),
+                        x: 2.0 * COLUMN,
+                        y,
+                        kind: NodeKind::View { name: title, style: ViewStyle::default() },
+                    });
                     doc.graph.connect(&s, &id, 0).map_err(invalid)?;
                     doc.graph.connect(&id, &v, 0).map_err(invalid)?;
                 }
@@ -438,7 +531,11 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
         }
         C::SetAnnotation { annotation } => {
             check_annotation(doc, &annotation)?;
-            let slot = doc.annotations.iter_mut().find(|a| a.id == annotation.id).ok_or_else(|| CommandError::NoAnnotation(annotation.id.clone()))?;
+            let slot = doc
+                .annotations
+                .iter_mut()
+                .find(|a| a.id == annotation.id)
+                .ok_or_else(|| CommandError::NoAnnotation(annotation.id.clone()))?;
             *slot = annotation;
             Ok(Changed::Annotations)
         }
@@ -456,7 +553,11 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
                 return Err(invalid("a move is a number of pixels"));
             }
             for id in &ids {
-                let a = doc.annotations.iter_mut().find(|a| &a.id == id).ok_or_else(|| CommandError::NoAnnotation(id.clone()))?;
+                let a = doc
+                    .annotations
+                    .iter_mut()
+                    .find(|a| &a.id == id)
+                    .ok_or_else(|| CommandError::NoAnnotation(id.clone()))?;
                 a.shape = a.shape.translated(dx, dy);
             }
             Ok(Changed::Annotations)
@@ -479,7 +580,11 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
                 note.id = doc.new_note_id();
                 doc.notes.push(note);
             } else {
-                let slot = doc.notes.iter_mut().find(|n| n.id == note.id).ok_or_else(|| invalid(format!("no note {:?}", note.id)))?;
+                let slot = doc
+                    .notes
+                    .iter_mut()
+                    .find(|n| n.id == note.id)
+                    .ok_or_else(|| invalid(format!("no note {:?}", note.id)))?;
                 *slot = note;
             }
             Ok(Changed::Notes)
@@ -511,11 +616,19 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
                 Some(to) => doc.annotations.iter_mut().filter(|a| a.class == name).for_each(|a| a.class = to.clone()),
                 None => doc.annotations.retain(|a| a.class != name),
             }
-            let sources: Vec<String> = doc.graph.nodes.iter().filter(|n| matches!(&n.kind, NodeKind::Annotations { class: Some(c), .. } if c == &name)).map(|n| n.id.clone()).collect();
+            let sources: Vec<String> = doc
+                .graph
+                .nodes
+                .iter()
+                .filter(|n| matches!(&n.kind, NodeKind::Annotations { class: Some(c), .. } if c == &name))
+                .map(|n| n.id.clone())
+                .collect();
             for id in sources {
                 match &move_to {
                     Some(to) => {
-                        if let Some(NodeKind::Annotations { class, .. }) = doc.graph.nodes.iter_mut().find(|n| n.id == id).map(|n| &mut n.kind) {
+                        if let Some(NodeKind::Annotations { class, .. }) =
+                            doc.graph.nodes.iter_mut().find(|n| n.id == id).map(|n| &mut n.kind)
+                        {
                             *class = Some(to.clone());
                         }
                     }
@@ -536,14 +649,16 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
             if to != from && doc.class(&to).is_some() {
                 return Err(invalid(format!("there is already a class {to:?}")));
             }
-            let c = doc.classes.iter_mut().find(|c| c.name == from).ok_or_else(|| invalid(format!("no class {from:?}")))?;
+            let c =
+                doc.classes.iter_mut().find(|c| c.name == from).ok_or_else(|| invalid(format!("no class {from:?}")))?;
             c.name = to.clone();
             doc.annotations.iter_mut().filter(|a| a.class == from).for_each(|a| a.class = to.clone());
             for n in doc.graph.nodes.iter_mut() {
                 if let NodeKind::Annotations { class: Some(c), .. } = &mut n.kind
-                    && *c == from {
-                        *c = to.clone();
-                    }
+                    && *c == from
+                {
+                    *c = to.clone();
+                }
             }
             Ok(Changed::Annotations)
         }
@@ -552,7 +667,11 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
                 return Err(invalid(format!("no class {class:?}")));
             }
             for id in &ids {
-                let a = doc.annotations.iter_mut().find(|a| &a.id == id).ok_or_else(|| CommandError::NoAnnotation(id.clone()))?;
+                let a = doc
+                    .annotations
+                    .iter_mut()
+                    .find(|a| &a.id == id)
+                    .ok_or_else(|| CommandError::NoAnnotation(id.clone()))?;
                 a.class = class.clone();
             }
             Ok(Changed::Annotations)
@@ -661,33 +780,81 @@ mod tests {
 
     fn opened() -> ProjectDoc {
         let mut d = ProjectDoc::default();
-        let ch = |l: &str| ChannelDoc { label: l.into(), visible: true, color: [255, 255, 255], min: 0.0, max: 4095.0, gamma: 1.0 };
-        apply(&mut d, Command::AddImage { path: "/data/s.ome.zarr".into(), name: "s".into(), channels: vec![ch("DAPI"), ch("RFP")] }).unwrap();
+        let ch = |l: &str| ChannelDoc {
+            label: l.into(),
+            visible: true,
+            color: [255, 255, 255],
+            min: 0.0,
+            max: 4095.0,
+            gamma: 1.0,
+        };
+        apply(
+            &mut d,
+            Command::AddImage {
+                path: "/data/s.ome.zarr".into(),
+                name: "s".into(),
+                channels: vec![ch("DAPI"), ch("RFP")],
+            },
+        )
+        .unwrap();
         d
     }
 
     #[test]
     fn apply_op_builds_a_chain_then_inserts_before_the_view() {
         let mut d = opened();
-        apply(&mut d, Command::ApplyOp { op: Op::GaussianBlur { sigma: 2.0 }, view: None, image: "img1".into(), channel: 0 }).unwrap();
+        apply(
+            &mut d,
+            Command::ApplyOp { op: Op::GaussianBlur { sigma: 2.0 }, view: None, image: "img1".into(), channel: 0 },
+        )
+        .unwrap();
         assert_eq!(d.graph.nodes.len(), 3);
-        apply(&mut d, Command::ApplyOp { op: Op::OtsuThreshold { bins: 256 }, view: Some("view".into()), image: "img1".into(), channel: 0 }).unwrap();
+        apply(
+            &mut d,
+            Command::ApplyOp {
+                op: Op::OtsuThreshold { bins: 256 },
+                view: Some("view".into()),
+                image: "img1".into(),
+                channel: 0,
+            },
+        )
+        .unwrap();
         assert_eq!(d.graph.input("view", 0), Some("otsu_threshold"));
         assert_eq!(d.graph.input("otsu_threshold", 0), Some("gaussian_blur"));
         // Label after a mask fits; a second Label after labels does not
-        apply(&mut d, Command::ApplyOp { op: Op::Label {}, view: Some("view".into()), image: "img1".into(), channel: 0 }).unwrap();
+        apply(
+            &mut d,
+            Command::ApplyOp { op: Op::Label {}, view: Some("view".into()), image: "img1".into(), channel: 0 },
+        )
+        .unwrap();
         let before = d.clone();
-        assert!(apply(&mut d, Command::ApplyOp { op: Op::Label {}, view: Some("view".into()), image: "img1".into(), channel: 0 }).is_err());
+        assert!(
+            apply(
+                &mut d,
+                Command::ApplyOp { op: Op::Label {}, view: Some("view".into()), image: "img1".into(), channel: 0 }
+            )
+            .is_err()
+        );
         assert_eq!(d, before, "a failed command leaves the document unchanged");
     }
 
     #[test]
     fn annotations_are_checked_and_numbered() {
         let mut d = opened();
-        let a = Annotation { id: String::new(), image: "img1".into(), shape: Shape::Rect { x: 0.0, y: 0.0, w: 5.0, h: 5.0 }, class: "Tumor".into(), note: String::new(), z: None };
+        let a = Annotation {
+            id: String::new(),
+            image: "img1".into(),
+            shape: Shape::Rect { x: 0.0, y: 0.0, w: 5.0, h: 5.0 },
+            class: "Tumor".into(),
+            note: String::new(),
+            z: None,
+        };
         apply(&mut d, Command::AddAnnotation { annotation: a.clone() }).unwrap();
         assert_eq!(d.annotations[0].id, "a1");
-        assert!(apply(&mut d, Command::AddAnnotation { annotation: Annotation { class: "Nope".into(), ..a.clone() } }).is_err());
+        assert!(
+            apply(&mut d, Command::AddAnnotation { annotation: Annotation { class: "Nope".into(), ..a.clone() } })
+                .is_err()
+        );
         apply(&mut d, Command::MoveAnnotations { ids: vec!["a1".into()], dx: 2.0, dy: 0.0 }).unwrap();
         assert_eq!(d.annotations[0].shape, Shape::Rect { x: 2.0, y: 0.0, w: 5.0, h: 5.0 });
         apply(&mut d, Command::RemoveImage { id: "img1".into() }).unwrap();
@@ -697,12 +864,21 @@ mod tests {
     #[test]
     fn a_class_goes_with_or_without_its_annotations() {
         let mut d = opened();
-        let ann = |class: &str| Annotation { id: String::new(), image: "img1".into(), class: class.into(), shape: super::super::annotation::Shape::Rect { x: 0.0, y: 0.0, w: 4.0, h: 4.0 }, note: String::new(), z: None };
+        let ann = |class: &str| Annotation {
+            id: String::new(),
+            image: "img1".into(),
+            class: class.into(),
+            shape: super::super::annotation::Shape::Rect { x: 0.0, y: 0.0, w: 4.0, h: 4.0 },
+            note: String::new(),
+            z: None,
+        };
         let first = d.classes[0].name.clone();
         let second = d.classes[1].name.clone();
         apply(&mut d, Command::AddAnnotations { annotations: vec![ann(&first), ann(&first), ann(&second)] }).unwrap();
         apply(&mut d, Command::RemoveClass { name: first.clone(), move_to: Some(second.clone()) }).unwrap();
-        assert!(d.class(&first).is_none() && d.annotations.iter().all(|a| a.class == second) && d.annotations.len() == 3);
+        assert!(
+            d.class(&first).is_none() && d.annotations.iter().all(|a| a.class == second) && d.annotations.len() == 3
+        );
         apply(&mut d, Command::RenameClass { from: second.clone(), to: "Nuclei".into() }).unwrap();
         assert!(d.annotations.iter().all(|a| a.class == "Nuclei"));
         apply(&mut d, Command::RemoveClass { name: "Nuclei".into(), move_to: None }).unwrap();
@@ -719,7 +895,9 @@ mod tests {
     #[test]
     fn commands_are_json() {
         let mut d = opened();
-        let cmd: Command = serde_json::from_str(r#"{"command": "apply_op", "op": {"op": "median", "radius": 2}, "image": "img1"}"#).unwrap();
+        let cmd: Command =
+            serde_json::from_str(r#"{"command": "apply_op", "op": {"op": "median", "radius": 2}, "image": "img1"}"#)
+                .unwrap();
         assert_eq!(apply(&mut d, cmd), Ok(Changed::Graph));
         let cmd: Command = serde_json::from_str(r#"{"command": "set_channel", "image": "img1", "channel": 1, "display": {"label": "RFP", "color": [255, 0, 0], "min": 10, "max": 900}}"#).unwrap();
         assert_eq!(apply(&mut d, cmd), Ok(Changed::Display("img1".into())));

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use kitchen_client::{Caller, OpsFilter, ResultsFilter, Runtime, Source, Target};
 use kitchen_contract::RunStatus;
 use kitchen_engine::{Endpoint, Graph, Node, ParamValue};
-use lucem_core::test_support::test_targets;
 use lucem::io::{WriterOptions, ZarrWriter};
+use lucem_core::test_support::test_targets;
 use lucem_data::PortType;
 
 const H: usize = 200;
@@ -242,7 +242,10 @@ fn a_viewer_reads_sources_previews_and_calls_histology() {
     let Answer::Sources { sources } = call(Request::Sources).unwrap() else { panic!() };
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].path, "cells.ome.zarr");
-    let Answer::Described { description } = call(Request::SourceDescribe { path: "cells.ome.zarr".into() }).unwrap() else { panic!() };
+    let Answer::Described { description } = call(Request::SourceDescribe { path: "cells.ome.zarr".into() }).unwrap()
+    else {
+        panic!()
+    };
     let info: lucem::io::description::ImageInfo = serde_json::from_value(description).unwrap();
     assert_eq!(info.levels[0][1..3], [H, W]);
 
@@ -267,7 +270,11 @@ fn a_viewer_reads_sources_previews_and_calls_histology() {
     g.outputs.insert("smooth".into(), Endpoint::port("blur", "image"));
     let filling = BTreeMap::from([(
         "image".to_string(),
-        Source::Path { path: "cells.ome.zarr".into(), ty: PortType::Image.contract(), format: kitchen_contract::Format::parse("ome-zarr").unwrap() },
+        Source::Path {
+            path: "cells.ome.zarr".into(),
+            ty: PortType::Image.contract(),
+            format: kitchen_contract::Format::parse("ome-zarr").unwrap(),
+        },
     )]);
     let Answer::Previewed { outputs } = call(Request::Preview {
         target: Target::Pipeline { pipeline: g },
@@ -283,9 +290,17 @@ fn a_viewer_reads_sources_previews_and_calls_histology() {
     assert_eq!((outputs[0].name.as_str(), outputs[0].shape.as_slice()), ("smooth", &[64u64, 64][..]));
 
     // Histology's own calls
-    let Answer::AppAnswer { body } = call(Request::AppCall { method: "hist.summary".into(), body: serde_json::json!({ "path": "cells.ome.zarr" }) }).unwrap() else { panic!() };
+    let Answer::AppAnswer { body } =
+        call(Request::AppCall { method: "hist.summary".into(), body: serde_json::json!({ "path": "cells.ome.zarr" }) })
+            .unwrap()
+    else {
+        panic!()
+    };
     assert_eq!(body["cells"], 0, "{body}");
-    assert!(matches!(call(Request::AppCall { method: "other.thing".into(), body: serde_json::Value::Null }), Err(RuntimeError::Unsupported(_))));
+    assert!(matches!(
+        call(Request::AppCall { method: "other.thing".into(), body: serde_json::Value::Null }),
+        Err(RuntimeError::Unsupported(_))
+    ));
 
     // Nothing outside the folder
     for bad in ["../x.ome.zarr", "/etc/passwd"] {

@@ -71,7 +71,12 @@ impl PageLink {
     }
 
     /// One of the app's calls (`hist.apply`), without waiting.
-    pub async fn plugin_call(&self, plugin: &str, method: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    pub async fn plugin_call(
+        &self,
+        plugin: &str,
+        method: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
         let request = Request::AppCall { method: format!("{plugin}.{method}"), body: body.clone() };
         match self.inner.call_async(&caller(), request).await.map_err(|e| e.to_string())? {
             Answer::AppAnswer { body } => Ok(body),
@@ -83,18 +88,32 @@ impl PageLink {
     /// its tiles read over this link; `processing`: the pipeline (lucem's spec JSON) the runtime
     /// runs on every tile (`preview`).
     pub fn open(self: &Arc<Self>, path: &str, processing: Option<String>) -> Result<Pyramid, String> {
-        let description = match self.inner.call(&caller(), Request::SourceDescribe { path: path.into() }).map_err(|e| e.to_string())? {
+        let description = match self
+            .inner
+            .call(&caller(), Request::SourceDescribe { path: path.into() })
+            .map_err(|e| e.to_string())?
+        {
             Answer::Described { description } => description,
             other => return Err(format!("unexpected answer to source.describe: {other:?}")),
         };
-        let info: lucem::io::description::ImageInfo = serde_json::from_value(description).map_err(|e| format!("{path}: {e}"))?;
+        let info: lucem::io::description::ImageInfo =
+            serde_json::from_value(description).map_err(|e| format!("{path}: {e}"))?;
         if info.levels.is_empty() {
             return Err(format!("{path}: no levels"));
         }
         let (levels, channels) = lucem::io::description::pyramid_parts(&info);
         let source = Arc::new(PageTiles { link: self.clone(), path: path.into(), processing, levels: levels.clone() });
-        Pyramid::from_source(info.name.clone(), Some(std::path::PathBuf::from(remote_name(&self.host, path))), levels, channels, info.pixel_size_um, info.z_spacing_um, info.dtype.clone(), source)
-            .map_err(|e| e.to_string())
+        Pyramid::from_source(
+            info.name.clone(),
+            Some(std::path::PathBuf::from(remote_name(&self.host, path))),
+            levels,
+            channels,
+            info.pixel_size_um,
+            info.z_spacing_um,
+            info.dtype.clone(),
+            source,
+        )
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -111,7 +130,14 @@ fn f32s(data: &[u8]) -> Vec<f32> {
 }
 
 impl TileSource for PageTiles {
-    fn tile(&self, level: usize, channel: usize, z: usize, tx: usize, ty: usize) -> Result<(usize, usize, Vec<f32>), String> {
+    fn tile(
+        &self,
+        level: usize,
+        channel: usize,
+        z: usize,
+        tx: usize,
+        ty: usize,
+    ) -> Result<(usize, usize, Vec<f32>), String> {
         let l = self.levels.get(level).ok_or_else(|| format!("no level {level}"))?;
         let (x0, y0) = (tx * l.tile_w, ty * l.tile_h);
         if x0 >= l.width || y0 >= l.height {
@@ -120,19 +146,38 @@ impl TileSource for PageTiles {
         let (w, h) = ((l.width - x0).min(l.tile_w), (l.height - y0).min(l.tile_h));
         let (start, size) = (vec![z as u64, y0 as u64, x0 as u64], vec![1, h as u64, w as u64]);
         let request = match &self.processing {
-            None => Request::SourceRange { path: self.path.clone(), array: format!("{level}/{channel}"), start, size, compression: String::new() },
+            None => Request::SourceRange {
+                path: self.path.clone(),
+                array: format!("{level}/{channel}"),
+                start,
+                size,
+                compression: String::new(),
+            },
             Some(spec) => {
                 let format = kitchen_contract::Format::parse("ome-zarr").map_err(|e| e.to_string())?;
-                let filling = BTreeMap::from([("image".to_string(), Source::Path { path: self.path.clone().into(), ty: image_type(), format })]);
-                let options = BTreeMap::from([("level".to_string(), serde_json::json!(level)), ("spec".to_string(), serde_json::json!(spec))]);
-                Request::Preview { target: Target::Pipeline { pipeline: kitchen_contract::Pipeline::new("lucem") }, filling, start, size, options }
+                let filling = BTreeMap::from([(
+                    "image".to_string(),
+                    Source::Path { path: self.path.clone().into(), ty: image_type(), format },
+                )]);
+                let options = BTreeMap::from([
+                    ("level".to_string(), serde_json::json!(level)),
+                    ("spec".to_string(), serde_json::json!(spec)),
+                ]);
+                Request::Preview {
+                    target: Target::Pipeline { pipeline: kitchen_contract::Pipeline::new("lucem") },
+                    filling,
+                    start,
+                    size,
+                    options,
+                }
             }
         };
         match self.link.inner.call(&caller(), request).map_err(|e| e.to_string())? {
             Answer::Region { data, .. } => Ok((w, h, f32s(&data))),
             Answer::Previewed { outputs } => {
                 let o = outputs.into_iter().next().ok_or("the preview gave nothing")?;
-                let (oh, ow) = (o.shape.first().copied().unwrap_or(0) as usize, o.shape.get(1).copied().unwrap_or(0) as usize);
+                let (oh, ow) =
+                    (o.shape.first().copied().unwrap_or(0) as usize, o.shape.get(1).copied().unwrap_or(0) as usize);
                 Ok((ow, oh, f32s(&o.data)))
             }
             other => Err(format!("unexpected answer to a tile: {other:?}")),
@@ -169,8 +214,13 @@ pub fn runs_alone() -> bool {
 pub async fn pick_files(project: bool) -> Result<Vec<String>, String> {
     let window = web_sys::window().ok_or("no window")?;
     let name = if project { "lucemPickFolder" } else { "lucemPickFiles" };
-    let pick: js_sys::Function = js_sys::Reflect::get(&window, &name.into()).ok().and_then(|f| wasm_bindgen::JsCast::dyn_into(f).ok()).ok_or_else(|| format!("this page's loader has no {name}"))?;
-    let promise: js_sys::Promise = wasm_bindgen::JsCast::dyn_into(pick.call0(&wasm_bindgen::JsValue::NULL).map_err(|e| format!("{e:?}"))?).map_err(|_| "the picker gave no promise".to_string())?;
+    let pick: js_sys::Function = js_sys::Reflect::get(&window, &name.into())
+        .ok()
+        .and_then(|f| wasm_bindgen::JsCast::dyn_into(f).ok())
+        .ok_or_else(|| format!("this page's loader has no {name}"))?;
+    let promise: js_sys::Promise =
+        wasm_bindgen::JsCast::dyn_into(pick.call0(&wasm_bindgen::JsValue::NULL).map_err(|e| format!("{e:?}"))?)
+            .map_err(|_| "the picker gave no promise".to_string())?;
     let picked = wasm_bindgen_futures::JsFuture::from(promise).await.map_err(|e| format!("{e:?}"))?;
     if picked.is_null() || picked.is_undefined() {
         return Ok(Vec::new());
@@ -184,9 +234,17 @@ pub async fn take_files(files: js_sys::Array) -> Result<Vec<String>, String> {
     let link = LINK.get().ok_or("the page has no engine")?.clone();
     let n = files.length();
     link.set_files(files)?;
-    let images: Vec<String> = link.list().await?.into_iter().filter(|p| !p.starts_with("samples/")).map(|p| remote_name(link.host(), &p)).collect();
+    let images: Vec<String> = link
+        .list()
+        .await?
+        .into_iter()
+        .filter(|p| !p.starts_with("samples/"))
+        .map(|p| remote_name(link.host(), &p))
+        .collect();
     if images.is_empty() {
-        return Err(format!("No image among the {n} file(s): lucem reads OME-Zarr (.ome.zarr, .zarr), TIFF, PNG, JPEG, BMP and WebP"));
+        return Err(format!(
+            "No image among the {n} file(s): lucem reads OME-Zarr (.ome.zarr, .zarr), TIFF, PNG, JPEG, BMP and WebP"
+        ));
     }
     Ok(images)
 }
@@ -195,9 +253,11 @@ pub async fn take_files(files: js_sys::Array) -> Result<Vec<String>, String> {
 /// drop handler (`window.lucemDrop`) is set by the first call.
 pub fn drops() -> async_channel::Receiver<js_sys::Array> {
     let (tx, rx) = async_channel::unbounded();
-    let handler = wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(move |entries: wasm_bindgen::JsValue| {
-        let _ = tx.try_send(js_sys::Array::from(&entries));
-    });
+    let handler = wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(
+        move |entries: wasm_bindgen::JsValue| {
+            let _ = tx.try_send(js_sys::Array::from(&entries));
+        },
+    );
     if let Some(window) = web_sys::window() {
         let _ = js_sys::Reflect::set(&window, &"lucemDrop".into(), handler.as_ref());
     }
@@ -222,7 +282,9 @@ pub fn refresh() -> String {
         Err(e) => Err(e.to_string()),
     };
     let said = match &found {
-        Ok(images) => format!("{} image(s) on {}: the server menu lists them", images.len(), link.welcome().server_name),
+        Ok(images) => {
+            format!("{} image(s) on {}: the server menu lists them", images.len(), link.welcome().server_name)
+        }
         Err(e) => format!("The server did not list its images: {e}"),
     };
     *lock(&LISTED) = Some(found);

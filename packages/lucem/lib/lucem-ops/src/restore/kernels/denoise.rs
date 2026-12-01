@@ -176,16 +176,8 @@ pub fn tv_bregman_2d_dual_kernel<F: lucem_core::element::ImageFloat>(
         } else {
             let abs_y = F::abs(sy);
             let abs_x = F::abs(sx);
-            let dy_new = if abs_y > inv_lam {
-                (abs_y - inv_lam) * (sy / abs_y)
-            } else {
-                F::new(0.0f32)
-            };
-            let dx_new = if abs_x > inv_lam {
-                (abs_x - inv_lam) * (sx / abs_x)
-            } else {
-                F::new(0.0f32)
-            };
+            let dy_new = if abs_y > inv_lam { (abs_y - inv_lam) * (sy / abs_y) } else { F::new(0.0f32) };
+            let dx_new = if abs_x > inv_lam { (abs_x - inv_lam) * (sx / abs_x) } else { F::new(0.0f32) };
             dy_out[idx] = dy_new;
             dx_out[idx] = dx_new;
             by_out[idx] = sy - dy_new;
@@ -229,7 +221,7 @@ pub fn bilateral_2d_kernel<F: lucem_core::element::ImageFloat>(
             let sy = i32::max(py, 0i32) as u32;
             let wy_base = ((dy + radius) * win) as u32;
             // From a literal: a variable seeded from a #[comptime] value stays comptime (CPU MLIR rejects it)
-        let mut dx_i = 0i32;
+            let mut dx_i = 0i32;
             while dx_i <= radius + radius {
                 let dx = dx_i - radius;
                 let px = pad_index(x + dx, width, mode);
@@ -284,20 +276,20 @@ pub fn nlm_2d_kernel<F: lucem_core::element::ImageFloat>(
             let sy = sy_i - search_radius;
             let qy_center = y + sy;
             // From a literal: a variable seeded from a #[comptime] value stays comptime (CPU MLIR rejects it)
-        let mut sx_i = 0i32;
+            let mut sx_i = 0i32;
             while sx_i <= search_radius + search_radius {
                 let sx = sx_i - search_radius;
                 let qx_center = x + sx;
 
                 let mut dist_sq = F::new(0.0f32);
                 // From a literal: a variable seeded from a #[comptime] value stays comptime (CPU MLIR rejects it)
-        let mut py_i = 0i32;
+                let mut py_i = 0i32;
                 while py_i <= patch_radius + patch_radius {
                     let py = py_i - patch_radius;
                     let p_ry = i32::max(pad_index(y + py, height, mode), 0i32) as u32;
                     let q_ry = i32::max(pad_index(qy_center + py, height, mode), 0i32) as u32;
                     // From a literal: a variable seeded from a #[comptime] value stays comptime (CPU MLIR rejects it)
-        let mut px_i = 0i32;
+                    let mut px_i = 0i32;
                     while px_i <= patch_radius + patch_radius {
                         let px = px_i - patch_radius;
                         let p_rx = i32::max(pad_index(x + px, width, mode), 0i32) as u32;

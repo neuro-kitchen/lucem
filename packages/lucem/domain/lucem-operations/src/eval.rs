@@ -32,7 +32,14 @@ pub const DEFAULT_CACHE_BYTES: usize = 256 * 1024 * 1024;
 
 /// Rounds `[x0..x1, y0..y1]` outward to multiples of [`READ_GRID`], clamped to `[0..width, 0..height]`.
 /// Returns `(rx0, ry0, rw, rh)`.
-pub fn align_region(x0: usize, y0: usize, x1: usize, y1: usize, width: usize, height: usize) -> (usize, usize, usize, usize) {
+pub fn align_region(
+    x0: usize,
+    y0: usize,
+    x1: usize,
+    y1: usize,
+    width: usize,
+    height: usize,
+) -> (usize, usize, usize, usize) {
     let rx0 = (x0 / READ_GRID) * READ_GRID;
     let ry0 = (y0 / READ_GRID) * READ_GRID;
     let rx1 = x1.div_ceil(READ_GRID).saturating_mul(READ_GRID).min(width);
@@ -268,7 +275,13 @@ impl lucem_core::memory::GpuMemoryHolder for EvalCache {
 }
 
 /// Computes the deterministic structural cache key of node `id` for `region_tag`.
-fn node_cache_key(plan: &Plan, id: &str, region_tag: &str, keys: &mut HashMap<String, String>, depth: usize) -> Result<String, String> {
+fn node_cache_key(
+    plan: &Plan,
+    id: &str,
+    region_tag: &str,
+    keys: &mut HashMap<String, String>,
+    depth: usize,
+) -> Result<String, String> {
     if let Some(k) = keys.get(id) {
         return Ok(k.clone());
     }
@@ -280,13 +293,23 @@ fn node_cache_key(plan: &Plan, id: &str, region_tag: &str, keys: &mut HashMap<St
         None => format!("{region_tag}|src:{id}"),
         Some(op) => {
             if !node.enabled {
-                let first = node.inputs.first().cloned().flatten().ok_or_else(|| format!("{} ({id}) is off and has no input", op.title()))?;
+                let first = node
+                    .inputs
+                    .first()
+                    .cloned()
+                    .flatten()
+                    .ok_or_else(|| format!("{} ({id}) is off and has no input", op.title()))?;
                 node_cache_key(plan, &first, region_tag, keys, depth + 1)?
             } else {
                 let ports = op.inputs();
                 let mut in_keys = Vec::with_capacity(ports.len());
                 for (i, (_, name)) in ports.iter().enumerate() {
-                    let from = node.inputs.get(i).cloned().flatten().ok_or_else(|| format!("{} ({id}): its {name} input is not connected", op.title()))?;
+                    let from = node
+                        .inputs
+                        .get(i)
+                        .cloned()
+                        .flatten()
+                        .ok_or_else(|| format!("{} ({id}): its {name} input is not connected", op.title()))?;
                     in_keys.push(node_cache_key(plan, &from, region_tag, keys, depth + 1)?);
                 }
                 let op_json = serde_json::to_string(op).unwrap_or_else(|_| op.tag().to_string());
@@ -344,7 +367,12 @@ fn collect_pointwise_chain(
 }
 
 /// The value of `target`; `source(id)` gives each source node's value.
-pub fn evaluate(client: &Client, plan: &Plan, target: &str, source: &mut dyn FnMut(&str) -> Result<Value, String>) -> Result<Value, String> {
+pub fn evaluate(
+    client: &Client,
+    plan: &Plan,
+    target: &str,
+    source: &mut dyn FnMut(&str) -> Result<Value, String>,
+) -> Result<Value, String> {
     let mut memo: HashMap<String, Value> = HashMap::new();
     let mut timings = EvalTimings::default();
     eval_inner(client, plan, target, source, &mut memo, None, None, &mut timings, 0)
@@ -368,7 +396,8 @@ pub fn evaluate_cached(
     let val = eval_inner(client, plan, target, source, &mut memo, Some(cache), Some(&keys), &mut timings, 0)?;
     timings.kept_bytes = cache.bytes();
     timings.budget_bytes = cache.budget_for(client);
-    timings.reserved_bytes = lucem_core::memory::device_reserved_ceiling(client, timings.budget_bytes).map_or(0, |(r, _)| r);
+    timings.reserved_bytes =
+        lucem_core::memory::device_reserved_ceiling(client, timings.budget_bytes).map_or(0, |(r, _)| r);
     timings.evictions = cache.evictions();
     Ok((val, timings))
 }
@@ -418,7 +447,10 @@ fn eval_inner(
         }
         let base_val = eval_inner(client, plan, &base_id, source, memo, cache, keys, timings, depth + 1)?;
         let Value::Image(base_img) = base_val else {
-            return Err(format!("pointwise chain ({id}): input {base_id} must be an image, got {}", base_val.port().name()));
+            return Err(format!(
+                "pointwise chain ({id}): input {base_id} must be an image, got {}",
+                base_val.port().name()
+            ));
         };
         let t = Instant::now();
         let run = PointwiseRun::upload::<f32>(client, &pw_ops);
@@ -458,17 +490,33 @@ fn eval_inner(
             let ports = op.inputs();
             let mut inputs = Vec::with_capacity(ports.len());
             for (i, (want, name)) in ports.iter().enumerate() {
-                let from = node.inputs.get(i).cloned().flatten().ok_or_else(|| format!("{} ({id}): its {name} input is not connected", op.title()))?;
+                let from = node
+                    .inputs
+                    .get(i)
+                    .cloned()
+                    .flatten()
+                    .ok_or_else(|| format!("{} ({id}): its {name} input is not connected", op.title()))?;
                 let v = eval_inner(client, plan, &from, source, memo, cache, keys, timings, depth + 1)?;
                 if v.port() != *want {
-                    return Err(format!("{} ({id}): its {name} input takes {}, {from} gives {}", op.title(), want.name(), v.port().name()));
+                    return Err(format!(
+                        "{} ({id}): its {name} input takes {}, {from} gives {}",
+                        op.title(),
+                        want.name(),
+                        v.port().name()
+                    ));
                 }
                 inputs.push(v);
             }
             if !node.enabled {
                 match inputs.into_iter().next() {
                     Some(v) if v.port() == op.output() => v,
-                    _ => return Err(format!("{} ({id}) is off, and its input is not a {}: turn it on or remove it", op.title(), op.output().name())),
+                    _ => {
+                        return Err(format!(
+                            "{} ({id}) is off, and its input is not a {}: turn it on or remove it",
+                            op.title(),
+                            op.output().name()
+                        ));
+                    }
                 }
             } else {
                 // Inputs of one op must be the same size (a region of one image)
@@ -529,7 +577,8 @@ pub fn crop_and_download(
             if no_crop {
                 a.to_host(client)
             } else {
-                let cropped = lucem_ops::intensity::convert::crop(client, a, &[(oy, bottom), (ox, right)]).map_err(|e| e.to_string())?;
+                let cropped = lucem_ops::intensity::convert::crop(client, a, &[(oy, bottom), (ox, right)])
+                    .map_err(|e| e.to_string())?;
                 cropped.to_host(client)
             }
         }
@@ -537,7 +586,8 @@ pub fn crop_and_download(
             let raw = if no_crop {
                 a.to_host(client)
             } else {
-                let cropped = lucem_ops::intensity::convert::crop(client, a, &[(oy, bottom), (ox, right)]).map_err(|e| e.to_string())?;
+                let cropped = lucem_ops::intensity::convert::crop(client, a, &[(oy, bottom), (ox, right)])
+                    .map_err(|e| e.to_string())?;
                 cropped.to_host(client)
             };
             raw.into_iter().map(|v| v as f32).collect()
@@ -572,7 +622,8 @@ pub async fn crop_and_download_async(
             if no_crop {
                 a.to_host_async(client).await?
             } else {
-                let cropped = lucem_ops::intensity::convert::crop(client, a, &[(oy, bottom), (ox, right)]).map_err(|e| e.to_string())?;
+                let cropped = lucem_ops::intensity::convert::crop(client, a, &[(oy, bottom), (ox, right)])
+                    .map_err(|e| e.to_string())?;
                 cropped.to_host_async(client).await?
             }
         }
@@ -580,7 +631,8 @@ pub async fn crop_and_download_async(
             let raw = if no_crop {
                 a.to_host_async(client).await?
             } else {
-                let cropped = lucem_ops::intensity::convert::crop(client, a, &[(oy, bottom), (ox, right)]).map_err(|e| e.to_string())?;
+                let cropped = lucem_ops::intensity::convert::crop(client, a, &[(oy, bottom), (ox, right)])
+                    .map_err(|e| e.to_string())?;
                 cropped.to_host_async(client).await?
             };
             raw.into_iter().map(|v| v as f32).collect()
@@ -592,7 +644,12 @@ pub async fn crop_and_download_async(
 
 /// Every node of `targets` (and what they need), each computed once; a node that fails gives its
 /// error and the others go on.
-pub fn evaluate_all(client: &Client, plan: &Plan, targets: &[String], source: &mut dyn FnMut(&str) -> Result<Value, String>) -> BTreeMap<String, Result<Value, String>> {
+pub fn evaluate_all(
+    client: &Client,
+    plan: &Plan,
+    targets: &[String],
+    source: &mut dyn FnMut(&str) -> Result<Value, String>,
+) -> BTreeMap<String, Result<Value, String>> {
     let mut memo: HashMap<String, Value> = HashMap::new();
     let mut timings = EvalTimings::default();
     let mut out = BTreeMap::new();
@@ -606,7 +663,16 @@ pub fn evaluate_all(client: &Client, plan: &Plan, targets: &[String], source: &m
 /// The plan with every op set for a level of downsample `ds` (see [`Op::at_downsample`]).
 pub fn at_downsample(plan: &Plan, ds: f64) -> Plan {
     plan.iter()
-        .map(|(id, n)| (id.clone(), PlanNode { op: n.op.as_ref().map(|o| o.at_downsample(ds)), enabled: n.enabled, inputs: n.inputs.clone() }))
+        .map(|(id, n)| {
+            (
+                id.clone(),
+                PlanNode {
+                    op: n.op.as_ref().map(|o| o.at_downsample(ds)),
+                    enabled: n.enabled,
+                    inputs: n.inputs.clone(),
+                },
+            )
+        })
         .collect()
 }
 

@@ -7,26 +7,28 @@
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_ops::core::distance::euclidean_distance;
-use lucem_ops::core::{elementwise, StructuringElement};
-use lucem_ops::feature::{canny, Canny};
-use lucem_ops::filter::gaussian::{difference_of_gaussians, gaussian_blur, unsharp_mask, GaussianBlur};
-use lucem_ops::filter::gradient::{laplace, sobel, GradientFilter};
-use lucem_ops::filter::order::{median_filter, OrderFilter};
-use lucem_ops::filter::ridge::{frangi, sato, RidgeFilter};
+use lucem_ops::core::{StructuringElement, elementwise};
+use lucem_ops::feature::{Canny, canny};
+use lucem_ops::filter::gaussian::{GaussianBlur, difference_of_gaussians, gaussian_blur, unsharp_mask};
+use lucem_ops::filter::gradient::{GradientFilter, laplace, sobel};
+use lucem_ops::filter::order::{OrderFilter, median_filter};
+use lucem_ops::filter::ridge::{RidgeFilter, frangi, sato};
 use lucem_ops::intensity::contrast::{adjust_gamma, adjust_log, adjust_sigmoid};
-use lucem_ops::intensity::equalize::{clahe, ClaheSettings};
+use lucem_ops::intensity::equalize::{ClaheSettings, clahe};
 use lucem_ops::measure::regions::{label_components, region_features};
-use lucem_ops::morphology::binary::{binary_close, binary_dilate, binary_erode, binary_open, fill_holes, BinaryMorphology};
+use lucem_ops::morphology::binary::{
+    BinaryMorphology, binary_close, binary_dilate, binary_erode, binary_open, fill_holes,
+};
 use lucem_ops::morphology::geodesic::{remove_small_holes, remove_small_objects};
-use lucem_ops::morphology::grayscale::{black_tophat, morph_gradient, white_tophat, GrayMorphology};
+use lucem_ops::morphology::grayscale::{GrayMorphology, black_tophat, morph_gradient, white_tophat};
 use lucem_ops::morphology::skeleton::skeletonize;
-use lucem_ops::restore::background::{rolling_ball, RollingBall};
-use lucem_ops::restore::denoise::{bilateral, tv_chambolle, Bilateral, TvChambolle};
-use lucem_ops::segment::labels::{clear_border, expand_labels, find_boundaries, BoundaryMode};
-use lucem_ops::segment::watershed::{watershed, WatershedOptions};
+use lucem_ops::restore::background::{RollingBall, rolling_ball};
+use lucem_ops::restore::denoise::{Bilateral, TvChambolle, bilateral, tv_chambolle};
+use lucem_ops::segment::labels::{BoundaryMode, clear_border, expand_labels, find_boundaries};
+use lucem_ops::segment::watershed::{WatershedOptions, watershed};
 use lucem_ops::threshold::global::{li, otsu, triangle};
 use lucem_ops::threshold::hysteresis::hysteresis_threshold;
-use lucem_ops::threshold::local::{niblack, sauvola, WindowThreshold};
+use lucem_ops::threshold::local::{WindowThreshold, niblack, sauvola};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -37,73 +39,150 @@ pub use lucem_data::{PortType, Value};
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Op {
     /// Gaussian smoothing.
-    GaussianBlur { sigma: f64 },
+    GaussianBlur {
+        sigma: f64,
+    },
     /// Median in a disk of `radius` px.
-    Median { radius: usize },
+    Median {
+        radius: usize,
+    },
     /// Sharpening: `x + amount · (x − blur(x))`.
-    UnsharpMask { sigma: f64, amount: f64 },
+    UnsharpMask {
+        sigma: f64,
+        amount: f64,
+    },
     /// Band-pass: `blur(low) − blur(high)` (blob enhancement).
-    DifferenceOfGaussians { low_sigma: f64, high_sigma: f64 },
+    DifferenceOfGaussians {
+        low_sigma: f64,
+        high_sigma: f64,
+    },
     /// Gradient magnitude.
     Sobel {},
     /// Second derivative (edges, spots).
     Laplace {},
     /// Frangi multi-scale vessel / neurite ridge filter.
-    Frangi { sigma_min: f64, sigma_max: f64, black_ridges: bool },
+    Frangi {
+        sigma_min: f64,
+        sigma_max: f64,
+        black_ridges: bool,
+    },
     /// Sato multi-scale tubular structure filter.
-    Sato { sigma_min: f64, sigma_max: f64, black_ridges: bool },
+    Sato {
+        sigma_min: f64,
+        sigma_max: f64,
+        black_ridges: bool,
+    },
     /// `gain · x^gamma` (values in 0–1).
-    Gamma { gamma: f64, gain: f64 },
+    Gamma {
+        gamma: f64,
+        gain: f64,
+    },
     /// Maps `[min, max]` to `[0, 1]`, clipped.
-    Rescale { min: f64, max: f64 },
+    Rescale {
+        min: f64,
+        max: f64,
+    },
     /// Inverts intensities (`1 − x`, fused pointwise).
     Invert {},
     /// Logarithmic contrast adjustment (`gain · log2(1 + x)`).
-    LogContrast { gain: f64 },
+    LogContrast {
+        gain: f64,
+    },
     /// Sigmoid contrast curve (`1 / (1 + exp(gain · (cutoff − x)))`).
-    SigmoidContrast { cutoff: f64, gain: f64 },
+    SigmoidContrast {
+        cutoff: f64,
+        gain: f64,
+    },
     /// Contrast-limited adaptive histogram equalization.
-    Clahe { clip_limit: f64, tiles: usize },
+    Clahe {
+        clip_limit: f64,
+        tiles: usize,
+    },
     /// Subtracts the rolling-ball background.
-    RollingBall { radius: f64 },
+    RollingBall {
+        radius: f64,
+    },
     /// Total-variation denoising.
-    TvDenoise { weight: f64, iterations: usize },
+    TvDenoise {
+        weight: f64,
+        iterations: usize,
+    },
     /// Edge-preserving bilateral denoising.
-    Bilateral { sigma_spatial: f64, sigma_color: f64 },
+    Bilateral {
+        sigma_spatial: f64,
+        sigma_color: f64,
+    },
     /// Bright details smaller than the disk (background removal).
-    WhiteTophat { radius: usize },
+    WhiteTophat {
+        radius: usize,
+    },
     /// Dark details smaller than the disk.
-    BlackTophat { radius: usize },
+    BlackTophat {
+        radius: usize,
+    },
     /// Dilation − erosion (outlines).
-    MorphGradient { radius: usize },
+    MorphGradient {
+        radius: usize,
+    },
     /// Edges as a mask.
-    Canny { sigma: f64 },
+    Canny {
+        sigma: f64,
+    },
     /// Pixels above the Otsu threshold.
-    OtsuThreshold { bins: usize },
+    OtsuThreshold {
+        bins: usize,
+    },
     /// Pixels above the Li minimum cross-entropy threshold.
-    LiThreshold { bins: usize },
+    LiThreshold {
+        bins: usize,
+    },
     /// Pixels above the Triangle threshold (good for sparse fluorescence).
-    TriangleThreshold { bins: usize },
+    TriangleThreshold {
+        bins: usize,
+    },
     /// Local adaptive Sauvola threshold.
-    SauvolaThreshold { window_size: usize, k: f64 },
+    SauvolaThreshold {
+        window_size: usize,
+        k: f64,
+    },
     /// Local adaptive Niblack threshold.
-    NiblackThreshold { window_size: usize, k: f64 },
+    NiblackThreshold {
+        window_size: usize,
+        k: f64,
+    },
     /// Dual-threshold connected hysteresis binarization.
-    HysteresisThreshold { low: f64, high: f64 },
+    HysteresisThreshold {
+        low: f64,
+        high: f64,
+    },
     /// Pixels at or above `value`.
-    Threshold { value: f64 },
+    Threshold {
+        value: f64,
+    },
     /// Mask opening (removes specks).
-    Open { radius: usize },
+    Open {
+        radius: usize,
+    },
     /// Mask closing (fills gaps).
-    Close { radius: usize },
-    Erode { radius: usize },
-    Dilate { radius: usize },
+    Close {
+        radius: usize,
+    },
+    Erode {
+        radius: usize,
+    },
+    Dilate {
+        radius: usize,
+    },
     /// Fills all enclosed background holes in a mask.
     FillHoles {},
     /// Fills enclosed background holes smaller than `max_size` px.
-    RemoveSmallHoles { max_size: usize },
+    RemoveSmallHoles {
+        max_size: usize,
+    },
     /// Drops objects smaller than `min_size` px.
-    RemoveSmall { min_size: usize },
+    RemoveSmall {
+        min_size: usize,
+    },
     /// Reduces foreground objects to 1-px skeletons.
     Skeletonize {},
     /// Euclidean distance transform from background (`Mask → Image`).
@@ -119,21 +198,34 @@ pub enum Op {
     /// Connected objects of a mask, numbered.
     Label {},
     /// Grows the marker labels over the relief image (splits touching objects).
-    Watershed { compactness: f64 },
+    Watershed {
+        compactness: f64,
+    },
     /// Dilates labels into background by up to `distance` px without overlapping.
-    ExpandLabels { distance: f64 },
+    ExpandLabels {
+        distance: f64,
+    },
     /// Removes labeled objects touching the outer `buffer_size` px border.
-    ClearBorder { buffer_size: usize },
+    ClearBorder {
+        buffer_size: usize,
+    },
     /// Boundary pixels between distinct labels (`Labels → Mask`).
     FindBoundaries {},
     /// The image where the mask is on, 0 elsewhere.
     MaskImage {},
     /// `a · A + b · B`.
-    Combine { a: f64, b: f64 },
+    Combine {
+        a: f64,
+        b: f64,
+    },
     /// Pixelwise ratio `A / (B + eps)`.
-    ChannelRatio { eps: f64 },
+    ChannelRatio {
+        eps: f64,
+    },
     /// Normalized difference `(A − B) / (A + B + eps)`.
-    NormalizedDiff { eps: f64 },
+    NormalizedDiff {
+        eps: f64,
+    },
     /// Pixelwise product `A · B`.
     ChannelProduct {},
     /// One row per labelled object: area, shape, intensity.
@@ -306,7 +398,11 @@ impl Op {
             | Op::MaskIntersect {}
             | Op::MaskSubtract {}
             | Op::MaskInvert {} => "Mask",
-            Op::Label {} | Op::Watershed { .. } | Op::ExpandLabels { .. } | Op::ClearBorder { .. } | Op::FindBoundaries {} => "Segment",
+            Op::Label {}
+            | Op::Watershed { .. }
+            | Op::ExpandLabels { .. }
+            | Op::ClearBorder { .. }
+            | Op::FindBoundaries {} => "Segment",
             Op::Measure {} => "Measure",
         }
     }
@@ -330,7 +426,9 @@ impl Op {
             Op::ExpandLabels { .. } | Op::ClearBorder { .. } | Op::FindBoundaries {} => vec![(Labels, "labels")],
             Op::Watershed { .. } => vec![(Image, "relief"), (Labels, "markers")],
             Op::MaskImage {} => vec![(Image, "image"), (Mask, "mask")],
-            Op::Combine { .. } | Op::ChannelRatio { .. } | Op::NormalizedDiff { .. } | Op::ChannelProduct {} => vec![(Image, "A"), (Image, "B")],
+            Op::Combine { .. } | Op::ChannelRatio { .. } | Op::NormalizedDiff { .. } | Op::ChannelProduct {} => {
+                vec![(Image, "A"), (Image, "B")]
+            }
             Op::Measure {} => vec![(Labels, "labels"), (Image, "intensity")],
             _ => vec![(Image, "image")],
         }
@@ -377,7 +475,12 @@ impl Op {
             Op::Frangi { sigma_max, .. } | Op::Sato { sigma_max, .. } => s(*sigma_max),
             Op::Bilateral { sigma_spatial, .. } => (3.0 * sigma_spatial.max(0.0)).ceil() as usize + 1,
             Op::Canny { sigma } => s(*sigma) + 2,
-            Op::Median { radius } | Op::WhiteTophat { radius } | Op::BlackTophat { radius } | Op::MorphGradient { radius } | Op::Erode { radius } | Op::Dilate { radius } => *radius,
+            Op::Median { radius }
+            | Op::WhiteTophat { radius }
+            | Op::BlackTophat { radius }
+            | Op::MorphGradient { radius }
+            | Op::Erode { radius }
+            | Op::Dilate { radius } => *radius,
             Op::Open { radius } | Op::Close { radius } => 2 * radius,
             Op::SauvolaThreshold { window_size, .. } | Op::NiblackThreshold { window_size, .. } => window_size / 2 + 1,
             Op::ExpandLabels { distance } => distance.ceil() as usize + 1,
@@ -415,7 +518,9 @@ impl Op {
                 let (lo, hi) = (s(sigma_min), s(sigma_max));
                 Op::Sato { sigma_min: lo, sigma_max: hi.max(lo), black_ridges }
             }
-            Op::Bilateral { sigma_spatial, sigma_color } => Op::Bilateral { sigma_spatial: s(sigma_spatial), sigma_color },
+            Op::Bilateral { sigma_spatial, sigma_color } => {
+                Op::Bilateral { sigma_spatial: s(sigma_spatial), sigma_color }
+            }
             Op::RollingBall { radius } => Op::RollingBall { radius: (radius / ds).max(1.0) },
             Op::WhiteTophat { radius } => Op::WhiteTophat { radius: r(radius) },
             Op::BlackTophat { radius } => Op::BlackTophat { radius: r(radius) },
@@ -427,8 +532,12 @@ impl Op {
             Op::Close { radius } => Op::Close { radius: r(radius) },
             Op::Erode { radius } => Op::Erode { radius: r(radius) },
             Op::Dilate { radius } => Op::Dilate { radius: r(radius) },
-            Op::RemoveSmallHoles { max_size } => Op::RemoveSmallHoles { max_size: ((max_size as f64) / (ds * ds)).round() as usize },
-            Op::RemoveSmall { min_size } => Op::RemoveSmall { min_size: ((min_size as f64) / (ds * ds)).round() as usize },
+            Op::RemoveSmallHoles { max_size } => {
+                Op::RemoveSmallHoles { max_size: ((max_size as f64) / (ds * ds)).round() as usize }
+            }
+            Op::RemoveSmall { min_size } => {
+                Op::RemoveSmall { min_size: ((min_size as f64) / (ds * ds)).round() as usize }
+            }
             Op::ExpandLabels { distance } => Op::ExpandLabels { distance: (distance / ds).max(0.0) },
             other => other,
         }
@@ -446,7 +555,9 @@ impl Op {
             Op::GaussianBlur { .. } => "Smooths high-frequency pixel noise before thresholding or edge detection.",
             Op::Median { .. } => "Removes salt-and-pepper specks while keeping sharp cell boundaries.",
             Op::UnsharpMask { .. } => "Crisps fine textures and blurred membranes by boosting local detail.",
-            Op::DifferenceOfGaussians { .. } => "Band-pass filter that highlights bright spots and nuclei of a target size.",
+            Op::DifferenceOfGaussians { .. } => {
+                "Band-pass filter that highlights bright spots and nuclei of a target size."
+            }
             Op::Sobel {} => "Highlights intensity gradients and object outlines.",
             Op::Laplace {} => "Second derivative highlighting fine edges, spots, and membranes.",
             Op::Frangi { .. } => "Enhances tubular structures such as blood vessels, axons, and neurites.",
@@ -460,16 +571,22 @@ impl Op {
             Op::RollingBall { .. } => "Subtracts smooth uneven background illumination while keeping cells intact.",
             Op::TvDenoise { .. } => "Edge-preserving total-variation denoising for noisy fluorescence images.",
             Op::Bilateral { .. } => "Smooths flat regions while strictly preserving crisp membrane edges.",
-            Op::WhiteTophat { .. } => "Extracts bright spots/cells smaller than the disk radius from uneven background.",
+            Op::WhiteTophat { .. } => {
+                "Extracts bright spots/cells smaller than the disk radius from uneven background."
+            }
             Op::BlackTophat { .. } => "Extracts dark structures smaller than the disk radius on bright backgrounds.",
-            Op::MorphGradient { .. } => "Grayscale dilation minus erosion — highlights boundaries without thresholding.",
+            Op::MorphGradient { .. } => {
+                "Grayscale dilation minus erosion — highlights boundaries without thresholding."
+            }
             Op::Canny { .. } => "Detects thin, clean 1-px object edges as a binary mask.",
             Op::OtsuThreshold { .. } => "Automatic global threshold for bimodal foreground/background histograms.",
             Op::LiThreshold { .. } => "Minimum cross-entropy threshold — often better than Otsu on fluorescence.",
             Op::TriangleThreshold { .. } => "Best when bright cells are sparse against a large dark background.",
             Op::SauvolaThreshold { .. } => "Local adaptive threshold for uneven lighting or varying stain density.",
             Op::NiblackThreshold { .. } => "Local mean/std adaptive threshold for textured or low-contrast regions.",
-            Op::HysteresisThreshold { .. } => "Keeps pixels above `low` only when connected to strong pixels above `high`.",
+            Op::HysteresisThreshold { .. } => {
+                "Keeps pixels above `low` only when connected to strong pixels above `high`."
+            }
             Op::Threshold { .. } => "Manual binary threshold keeping pixels at or above `value`.",
             Op::Open { .. } => "Erode then dilate — removes small isolated noise specks from a mask.",
             Op::Close { .. } => "Dilate then erode — bridges narrow gaps and smooths mask outlines.",
@@ -507,7 +624,9 @@ impl Op {
             Op::DifferenceOfGaussians { .. } => "dog blob spot nuclei bandpass",
             Op::Sobel {} | Op::Laplace {} => "edge outline gradient",
             Op::Frangi { .. } | Op::Sato { .. } => "vessels neurites axons filaments tubular ridges",
-            Op::Gamma { .. } | Op::LogContrast { .. } | Op::SigmoidContrast { .. } => "brightness contrast faint dim tone",
+            Op::Gamma { .. } | Op::LogContrast { .. } | Op::SigmoidContrast { .. } => {
+                "brightness contrast faint dim tone"
+            }
             Op::Rescale { .. } => "normalize stretch contrast",
             Op::Invert {} => "negative reverse flip",
             Op::Clahe { .. } => "contrast equalize uneven local",
@@ -516,7 +635,9 @@ impl Op {
             Op::WhiteTophat { .. } | Op::BlackTophat { .. } => "background subtract spots illumination",
             Op::MorphGradient { .. } => "outline border membrane",
             Op::Canny { .. } => "edges contours",
-            Op::OtsuThreshold { .. } | Op::LiThreshold { .. } | Op::TriangleThreshold { .. } => "segment binarize auto threshold nuclei cells",
+            Op::OtsuThreshold { .. } | Op::LiThreshold { .. } | Op::TriangleThreshold { .. } => {
+                "segment binarize auto threshold nuclei cells"
+            }
             Op::SauvolaThreshold { .. } | Op::NiblackThreshold { .. } => "adaptive local uneven threshold",
             Op::HysteresisThreshold { .. } => "dual threshold connected",
             Op::Threshold { .. } => "manual cutoff binarize mask",
@@ -530,8 +651,12 @@ impl Op {
             Op::ExpandLabels { .. } => "cytoplasm ring grow cell",
             Op::ClearBorder { .. } => "edge touch partial exclude",
             Op::FindBoundaries {} => "outline perimeter border",
-            Op::Combine { .. } | Op::ChannelRatio { .. } | Op::NormalizedDiff { .. } | Op::ChannelProduct {} => "channel math calculator ratio colocalization",
-            Op::MaskImage {} | Op::MaskUnion {} | Op::MaskIntersect {} | Op::MaskSubtract {} | Op::MaskInvert {} => "boolean mask roi",
+            Op::Combine { .. } | Op::ChannelRatio { .. } | Op::NormalizedDiff { .. } | Op::ChannelProduct {} => {
+                "channel math calculator ratio colocalization"
+            }
+            Op::MaskImage {} | Op::MaskUnion {} | Op::MaskIntersect {} | Op::MaskSubtract {} | Op::MaskInvert {} => {
+                "boolean mask roi"
+            }
             Op::Measure {} => "quantify table area intensity stats",
         }
     }
@@ -539,10 +664,14 @@ impl Op {
     /// Suggested follow-up op tags for predictive "Next step" chips.
     pub fn next_steps(&self) -> &'static [&'static str] {
         match self {
-            Op::RollingBall { .. } | Op::WhiteTophat { .. } | Op::BlackTophat { .. } => &["gaussian_blur", "li_threshold", "otsu_threshold"],
-            Op::GaussianBlur { .. } | Op::Median { .. } | Op::Bilateral { .. } | Op::TvDenoise { .. } | Op::Clahe { .. } => {
-                &["li_threshold", "otsu_threshold", "triangle_threshold"]
+            Op::RollingBall { .. } | Op::WhiteTophat { .. } | Op::BlackTophat { .. } => {
+                &["gaussian_blur", "li_threshold", "otsu_threshold"]
             }
+            Op::GaussianBlur { .. }
+            | Op::Median { .. }
+            | Op::Bilateral { .. }
+            | Op::TvDenoise { .. }
+            | Op::Clahe { .. } => &["li_threshold", "otsu_threshold", "triangle_threshold"],
             Op::Frangi { .. } | Op::Sato { .. } => &["hysteresis_threshold", "triangle_threshold", "li_threshold"],
             Op::OtsuThreshold { .. }
             | Op::LiThreshold { .. }
@@ -551,7 +680,9 @@ impl Op {
             | Op::NiblackThreshold { .. }
             | Op::HysteresisThreshold { .. }
             | Op::Threshold { .. } => &["fill_holes", "remove_small", "label"],
-            Op::FillHoles {} | Op::RemoveSmallHoles { .. } | Op::Open { .. } | Op::Close { .. } => &["remove_small", "label", "distance_transform"],
+            Op::FillHoles {} | Op::RemoveSmallHoles { .. } | Op::Open { .. } | Op::Close { .. } => {
+                &["remove_small", "label", "distance_transform"]
+            }
             Op::RemoveSmall { .. } => &["label", "skeletonize", "distance_transform"],
             Op::Label {} => &["expand_labels", "clear_border", "measure"],
             Op::ExpandLabels { .. } | Op::ClearBorder { .. } | Op::Watershed { .. } => &["find_boundaries", "measure"],
@@ -562,8 +693,14 @@ impl Op {
     /// Conversational question prompting the next biological step for M3 Expressive "What's next?" cards.
     pub fn next_step_prompt(&self) -> &'static str {
         match self {
-            Op::RollingBall { .. } | Op::WhiteTophat { .. } | Op::BlackTophat { .. } => "Ready to smooth or separate objects?",
-            Op::GaussianBlur { .. } | Op::Median { .. } | Op::Bilateral { .. } | Op::TvDenoise { .. } | Op::Clahe { .. } => "Ready to separate objects?",
+            Op::RollingBall { .. } | Op::WhiteTophat { .. } | Op::BlackTophat { .. } => {
+                "Ready to smooth or separate objects?"
+            }
+            Op::GaussianBlur { .. }
+            | Op::Median { .. }
+            | Op::Bilateral { .. }
+            | Op::TvDenoise { .. }
+            | Op::Clahe { .. } => "Ready to separate objects?",
             Op::Frangi { .. } | Op::Sato { .. } => "Ready to threshold these ridges?",
             Op::OtsuThreshold { .. }
             | Op::LiThreshold { .. }
@@ -572,8 +709,14 @@ impl Op {
             | Op::NiblackThreshold { .. }
             | Op::HysteresisThreshold { .. }
             | Op::Threshold { .. } => "Clean up or label this mask?",
-            Op::FillHoles {} | Op::RemoveSmallHoles { .. } | Op::Open { .. } | Op::Close { .. } | Op::RemoveSmall { .. } => "Ready to label or split objects?",
-            Op::Label {} | Op::ExpandLabels { .. } | Op::ClearBorder { .. } | Op::Watershed { .. } => "Ready to measure regions?",
+            Op::FillHoles {}
+            | Op::RemoveSmallHoles { .. }
+            | Op::Open { .. }
+            | Op::Close { .. }
+            | Op::RemoveSmall { .. } => "Ready to label or split objects?",
+            Op::Label {} | Op::ExpandLabels { .. } | Op::ClearBorder { .. } | Op::Watershed { .. } => {
+                "Ready to measure regions?"
+            }
             _ => "What's next?",
         }
     }
@@ -591,7 +734,12 @@ impl Op {
             Op::Sobel {} | Op::Laplace {} => "filter/gradient.rs",
             Op::Frangi { .. } | Op::Sato { .. } => "filter/ridge.rs",
             Op::Gamma { .. } | Op::LogContrast { .. } | Op::SigmoidContrast { .. } => "intensity/contrast.rs",
-            Op::Rescale { .. } | Op::Invert {} | Op::Combine { .. } | Op::ChannelRatio { .. } | Op::NormalizedDiff { .. } | Op::ChannelProduct {} => "core/elementwise.rs",
+            Op::Rescale { .. }
+            | Op::Invert {}
+            | Op::Combine { .. }
+            | Op::ChannelRatio { .. }
+            | Op::NormalizedDiff { .. }
+            | Op::ChannelProduct {} => "core/elementwise.rs",
             Op::Clahe { .. } => "intensity/equalize.rs",
             Op::RollingBall { .. } => "restore/background.rs",
             Op::TvDenoise { .. } | Op::Bilateral { .. } => "restore/denoise.rs",
@@ -601,11 +749,15 @@ impl Op {
             Op::SauvolaThreshold { .. } | Op::NiblackThreshold { .. } => "threshold/local.rs",
             Op::HysteresisThreshold { .. } => "threshold/hysteresis.rs",
             Op::Threshold { .. } => "core/elementwise.rs",
-            Op::Open { .. } | Op::Close { .. } | Op::Erode { .. } | Op::Dilate { .. } | Op::FillHoles {} => "morphology/binary.rs",
+            Op::Open { .. } | Op::Close { .. } | Op::Erode { .. } | Op::Dilate { .. } | Op::FillHoles {} => {
+                "morphology/binary.rs"
+            }
             Op::RemoveSmall { .. } | Op::RemoveSmallHoles { .. } => "morphology/geodesic.rs",
             Op::Skeletonize {} => "morphology/skeleton.rs",
             Op::DistanceTransform {} => "core/distance.rs",
-            Op::MaskUnion {} | Op::MaskIntersect {} | Op::MaskSubtract {} | Op::MaskInvert {} | Op::MaskImage {} => "core/elementwise.rs",
+            Op::MaskUnion {} | Op::MaskIntersect {} | Op::MaskSubtract {} | Op::MaskInvert {} | Op::MaskImage {} => {
+                "core/elementwise.rs"
+            }
             Op::Label {} | Op::Measure {} => "measure/regions.rs",
             Op::Watershed { .. } => "segment/watershed.rs",
             Op::ExpandLabels { .. } | Op::ClearBorder { .. } | Op::FindBoundaries {} => "segment/labels.rs",
@@ -631,7 +783,9 @@ impl Op {
 
     /// Checks the parameters (positive sizes, finite numbers).
     pub fn validate(&self) -> Result<(), String> {
-        let pos = |name: &str, v: f64| if v.is_finite() && v > 0.0 { Ok(()) } else { Err(format!("{name} must be a positive number")) };
+        let pos = |name: &str, v: f64| {
+            if v.is_finite() && v > 0.0 { Ok(()) } else { Err(format!("{name} must be a positive number")) }
+        };
         let fin = |name: &str, v: f64| if v.is_finite() { Ok(()) } else { Err(format!("{name} must be a number")) };
         match self {
             Op::GaussianBlur { sigma } | Op::Canny { sigma } => pos("sigma", *sigma),
@@ -650,7 +804,11 @@ impl Op {
             Op::LogContrast { gain } => pos("gain", *gain),
             Op::SigmoidContrast { cutoff, gain } => fin("cutoff", *cutoff).and(pos("gain", *gain)),
             Op::Rescale { min, max } => {
-                if min.is_finite() && max.is_finite() && max > min { Ok(()) } else { Err("max must be larger than min".into()) }
+                if min.is_finite() && max.is_finite() && max > min {
+                    Ok(())
+                } else {
+                    Err("max must be larger than min".into())
+                }
             }
             Op::Clahe { clip_limit, tiles } => {
                 pos("clip limit", *clip_limit)?;
@@ -661,7 +819,9 @@ impl Op {
                 pos("weight", *weight)?;
                 if *iterations >= 1 { Ok(()) } else { Err("iterations must be at least 1".into()) }
             }
-            Op::Bilateral { sigma_spatial, sigma_color } => pos("sigma spatial", *sigma_spatial).and(pos("sigma color", *sigma_color)),
+            Op::Bilateral { sigma_spatial, sigma_color } => {
+                pos("sigma spatial", *sigma_spatial).and(pos("sigma color", *sigma_color))
+            }
             Op::Median { radius }
             | Op::WhiteTophat { radius }
             | Op::BlackTophat { radius }
@@ -670,7 +830,11 @@ impl Op {
             | Op::Close { radius }
             | Op::Erode { radius }
             | Op::Dilate { radius } => {
-                if *radius >= 1 && *radius <= 64 { Ok(()) } else { Err("radius must be 1–64 px".into()) }
+                if *radius >= 1 && *radius <= 64 {
+                    Ok(())
+                } else {
+                    Err("radius must be 1–64 px".into())
+                }
             }
             Op::OtsuThreshold { bins } | Op::LiThreshold { bins } | Op::TriangleThreshold { bins } => {
                 if (16..=4096).contains(bins) { Ok(()) } else { Err("bins must be 16–4096".into()) }
@@ -687,8 +851,20 @@ impl Op {
                 if high < low { Err("high must be ≥ low".into()) } else { Ok(()) }
             }
             Op::Threshold { value } => fin("value", *value),
-            Op::Watershed { compactness } => if compactness.is_finite() && *compactness >= 0.0 { Ok(()) } else { Err("compactness must be ≥ 0".into()) },
-            Op::ExpandLabels { distance } => if distance.is_finite() && *distance >= 0.0 { Ok(()) } else { Err("distance must be ≥ 0".into()) },
+            Op::Watershed { compactness } => {
+                if compactness.is_finite() && *compactness >= 0.0 {
+                    Ok(())
+                } else {
+                    Err("compactness must be ≥ 0".into())
+                }
+            }
+            Op::ExpandLabels { distance } => {
+                if distance.is_finite() && *distance >= 0.0 {
+                    Ok(())
+                } else {
+                    Err("distance must be ≥ 0".into())
+                }
+            }
             Op::Combine { a, b } => fin("a", *a).and(fin("b", *b)),
             Op::ChannelRatio { eps } | Op::NormalizedDiff { eps } => pos("eps", *eps),
             Op::ChannelProduct {} => Ok(()),
@@ -718,33 +894,77 @@ impl Op {
         let e = |err: lucem_ops::OpsError| err.to_string();
         let image = |i: usize| match inputs.get(i) {
             Some(Value::Image(a)) => Ok(a),
-            other => Err(format!("{}: input {} must be an image, got {}", self.title(), i + 1, other.map_or("nothing", |v| v.port().name()))),
+            other => Err(format!(
+                "{}: input {} must be an image, got {}",
+                self.title(),
+                i + 1,
+                other.map_or("nothing", |v| v.port().name())
+            )),
         };
         let mask = |i: usize| match inputs.get(i) {
             Some(Value::Mask(a)) => Ok(a),
-            other => Err(format!("{}: input {} must be a mask, got {}", self.title(), i + 1, other.map_or("nothing", |v| v.port().name()))),
+            other => Err(format!(
+                "{}: input {} must be a mask, got {}",
+                self.title(),
+                i + 1,
+                other.map_or("nothing", |v| v.port().name())
+            )),
         };
         let labels = |i: usize| match inputs.get(i) {
             Some(Value::Labels(a)) => Ok(a),
-            other => Err(format!("{}: input {} must be labels, got {}", self.title(), i + 1, other.map_or("nothing", |v| v.port().name()))),
+            other => Err(format!(
+                "{}: input {} must be labels, got {}",
+                self.title(),
+                i + 1,
+                other.map_or("nothing", |v| v.port().name())
+            )),
         };
         let disk = |r: usize| StructuringElement::disk(r);
         Ok(match self {
-            Op::GaussianBlur { sigma } => Value::Image(gaussian_blur(client, image(0)?, &[*sigma, *sigma], &GaussianBlur::default()).map_err(e)?),
-            Op::Median { radius } => Value::Image(median_filter(client, image(0)?, &disk(*radius), &OrderFilter::default()).map_err(e)?),
-            Op::UnsharpMask { sigma, amount } => Value::Image(unsharp_mask(client, image(0)?, &[*sigma, *sigma], *amount, &GaussianBlur::default()).map_err(e)?),
-            Op::DifferenceOfGaussians { low_sigma, high_sigma } => {
-                Value::Image(difference_of_gaussians(client, image(0)?, &[*low_sigma, *low_sigma], &[*high_sigma, *high_sigma], &GaussianBlur::default()).map_err(e)?)
+            Op::GaussianBlur { sigma } => {
+                Value::Image(gaussian_blur(client, image(0)?, &[*sigma, *sigma], &GaussianBlur::default()).map_err(e)?)
             }
+            Op::Median { radius } => {
+                Value::Image(median_filter(client, image(0)?, &disk(*radius), &OrderFilter::default()).map_err(e)?)
+            }
+            Op::UnsharpMask { sigma, amount } => Value::Image(
+                unsharp_mask(client, image(0)?, &[*sigma, *sigma], *amount, &GaussianBlur::default()).map_err(e)?,
+            ),
+            Op::DifferenceOfGaussians { low_sigma, high_sigma } => Value::Image(
+                difference_of_gaussians(
+                    client,
+                    image(0)?,
+                    &[*low_sigma, *low_sigma],
+                    &[*high_sigma, *high_sigma],
+                    &GaussianBlur::default(),
+                )
+                .map_err(e)?,
+            ),
             Op::Sobel {} => Value::Image(sobel(client, image(0)?, &GradientFilter::default()).map_err(e)?),
-            Op::Laplace {} => Value::Image(laplace(client, image(0)?, lucem_ops::core::PadMode::Reflect, 0.0).map_err(e)?),
+            Op::Laplace {} => {
+                Value::Image(laplace(client, image(0)?, lucem_ops::core::PadMode::Reflect, 0.0).map_err(e)?)
+            }
             Op::Frangi { sigma_min, sigma_max, black_ridges } => {
                 let sigmas = ridge_sigmas(*sigma_min, *sigma_max);
-                Value::Image(frangi(client, image(0)?, &RidgeFilter { sigmas, black_ridges: *black_ridges, ..RidgeFilter::default() }).map_err(e)?)
+                Value::Image(
+                    frangi(
+                        client,
+                        image(0)?,
+                        &RidgeFilter { sigmas, black_ridges: *black_ridges, ..RidgeFilter::default() },
+                    )
+                    .map_err(e)?,
+                )
             }
             Op::Sato { sigma_min, sigma_max, black_ridges } => {
                 let sigmas = ridge_sigmas(*sigma_min, *sigma_max);
-                Value::Image(sato(client, image(0)?, &RidgeFilter { sigmas, black_ridges: *black_ridges, ..RidgeFilter::default() }).map_err(e)?)
+                Value::Image(
+                    sato(
+                        client,
+                        image(0)?,
+                        &RidgeFilter { sigmas, black_ridges: *black_ridges, ..RidgeFilter::default() },
+                    )
+                    .map_err(e)?,
+                )
             }
             Op::Gamma { gamma, gain } => Value::Image(adjust_gamma(client, image(0)?, *gamma, *gain).map_err(e)?),
             Op::Rescale { min, max } => {
@@ -760,23 +980,57 @@ impl Op {
                 Value::Image(out)
             }
             Op::LogContrast { gain } => Value::Image(adjust_log(client, image(0)?, *gain, false).map_err(e)?),
-            Op::SigmoidContrast { cutoff, gain } => Value::Image(adjust_sigmoid(client, image(0)?, *cutoff, *gain, false).map_err(e)?),
-            Op::Clahe { clip_limit, tiles } => Value::Image(clahe(client, image(0)?, ClaheSettings { grid_size: (*tiles, *tiles), clip_limit: *clip_limit, num_bins: 256 }).map_err(e)?),
+            Op::SigmoidContrast { cutoff, gain } => {
+                Value::Image(adjust_sigmoid(client, image(0)?, *cutoff, *gain, false).map_err(e)?)
+            }
+            Op::Clahe { clip_limit, tiles } => Value::Image(
+                clahe(
+                    client,
+                    image(0)?,
+                    ClaheSettings { grid_size: (*tiles, *tiles), clip_limit: *clip_limit, num_bins: 256 },
+                )
+                .map_err(e)?,
+            ),
             Op::RollingBall { radius } => {
                 let a = image(0)?;
-                let bg = rolling_ball(client, a, &RollingBall { radius: *radius, ..RollingBall::default() }).map_err(e)?;
+                let bg =
+                    rolling_ball(client, a, &RollingBall { radius: *radius, ..RollingBall::default() }).map_err(e)?;
                 let out = DeviceArray::<f32>::empty(client, a.shape().clone()).map_err(|err| err.to_string())?;
                 elementwise::linear_combination_into(client, a, &bg, &out, 1.0, -1.0, 0.0).map_err(e)?;
                 Value::Image(out)
             }
-            Op::TvDenoise { weight, iterations } => Value::Image(tv_chambolle(client, image(0)?, &TvChambolle { weight: *weight, max_num_iter: *iterations, ..TvChambolle::default() }).map_err(e)?),
-            Op::Bilateral { sigma_spatial, sigma_color } => {
-                Value::Image(bilateral(client, image(0)?, &Bilateral { sigma_spatial: *sigma_spatial, sigma_color: Some(*sigma_color), ..Bilateral::default() }).map_err(e)?)
+            Op::TvDenoise { weight, iterations } => Value::Image(
+                tv_chambolle(
+                    client,
+                    image(0)?,
+                    &TvChambolle { weight: *weight, max_num_iter: *iterations, ..TvChambolle::default() },
+                )
+                .map_err(e)?,
+            ),
+            Op::Bilateral { sigma_spatial, sigma_color } => Value::Image(
+                bilateral(
+                    client,
+                    image(0)?,
+                    &Bilateral {
+                        sigma_spatial: *sigma_spatial,
+                        sigma_color: Some(*sigma_color),
+                        ..Bilateral::default()
+                    },
+                )
+                .map_err(e)?,
+            ),
+            Op::WhiteTophat { radius } => {
+                Value::Image(white_tophat(client, image(0)?, &disk(*radius), &GrayMorphology::default()).map_err(e)?)
             }
-            Op::WhiteTophat { radius } => Value::Image(white_tophat(client, image(0)?, &disk(*radius), &GrayMorphology::default()).map_err(e)?),
-            Op::BlackTophat { radius } => Value::Image(black_tophat(client, image(0)?, &disk(*radius), &GrayMorphology::default()).map_err(e)?),
-            Op::MorphGradient { radius } => Value::Image(morph_gradient(client, image(0)?, &disk(*radius), &GrayMorphology::default()).map_err(e)?),
-            Op::Canny { sigma } => Value::Mask(canny(client, image(0)?, &Canny { sigma: *sigma, ..Canny::default() }).map_err(e)?),
+            Op::BlackTophat { radius } => {
+                Value::Image(black_tophat(client, image(0)?, &disk(*radius), &GrayMorphology::default()).map_err(e)?)
+            }
+            Op::MorphGradient { radius } => {
+                Value::Image(morph_gradient(client, image(0)?, &disk(*radius), &GrayMorphology::default()).map_err(e)?)
+            }
+            Op::Canny { sigma } => {
+                Value::Mask(canny(client, image(0)?, &Canny { sigma: *sigma, ..Canny::default() }).map_err(e)?)
+            }
             Op::OtsuThreshold { bins } => {
                 let a = image(0)?;
                 let t = otsu(client, a, *bins).map_err(e)?;
@@ -794,33 +1048,65 @@ impl Op {
             }
             Op::SauvolaThreshold { window_size, k } => {
                 let a = image(0)?;
-                let surface = sauvola(client, a, &WindowThreshold { window_size: *window_size, k: *k, ..WindowThreshold::default() }).map_err(e)?;
+                let surface = sauvola(
+                    client,
+                    a,
+                    &WindowThreshold { window_size: *window_size, k: *k, ..WindowThreshold::default() },
+                )
+                .map_err(e)?;
                 Value::Mask(threshold_surface(client, a, &surface)?)
             }
             Op::NiblackThreshold { window_size, k } => {
                 let a = image(0)?;
-                let surface = niblack(client, a, &WindowThreshold { window_size: *window_size, k: *k, ..WindowThreshold::default() }).map_err(e)?;
+                let surface = niblack(
+                    client,
+                    a,
+                    &WindowThreshold { window_size: *window_size, k: *k, ..WindowThreshold::default() },
+                )
+                .map_err(e)?;
                 Value::Mask(threshold_surface(client, a, &surface)?)
             }
-            Op::HysteresisThreshold { low, high } => Value::Mask(hysteresis_threshold(client, image(0)?, *low, *high).map_err(e)?),
+            Op::HysteresisThreshold { low, high } => {
+                Value::Mask(hysteresis_threshold(client, image(0)?, *low, *high).map_err(e)?)
+            }
             Op::Threshold { value } => Value::Mask(threshold(client, image(0)?, *value)?),
-            Op::Open { radius } => Value::Mask(binary_open(client, mask(0)?, &disk(*radius), &BinaryMorphology::default()).map_err(e)?),
-            Op::Close { radius } => Value::Mask(binary_close(client, mask(0)?, &disk(*radius), &BinaryMorphology::default()).map_err(e)?),
-            Op::Erode { radius } => Value::Mask(binary_erode(client, mask(0)?, &disk(*radius), &BinaryMorphology::default()).map_err(e)?),
-            Op::Dilate { radius } => Value::Mask(binary_dilate(client, mask(0)?, &disk(*radius), &BinaryMorphology::default()).map_err(e)?),
+            Op::Open { radius } => {
+                Value::Mask(binary_open(client, mask(0)?, &disk(*radius), &BinaryMorphology::default()).map_err(e)?)
+            }
+            Op::Close { radius } => {
+                Value::Mask(binary_close(client, mask(0)?, &disk(*radius), &BinaryMorphology::default()).map_err(e)?)
+            }
+            Op::Erode { radius } => {
+                Value::Mask(binary_erode(client, mask(0)?, &disk(*radius), &BinaryMorphology::default()).map_err(e)?)
+            }
+            Op::Dilate { radius } => {
+                Value::Mask(binary_dilate(client, mask(0)?, &disk(*radius), &BinaryMorphology::default()).map_err(e)?)
+            }
             Op::FillHoles {} => Value::Mask(fill_holes(client, mask(0)?, None).map_err(e)?),
-            Op::RemoveSmallHoles { max_size } => Value::Mask(remove_small_holes(client, mask(0)?, *max_size, None).map_err(e)?),
-            Op::RemoveSmall { min_size } => Value::Mask(remove_small_objects(client, mask(0)?, *min_size, None).map_err(e)?),
+            Op::RemoveSmallHoles { max_size } => {
+                Value::Mask(remove_small_holes(client, mask(0)?, *max_size, None).map_err(e)?)
+            }
+            Op::RemoveSmall { min_size } => {
+                Value::Mask(remove_small_objects(client, mask(0)?, *min_size, None).map_err(e)?)
+            }
             Op::Skeletonize {} => Value::Mask(skeletonize(client, mask(0)?).map_err(e)?),
-            Op::DistanceTransform {} => Value::Image(euclidean_distance::<u32, f32>(client, mask(0)?, None).map_err(e)?),
+            Op::DistanceTransform {} => {
+                Value::Image(euclidean_distance::<u32, f32>(client, mask(0)?, None).map_err(e)?)
+            }
             Op::Label {} => Value::Labels(label_components(client, mask(0)?, None).map_err(e)?.labels),
             Op::Watershed { compactness } => {
                 let opts = WatershedOptions { compactness: *compactness, ..WatershedOptions::default() };
                 Value::Labels(watershed(client, image(0)?, labels(1)?, None, None, &opts).map_err(e)?)
             }
-            Op::ExpandLabels { distance } => Value::Labels(expand_labels(client, labels(0)?, *distance, None).map_err(e)?),
-            Op::ClearBorder { buffer_size } => Value::Labels(clear_border(client, labels(0)?, *buffer_size, 0).map_err(e)?),
-            Op::FindBoundaries {} => Value::Mask(find_boundaries(client, labels(0)?, 1, BoundaryMode::Thick, 0).map_err(e)?),
+            Op::ExpandLabels { distance } => {
+                Value::Labels(expand_labels(client, labels(0)?, *distance, None).map_err(e)?)
+            }
+            Op::ClearBorder { buffer_size } => {
+                Value::Labels(clear_border(client, labels(0)?, *buffer_size, 0).map_err(e)?)
+            }
+            Op::FindBoundaries {} => {
+                Value::Mask(find_boundaries(client, labels(0)?, 1, BoundaryMode::Thick, 0).map_err(e)?)
+            }
             Op::MaskUnion {} => Value::Mask(mask_pair(client, mask(0)?, mask(1)?, self.title(), 0)?),
             Op::MaskIntersect {} => Value::Mask(mask_pair(client, mask(0)?, mask(1)?, self.title(), 1)?),
             Op::MaskSubtract {} => Value::Mask(mask_pair(client, mask(0)?, mask(1)?, self.title(), 2)?),
@@ -881,7 +1167,13 @@ impl Op {
 }
 
 /// A pixel-by-pixel device combination of two masks (0 / 1): `op` `0` = union, `1` = intersect, `2` = subtract.
-fn mask_pair(client: &Client, a: &DeviceArray<u32>, b: &DeviceArray<u32>, name: &str, op: u32) -> Result<DeviceArray<u32>, String> {
+fn mask_pair(
+    client: &Client,
+    a: &DeviceArray<u32>,
+    b: &DeviceArray<u32>,
+    name: &str,
+    op: u32,
+) -> Result<DeviceArray<u32>, String> {
     if a.dims() != b.dims() {
         return Err(format!("{name}: the masks differ in size"));
     }
@@ -897,7 +1189,11 @@ fn threshold(client: &Client, a: &DeviceArray<f32>, t: f64) -> Result<DeviceArra
 }
 
 /// Binarizes `a >= surface` entirely on the device (`a - surface >= 0`).
-fn threshold_surface(client: &Client, a: &DeviceArray<f32>, surface: &DeviceArray<f32>) -> Result<DeviceArray<u32>, String> {
+fn threshold_surface(
+    client: &Client,
+    a: &DeviceArray<f32>,
+    surface: &DeviceArray<f32>,
+) -> Result<DeviceArray<u32>, String> {
     let diff = DeviceArray::<f32>::empty(client, a.shape().clone()).map_err(|e| e.to_string())?;
     elementwise::linear_combination_into(client, a, surface, &diff, 1.0, -1.0, 0.0).map_err(|e| e.to_string())?;
     threshold(client, &diff, 0.0)
@@ -983,7 +1279,10 @@ mod tests {
             assert!(op.validate().is_ok(), "{}", op.title());
             assert!(!op.inputs().is_empty());
         }
-        assert!(serde_json::from_str::<Op>(r#"{"op":"gaussian_blur","sigma":1,"sigmaa":2}"#).is_err(), "unknown fields fail");
+        assert!(
+            serde_json::from_str::<Op>(r#"{"op":"gaussian_blur","sigma":1,"sigmaa":2}"#).is_err(),
+            "unknown fields fail"
+        );
     }
 
     #[test]

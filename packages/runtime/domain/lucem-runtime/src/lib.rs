@@ -28,12 +28,12 @@ use kitchen_client::{Cancel, Job, Local, Produced, Runner, RuntimeError, Target}
 use kitchen_contract::{Catalog, Format, Type};
 use kitchen_engine::{Endpoint, Engine, Graph, Node};
 use kitchen_scripts::{Options, PythonWorker, RustBuild, Script, ScriptOp, Tools};
+use lucem::io::Pyramid;
 use lucem_core::ComputeTarget;
 use lucem_core::compute::ComputeTask;
 use lucem_core::cubecl::prelude::Client;
-use lucem_formats::{DEFAULT_TILE, Slide, SlideOptions};
-use lucem::io::Pyramid;
 use lucem_data::{APP, PortType};
+use lucem_formats::{DEFAULT_TILE, Slide, SlideOptions};
 use lucem_operations::contract;
 
 /// Where a folder's script ops are: `.lucem/ops/`.
@@ -268,7 +268,11 @@ impl LucemRunner {
         if tiles.as_ref().is_none_or(|(t, _)| *t != target) {
             *tiles = Some((target, tiles::PipelineTiles::open(target)));
         }
-        tiles.as_ref().map(|(_, r)| r.clone()).unwrap_or_else(|| Err("no tiles".into())).map_err(RuntimeError::Unsupported)
+        tiles
+            .as_ref()
+            .map(|(_, r)| r.clone())
+            .unwrap_or_else(|| Err("no tiles".into()))
+            .map_err(RuntimeError::Unsupported)
     }
 }
 
@@ -356,7 +360,13 @@ impl Runner for LucemRunner {
         serde_json::to_value(lucem::io::description::describe(&p)).map_err(|e| RuntimeError::Io(e.to_string()))
     }
 
-    fn source_range(&self, path: &Path, array: &str, start: &[u64], size: &[u64]) -> Result<(String, Vec<u8>), RuntimeError> {
+    fn source_range(
+        &self,
+        path: &Path,
+        array: &str,
+        start: &[u64],
+        size: &[u64],
+    ) -> Result<(String, Vec<u8>), RuntimeError> {
         let (level, channel) = level_channel(array)?;
         let ([z0, y0, x0], [d, h, w]) = (zyx(start)?, zyx(size)?);
         let p = self.image(path)?;
@@ -365,7 +375,8 @@ impl Runner for LucemRunner {
         }
         let mut data = Vec::with_capacity(d * h * w * 4);
         for z in z0..z0 + d.max(1) {
-            let plane = p.read_region_at(level, channel, z, x0, y0, w, h).map_err(|e| RuntimeError::Invalid(e.to_string()))?;
+            let plane =
+                p.read_region_at(level, channel, z, x0, y0, w, h).map_err(|e| RuntimeError::Invalid(e.to_string()))?;
             data.extend(f32_bytes(&plane));
         }
         Ok(("f32".into(), data))
@@ -389,9 +400,13 @@ impl Runner for LucemRunner {
         if let Some(spec) = options.get("spec") {
             let spec = spec.as_str().map(str::to_string).unwrap_or_else(|| spec.to_string());
             if x0 % l.tile_w != 0 || y0 % l.tile_h != 0 {
-                return Err(RuntimeError::Invalid(format!("a preview with a spec is a whole tile of {} × {}", l.tile_w, l.tile_h)));
+                return Err(RuntimeError::Invalid(format!(
+                    "a preview with a spec is a whole tile of {} × {}",
+                    l.tile_w, l.tile_h
+                )));
             }
-            let (tw, th, values) = self.tiles()?.tile(&p, &spec, level, z, x0 / l.tile_w, y0 / l.tile_h).map_err(RuntimeError::Invalid)?;
+            let (tw, th, values) =
+                self.tiles()?.tile(&p, &spec, level, z, x0 / l.tile_w, y0 / l.tile_h).map_err(RuntimeError::Invalid)?;
             return Ok(vec![kitchen_client::PreviewOutput {
                 name: "tile".into(),
                 ty: PortType::Image.contract(),
@@ -405,13 +420,22 @@ impl Runner for LucemRunner {
         let (catalog, _) = catalog(&self.scripts);
         let graph = match target {
             Target::Pipeline { pipeline } => pipeline.clone(),
-            Target::Op { op, params } if op.starts_with(&format!("{}:", recipes::NAMESPACE)) => {
-                saved.iter().find(|r| &r.op_id() == op).ok_or_else(|| RuntimeError::NotFound(format!("no recipe {op}")))?.pipeline_with(params).map_err(RuntimeError::Invalid)?
-            }
+            Target::Op { op, params } if op.starts_with(&format!("{}:", recipes::NAMESPACE)) => saved
+                .iter()
+                .find(|r| &r.op_id() == op)
+                .ok_or_else(|| RuntimeError::NotFound(format!("no recipe {op}")))?
+                .pipeline_with(params)
+                .map_err(RuntimeError::Invalid)?,
             Target::Op { op, params } => one_op(&catalog, op, params).map_err(RuntimeError::Invalid)?,
         };
-        let sources: BTreeMap<String, usize> = graph.sources.keys().enumerate().map(|(i, s)| (s.clone(), i.min(p.channels.len().saturating_sub(1)))).collect();
-        let slide_options = SlideOptions { level, sources, normalize: true, tile: DEFAULT_TILE, output: None, paths: BTreeMap::new() };
+        let sources: BTreeMap<String, usize> = graph
+            .sources
+            .keys()
+            .enumerate()
+            .map(|(i, s)| (s.clone(), i.min(p.channels.len().saturating_sub(1))))
+            .collect();
+        let slide_options =
+            SlideOptions { level, sources, normalize: true, tile: DEFAULT_TILE, output: None, paths: BTreeMap::new() };
         let graph_ = graph.clone();
         let out = self
             .target()
@@ -419,7 +443,8 @@ impl Runner for LucemRunner {
                 let mut slide = Slide::new(client.clone(), p, slide_options).map_err(|e| e.to_string())?;
                 let mut engine = contract::engine(&slide);
                 self.add_scripts(&mut engine)?;
-                let halo = contract::halo(&engine, &graph_, lucem_data::ImageDomain::downsample(&slide)).map_err(|e| e.to_string())?;
+                let halo = contract::halo(&engine, &graph_, lucem_data::ImageDomain::downsample(&slide))
+                    .map_err(|e| e.to_string())?;
                 lucem_data::ImageDomain::set_halo(&mut slide, halo);
                 let piece = slide.piece_for([z, y0, x0], [1, h, w], kitchen_engine::Context::NONE);
                 let values = contract::preview(&engine, &graph_, &slide, &piece).map_err(|e| e.to_string())?;
@@ -427,7 +452,13 @@ impl Runner for LucemRunner {
                 for (name, v) in values {
                     let Some((vh, vw)) = v.dims() else { continue };
                     let host = v.to_host(client).unwrap_or_default();
-                    out.push(kitchen_client::PreviewOutput { name, ty: v.port().contract(), dtype: "f32".into(), shape: vec![vh as u64, vw as u64], data: f32_bytes(&host) });
+                    out.push(kitchen_client::PreviewOutput {
+                        name,
+                        ty: v.port().contract(),
+                        dtype: "f32".into(),
+                        shape: vec![vh as u64, vw as u64],
+                        data: f32_bytes(&host),
+                    });
                 }
                 Ok(out)
             }))
@@ -436,11 +467,19 @@ impl Runner for LucemRunner {
         Ok(out)
     }
 
-    fn app_call(&self, folder: &Path, method: &str, body: serde_json::Value) -> Result<serde_json::Value, RuntimeError> {
+    fn app_call(
+        &self,
+        folder: &Path,
+        method: &str,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value, RuntimeError> {
         match method {
             "server.compute" => return Ok(self.compute()),
             "server.compute.set" => {
-                let name = body.get("backend").and_then(|v| v.as_str()).ok_or_else(|| RuntimeError::Invalid("server.compute.set: give the backend's name".into()))?;
+                let name = body
+                    .get("backend")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| RuntimeError::Invalid("server.compute.set: give the backend's name".into()))?;
                 let target = ComputeTarget::parse(name).map_err(|e| RuntimeError::Invalid(e.to_string()))?;
                 self.set_target(target).map_err(RuntimeError::Invalid)?;
                 return Ok(self.compute());
@@ -470,7 +509,10 @@ impl Runner for LucemRunner {
         let graph = match &job.target {
             Target::Pipeline { pipeline } => pipeline.clone(),
             Target::Op { op, params } if op.starts_with(&format!("{}:", recipes::NAMESPACE)) => {
-                let r = saved.iter().find(|r| &r.op_id() == op).ok_or_else(|| format!("no recipe {op} in {}", self.folder.display()))?;
+                let r = saved
+                    .iter()
+                    .find(|r| &r.op_id() == op)
+                    .ok_or_else(|| format!("no recipe {op} in {}", self.folder.display()))?;
                 recipe_channels = r.channels.clone();
                 r.pipeline_with(params)?
             }
@@ -575,7 +617,11 @@ pub fn local(folder: &Path, target: ComputeTarget, workers: usize) -> Result<(Lo
 
 /// Saves `recipe` in `folder` and adds it to `runtime`'s catalog: from then on it is an op of the
 /// folder's runtime (`recipe:<name>`). Its description, as added.
-pub fn save_recipe(runtime: &Local, folder: &Path, recipe: &recipes::Recipe) -> Result<kitchen_contract::OpSpec, String> {
+pub fn save_recipe(
+    runtime: &Local,
+    folder: &Path,
+    recipe: &recipes::Recipe,
+) -> Result<kitchen_contract::OpSpec, String> {
     let (catalog, _) = catalog(&scripts(folder));
     let spec = recipe.spec(&catalog)?;
     recipe.save(folder)?;

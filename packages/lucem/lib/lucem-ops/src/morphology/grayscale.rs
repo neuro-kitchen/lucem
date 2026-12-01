@@ -9,9 +9,9 @@ use cubecl::prelude::*;
 use lucem_core::element::ImageFloat;
 use lucem_core::memory::{DeviceArray, Workspace};
 
-use crate::core::{check, elementwise, PadMode, StructuringElement};
+use crate::core::{PadMode, StructuringElement, check, elementwise};
 use crate::error::OpsResult;
-use crate::filter::{max_filter_into, min_filter_into, OrderFilter};
+use crate::filter::{OrderFilter, max_filter_into, min_filter_into};
 
 /// Settings for grayscale morphological operations.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,11 +34,7 @@ impl GrayMorphology {
 
     fn mirrored_order_filter(&self, footprint: &StructuringElement) -> OrderFilter {
         let origins = self.origins.as_ref().map(|origs| {
-            origs
-                .iter()
-                .zip(footprint.dims())
-                .map(|(&o, &sz)| -o - i32::from(sz.is_multiple_of(2)))
-                .collect()
+            origs.iter().zip(footprint.dims()).map(|(&o, &sz)| -o - i32::from(sz.is_multiple_of(2))).collect()
         });
         OrderFilter { mode: self.mode, cval: self.cval, origins }
     }
@@ -80,14 +76,7 @@ pub fn dilate_into<F: ImageFloat>(
     ws: &mut Workspace,
 ) -> OpsResult<()> {
     let reflected = footprint.mirrored();
-    max_filter_into(
-        client,
-        input,
-        &reflected,
-        output,
-        &settings.mirrored_order_filter(footprint),
-        ws,
-    )
+    max_filter_into(client, input, &reflected, output, &settings.mirrored_order_filter(footprint), ws)
 }
 
 /// Grayscale dilation allocating `output`.

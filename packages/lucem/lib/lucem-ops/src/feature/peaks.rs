@@ -2,13 +2,13 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, cast, to_f64};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::peak_candidates_2d_kernel;
-use crate::core::{check, reduce, PadMode, StructuringElement};
+use crate::core::{PadMode, StructuringElement, check, reduce};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::order::{max_filter_into, OrderFilter};
+use crate::filter::order::{OrderFilter, max_filter_into};
 
 /// Settings for [`local_peaks`].
 #[derive(Debug, Clone, PartialEq)]
@@ -27,13 +27,7 @@ pub struct LocalPeaks {
 
 impl Default for LocalPeaks {
     fn default() -> Self {
-        Self {
-            min_distance: 1,
-            threshold_abs: None,
-            threshold_rel: None,
-            exclude_border: None,
-            num_peaks: None,
-        }
+        Self { min_distance: 1, threshold_abs: None, threshold_rel: None, exclude_border: None, num_peaks: None }
     }
 }
 
@@ -151,10 +145,7 @@ pub fn local_peaks<F: ImageFloat>(
             break;
         }
         for prev in &accepted {
-            let within_box = coord
-                .iter()
-                .zip(prev.iter())
-                .all(|(&c, &p)| c.abs_diff(p) <= min_d);
+            let within_box = coord.iter().zip(prev.iter()).all(|(&c, &p)| c.abs_diff(p) <= min_d);
             if within_box {
                 continue 'cand;
             }
@@ -180,12 +171,7 @@ mod tests {
         let peaks = local_peaks(
             client,
             &img,
-            &LocalPeaks {
-                min_distance: 2,
-                threshold_abs: Some(1.0),
-                exclude_border: Some(1),
-                ..LocalPeaks::default()
-            },
+            &LocalPeaks { min_distance: 2, threshold_abs: Some(1.0), exclude_border: Some(1), ..LocalPeaks::default() },
         )
         .unwrap();
         assert_eq!(peaks, vec![vec![3, 3], vec![7, 7]], "{}", client.name());

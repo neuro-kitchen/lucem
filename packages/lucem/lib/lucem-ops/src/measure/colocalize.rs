@@ -3,7 +3,7 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{colocalize_terms_kernel, manders_gated_terms_kernel};
@@ -48,11 +48,7 @@ pub fn pearson_r<F: ImageFloat>(
     let va = reduce::sum_min_max(client, &a2)?.sum;
     let vb = reduce::sum_min_max(client, &b2)?.sum;
     let denom = (va * vb).sqrt();
-    if denom <= f64::EPSILON {
-        Ok(0.0)
-    } else {
-        Ok((cov / denom).clamp(-1.0, 1.0))
-    }
+    if denom <= f64::EPSILON { Ok(0.0) } else { Ok((cov / denom).clamp(-1.0, 1.0)) }
 }
 
 /// Computes Manders' split colocalization coefficients `(M1, M2)`:
@@ -132,11 +128,7 @@ pub fn manders_overlap<F: ImageFloat>(
     let sum_a2 = reduce::sum_min_max(client, &a2)?.sum;
     let sum_b2 = reduce::sum_min_max(client, &b2)?.sum;
     let denom = (sum_a2 * sum_b2).sqrt();
-    if denom <= f64::EPSILON {
-        Ok(0.0)
-    } else {
-        Ok((sum_ab / denom).clamp(-1.0, 1.0))
-    }
+    if denom <= f64::EPSILON { Ok(0.0) } else { Ok((sum_ab / denom).clamp(-1.0, 1.0)) }
 }
 
 /// Computes the binary intersection (pixel-overlap) fraction $|A \cap B| / |A|$ between two binary
@@ -162,11 +154,7 @@ pub fn intersection_coeff<E: Numeric + CubeElement>(
             }
         }
     }
-    if count_a == 0 {
-        Ok(0.0)
-    } else {
-        Ok((both as f64) / (count_a as f64))
-    }
+    if count_a == 0 { Ok(0.0) } else { Ok((both as f64) / (count_a as f64)) }
 }
 
 #[cfg(test)]

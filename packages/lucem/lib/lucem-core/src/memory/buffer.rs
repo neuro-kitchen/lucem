@@ -18,7 +18,10 @@ use crate::element::ImageFloat;
 /// users are checked earlier with [`crate::compute::device_elements`], so this is a backstop against
 /// a silent wrap.
 pub fn bytes<E: CubeElement>(len: usize) -> usize {
-    assert!(len <= MAX_DEVICE_ELEMENTS, "device buffer of {len} elements exceeds the 32-bit index limit ({MAX_DEVICE_ELEMENTS})");
+    assert!(
+        len <= MAX_DEVICE_ELEMENTS,
+        "device buffer of {len} elements exceeds the 32-bit index limit ({MAX_DEVICE_ELEMENTS})"
+    );
     len.max(1) * size_of::<E>()
 }
 
@@ -80,7 +83,14 @@ pub fn filled<F: ImageFloat>(client: &Client, len: usize, value: F) -> Handle {
         let geom = LaunchGeometry::elementwise(client, len);
         // SAFETY: `out` holds `len` elements of `F`
         unsafe {
-            fill_kernel::launch::<F>(client, geom.cube_count, geom.cube_dim, BufferArg::from_raw_parts(out.clone(), len), value, len as u32);
+            fill_kernel::launch::<F>(
+                client,
+                geom.cube_count,
+                geom.cube_dim,
+                BufferArg::from_raw_parts(out.clone(), len),
+                value,
+                len as u32,
+            );
         }
     }
     out
@@ -115,7 +125,11 @@ pub async fn download_async<E: CubeElement>(client: &Client, handle: Handle) -> 
 }
 
 /// [`download_prefix`] without blocking (see [`download_async`]).
-pub async fn download_prefix_async<E: CubeElement>(client: &Client, handle: Handle, len: usize) -> Result<Vec<E>, String> {
+pub async fn download_prefix_async<E: CubeElement>(
+    client: &Client,
+    handle: Handle,
+    len: usize,
+) -> Result<Vec<E>, String> {
     let used = handle.size_in_used();
     let want = (len * size_of::<E>()) as u64;
     if want > used {

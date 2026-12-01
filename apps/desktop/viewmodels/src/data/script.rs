@@ -24,8 +24,8 @@
 //! — and is then built with `cargo`; the crates compile once, shared by every
 //! script.
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -498,7 +498,10 @@ pub fn scripts_dir(project: Option<&Path>) -> PathBuf {
 /// Writes a new script from the template, named `name_<n>.<ext>` (never over an existing file).
 pub fn new_script(dir: &Path, lang: Language) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let path = (1..10_000).map(|n| dir.join(format!("script_{n}.{}", lang.extension()))).find(|p| !p.exists()).ok_or("no free name")?;
+    let path = (1..10_000)
+        .map(|n| dir.join(format!("script_{n}.{}", lang.extension())))
+        .find(|p| !p.exists())
+        .ok_or("no free name")?;
     std::fs::write(&path, template(lang)).map_err(|e| e.to_string())?;
     Ok(path)
 }
@@ -554,8 +557,13 @@ pub fn read_npy(bytes: &[u8]) -> Result<HostArray, String> {
     if bytes.len() < 10 || &bytes[..6] != b"\x93NUMPY" {
         return Err("not a .npy file".into());
     }
-    let (hlen, start) = if bytes[6] == 1 { (u16::from_le_bytes([bytes[8], bytes[9]]) as usize, 10) } else { (u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize, 12) };
-    let header = std::str::from_utf8(bytes.get(start..start + hlen).ok_or("short .npy header")?).map_err(|e| e.to_string())?;
+    let (hlen, start) = if bytes[6] == 1 {
+        (u16::from_le_bytes([bytes[8], bytes[9]]) as usize, 10)
+    } else {
+        (u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize, 12)
+    };
+    let header =
+        std::str::from_utf8(bytes.get(start..start + hlen).ok_or("short .npy header")?).map_err(|e| e.to_string())?;
     let field = |key: &str| header.split(&format!("'{key}':")).nth(1).map(str::trim);
     let descr = field("descr").and_then(|d| d.split('\'').nth(1)).ok_or("no dtype")?.to_string();
     if field("fortran_order").is_some_and(|f| f.starts_with("True")) {
@@ -615,7 +623,10 @@ fn rustc() -> PathBuf {
 
 /// The cache folder of compiled Rust scripts and results.
 fn cache_dir() -> PathBuf {
-    let base = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache"))).unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .unwrap_or_else(std::env::temp_dir);
     base.join("lucem").join("scripts")
 }
 
@@ -652,7 +663,9 @@ pub fn read_crates(text: &str) -> Result<Vec<String>, String> {
         let l = line.trim_start();
         let l = l.strip_prefix("//").or_else(|| l.strip_prefix('#')).unwrap_or("").trim();
         let Some(r) = l.strip_prefix("lucem:").map(str::trim).and_then(|r| r.strip_prefix("crate ")) else { continue };
-        let (name, spec) = r.split_once('=').ok_or_else(|| format!("line {}: a crate is `crate NAME = \"VERSION\"`: {line:?}", i + 1))?;
+        let (name, spec) = r
+            .split_once('=')
+            .ok_or_else(|| format!("line {}: a crate is `crate NAME = \"VERSION\"`: {line:?}", i + 1))?;
         let name = name.trim();
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
             return Err(format!("line {}: {name:?} is not a crate name", i + 1));
@@ -682,13 +695,19 @@ fn compile_rust(source: &str, crates: &[String]) -> Result<PathBuf, String> {
         if let Some(d) = crate::data::tools::rust_dir() {
             c.current_dir(d);
         }
-        run_program(c.args(["--edition", "2021", "-O", "--crate-name", "lucem_script", "-o"]).arg(&bin).arg(&src), "rustc")?;
+        run_program(
+            c.args(["--edition", "2021", "-O", "--crate-name", "lucem_script", "-o"]).arg(&bin).arg(&src),
+            "rustc",
+        )?;
         return Ok(bin);
     }
     let package = format!("lucem_script_{id}");
     std::fs::create_dir_all(dir.join("src")).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("src").join("main.rs"), source).map_err(|e| e.to_string())?;
-    let manifest = format!("[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{}\n\n[workspace]\n", crates.join("\n"));
+    let manifest = format!(
+        "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{}\n\n[workspace]\n",
+        crates.join("\n")
+    );
     std::fs::write(dir.join("Cargo.toml"), manifest).map_err(|e| e.to_string())?;
     let target = cache_dir().join("target");
     let mut c = Command::new(cargo());
@@ -696,9 +715,16 @@ fn compile_rust(source: &str, crates: &[String]) -> Result<PathBuf, String> {
     if let Some(d) = crate::data::tools::rust_dir() {
         c.current_dir(d);
     }
-    run_program(c.args(["build", "--release", "--quiet", "--manifest-path"]).arg(dir.join("Cargo.toml")).env("CARGO_TARGET_DIR", &target), "cargo")?;
+    run_program(
+        c.args(["build", "--release", "--quiet", "--manifest-path"])
+            .arg(dir.join("Cargo.toml"))
+            .env("CARGO_TARGET_DIR", &target),
+        "cargo",
+    )?;
     let built = target.join("release").join(if cfg!(windows) { format!("{package}.exe") } else { package });
-    std::fs::rename(&built, &bin).or_else(|_| std::fs::copy(&built, &bin).map(|_| ())).map_err(|e| format!("{}: {e}", crate::domain::paths::short_path(&built)))?;
+    std::fs::rename(&built, &bin)
+        .or_else(|_| std::fs::copy(&built, &bin).map(|_| ()))
+        .map_err(|e| format!("{}: {e}", crate::domain::paths::short_path(&built)))?;
     Ok(bin)
 }
 
@@ -789,7 +815,8 @@ np.save(folder + "/output.npy", np.ascontiguousarray(np.asarray(out).astype(dtyp
 "#;
 
 pub use crate::data::python_worker::{
-    ensure_managed_venv, managed_venvs_dir, restart_python_workers, run_in_warm_worker, set_warm_workers_enabled, warm_worker_count, warm_workers_enabled,
+    ensure_managed_venv, managed_venvs_dir, restart_python_workers, run_in_warm_worker, set_warm_workers_enabled,
+    warm_worker_count, warm_workers_enabled,
 };
 
 /// Results of script nodes by (file, its version, inputs, numbers): a camera move does not run
@@ -800,9 +827,16 @@ fn results_cache() -> &'static Mutex<HashMap<u64, HostArray>> {
 }
 
 /// Runs the script node at `path` on `inputs` (by name) with `params`, giving its output.
-pub fn run_node(path: &Path, inputs: &[(String, PortType, HostArray)], params: &[ScriptParam], output: PortType) -> Result<HostArray, String> {
-    let lang = Language::of(path).ok_or_else(|| format!("{}: a script is a .py or .rs file", crate::domain::paths::short_path(&path)))?;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", crate::domain::paths::short_path(&path)))?;
+pub fn run_node(
+    path: &Path,
+    inputs: &[(String, PortType, HostArray)],
+    params: &[ScriptParam],
+    output: PortType,
+) -> Result<HostArray, String> {
+    let lang = Language::of(path)
+        .ok_or_else(|| format!("{}: a script is a .py or .rs file", crate::domain::paths::short_path(&path)))?;
+    let text =
+        std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", crate::domain::paths::short_path(&path)))?;
     let mut h = DefaultHasher::new();
     (path, &text).hash(&mut h);
     for (n, _, a) in inputs {
@@ -822,7 +856,8 @@ pub fn run_node(path: &Path, inputs: &[(String, PortType, HostArray)], params: &
     let dir = scratch()?;
     let mut meta = String::new();
     for (name, port, a) in inputs {
-        std::fs::write(dir.join(format!("{name}.npy")), npy_bytes(a, *port != PortType::Image)).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join(format!("{name}.npy")), npy_bytes(a, *port != PortType::Image))
+            .map_err(|e| e.to_string())?;
         meta.push_str(&format!("input {name}\n"));
     }
     for p in params {
@@ -863,7 +898,8 @@ pub fn run_node(path: &Path, inputs: &[(String, PortType, HostArray)], params: &
             }
             Language::Rust => {
                 let abs = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
-                let source = RUST_PRELUDE.replace("__USER_FILE__", &abs.to_string_lossy().replace('\\', "\\\\")) + &format!("\n// {:x}\n", key_of(&text));
+                let source = RUST_PRELUDE.replace("__USER_FILE__", &abs.to_string_lossy().replace('\\', "\\\\"))
+                    + &format!("\n// {:x}\n", key_of(&text));
                 let bin = compile_rust(&source, &read_crates(&text)?)?;
                 run_program(Command::new(bin).arg(&dir), &name)?;
             }
@@ -1006,8 +1042,12 @@ fn main() {
 /// Starter code for a table cell.
 pub fn table_template(lang: Language) -> &'static str {
     match lang {
-        Language::Python => "# `df` is the table (Polars, else pandas). Leave the result in `df` (or `result`).\ndf = df.filter(pl.col(\"class\") == \"Region\") if \"pl\" in dir() else df\n",
-        Language::Rust => "// `df` is a Table: df.num(\"col\"), df.text(\"col\"), df.filter(&keep), df.with_num(name, v), df.sort_by(name, desc).\nlet keep: Vec<bool> = df.text(\"class\").iter().map(|c| c == \"Region\").collect();\ndf = df.filter(&keep);\n",
+        Language::Python => {
+            "# `df` is the table (Polars, else pandas). Leave the result in `df` (or `result`).\ndf = df.filter(pl.col(\"class\") == \"Region\") if \"pl\" in dir() else df\n"
+        }
+        Language::Rust => {
+            "// `df` is a Table: df.num(\"col\"), df.text(\"col\"), df.filter(&keep), df.with_num(name, v), df.sort_by(name, desc).\nlet keep: Vec<bool> = df.text(\"class\").iter().map(|c| c == \"Region\").collect();\ndf = df.filter(&keep);\n"
+        }
     }
 }
 
@@ -1181,7 +1221,11 @@ pub fn error_lines(file: &str, text: &str) -> Vec<(usize, String)> {
         if let Some(rest) = t.strip_prefix("File \"")
             && let Some((path, tail)) = rest.split_once('"')
             && path.ends_with(file)
-            && let Some(n) = tail.split("line ").nth(1).and_then(|s| s.split(|c: char| !c.is_ascii_digit()).next()).and_then(|s| s.parse::<usize>().ok())
+            && let Some(n) = tail
+                .split("line ")
+                .nth(1)
+                .and_then(|s| s.split(|c: char| !c.is_ascii_digit()).next())
+                .and_then(|s| s.parse::<usize>().ok())
         {
             out.push((n, last.clone()));
         }
@@ -1191,7 +1235,12 @@ pub fn error_lines(file: &str, text: &str) -> Vec<(usize, String)> {
             && (path.ends_with(file) || path.ends_with("main.rs"))
             && let Some(n) = pos.split(':').next().and_then(|s| s.parse::<usize>().ok())
         {
-            let msg = lines[..i].iter().rev().find(|p| p.trim_start().starts_with("error")).map(|p| p.trim().to_string()).unwrap_or_else(|| last.clone());
+            let msg = lines[..i]
+                .iter()
+                .rev()
+                .find(|p| p.trim_start().starts_with("error"))
+                .map(|p| p.trim().to_string())
+                .unwrap_or_else(|| last.clone());
             out.push((n, msg));
         }
     }

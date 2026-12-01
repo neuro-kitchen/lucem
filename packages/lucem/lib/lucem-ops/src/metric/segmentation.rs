@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, to_f64};
 use lucem_core::memory::DeviceArray;
 
 use super::kernels::{invert_binary_mask_kernel, mask_at_edt_kernel};
@@ -67,16 +67,14 @@ pub fn hausdorff<A: Numeric + CubeElement, B: Numeric + CubeElement>(
         );
     }
 
-    let stats_inv_a = reduce::sum_min_max(client, &DeviceArray::from_host(
+    let stats_inv_a = reduce::sum_min_max(
         client,
-        shape.clone(),
-        inv_a.to_host(client).into_iter().map(|v| v as f32).collect(),
-    )?)?;
-    let stats_inv_b = reduce::sum_min_max(client, &DeviceArray::from_host(
+        &DeviceArray::from_host(client, shape.clone(), inv_a.to_host(client).into_iter().map(|v| v as f32).collect())?,
+    )?;
+    let stats_inv_b = reduce::sum_min_max(
         client,
-        shape.clone(),
-        inv_b.to_host(client).into_iter().map(|v| v as f32).collect(),
-    )?)?;
+        &DeviceArray::from_host(client, shape.clone(), inv_b.to_host(client).into_iter().map(|v| v as f32).collect())?,
+    )?;
 
     let count_a = n.saturating_sub(stats_inv_a.sum.round() as usize);
     let count_b = n.saturating_sub(stats_inv_b.sum.round() as usize);
@@ -143,20 +141,12 @@ pub fn hausdorff_pair<A: Numeric + CubeElement, B: Numeric + CubeElement>(
     let strides = mask_a.shape().strides();
     let ndim = dims.len();
 
-    let to_coords = |idx: usize| -> Vec<usize> {
-        (0..ndim).map(|d| (idx / strides[d]) % dims[d]).collect()
-    };
+    let to_coords = |idx: usize| -> Vec<usize> { (0..ndim).map(|d| (idx / strides[d]) % dims[d]).collect() };
 
-    let pts_a: Vec<(usize, Vec<usize>)> = flags_a
-        .iter()
-        .enumerate()
-        .filter(|&(_i, &f)| f != 0).map(|(i, &_f)| (i, to_coords(i)))
-        .collect();
-    let pts_b: Vec<(usize, Vec<usize>)> = flags_b
-        .iter()
-        .enumerate()
-        .filter(|&(_i, &f)| f != 0).map(|(i, &_f)| (i, to_coords(i)))
-        .collect();
+    let pts_a: Vec<(usize, Vec<usize>)> =
+        flags_a.iter().enumerate().filter(|&(_i, &f)| f != 0).map(|(i, &_f)| (i, to_coords(i))).collect();
+    let pts_b: Vec<(usize, Vec<usize>)> =
+        flags_b.iter().enumerate().filter(|&(_i, &f)| f != 0).map(|(i, &_f)| (i, to_coords(i))).collect();
 
     if pts_a.is_empty() || pts_b.is_empty() {
         return Ok(None);
@@ -256,11 +246,7 @@ pub fn adapted_rand(
     }
 
     if total == 0 {
-        return Ok(AdaptedRandResult {
-            error: 0.0,
-            precision: 1.0,
-            recall: 1.0,
-        });
+        return Ok(AdaptedRandResult { error: 0.0, precision: 1.0, recall: 1.0 });
     }
 
     let n = total as f64;
@@ -271,16 +257,8 @@ pub fn adapted_rand(
     let precision = if sum_tj2 > 0.0 { sum_pij2 / sum_tj2 } else { 0.0 };
     let recall = if sum_si2 > 0.0 { sum_pij2 / sum_si2 } else { 0.0 };
     let denom = precision + recall;
-    let fscore = if denom > 0.0 {
-        2.0 * precision * recall / denom
-    } else {
-        0.0
-    };
-    Ok(AdaptedRandResult {
-        error: 1.0 - fscore,
-        precision,
-        recall,
-    })
+    let fscore = if denom > 0.0 { 2.0 * precision * recall / denom } else { 0.0 };
+    Ok(AdaptedRandResult { error: 1.0 - fscore, precision, recall })
 }
 
 /// Computes Meilă's (2003) Variation of Information `(false_splits, false_merges)` in bits
@@ -349,10 +327,7 @@ pub fn mutual_info<F: ImageFloat>(
         return Err(OpsError::EmptyInput("mutual_info"));
     }
     if bins < 2 {
-        return Err(OpsError::InvalidParameter {
-            name: "bins",
-            reason: format!("bins must be >= 2, got {bins}"),
-        });
+        return Err(OpsError::InvalidParameter { name: "bins", reason: format!("bins must be >= 2, got {bins}") });
     }
 
     let stats_a = reduce::sum_min_max(client, image_a)?;
@@ -391,19 +366,15 @@ pub fn mutual_info<F: ImageFloat>(
     let ha = entropy(&marg_a);
     let hb = entropy(&marg_b);
     let hab = entropy(&joint);
-    if hab <= f64::EPSILON {
-        Ok(2.0)
-    } else {
-        Ok((ha + hb) / hab)
-    }
+    if hab <= f64::EPSILON { Ok(2.0) } else { Ok((ha + hb) / hab) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::{assert_close, runtime_test, sample_f64};
-    use lucem_core::element::cast_all;
     use lucem_core::Shape;
+    use lucem_core::element::cast_all;
 
     fn segmentation_metrics_match_analytic_cases(client: &Client) {
         #[rustfmt::skip]

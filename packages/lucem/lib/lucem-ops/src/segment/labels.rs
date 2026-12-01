@@ -5,14 +5,13 @@
 use std::collections::BTreeSet;
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
-use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast};
+use lucem_core::memory::DeviceArray;
 
 use super::kernels::{
-    find_boundaries_2d_kernel, join_pair_key_kernel,
-    mark_boundaries_gray_kernel, mark_boundaries_rgb_kernel,
+    find_boundaries_2d_kernel, join_pair_key_kernel, mark_boundaries_gray_kernel, mark_boundaries_rgb_kernel,
 };
 use crate::core::components::relabel_sequential;
 
@@ -52,7 +51,12 @@ pub fn expand_labels(
 /// [`expand_labels`] on labels already on the host (`dims`: their shape, C order): the exact
 /// nearest-label transform (separable, every line in parallel) and the gather in one pass, with
 /// no device round trip — what cell detection uses, whose labels are on the host.
-pub fn expand_labels_host(labels: &[u32], dims: &[usize], distance: f64, spacing: Option<&[f64]>) -> OpsResult<Vec<u32>> {
+pub fn expand_labels_host(
+    labels: &[u32],
+    dims: &[usize],
+    distance: f64,
+    spacing: Option<&[f64]>,
+) -> OpsResult<Vec<u32>> {
     use rayon::prelude::*;
     if distance < 0.0 || !distance.is_finite() {
         return Err(OpsError::InvalidParameter {
@@ -80,7 +84,15 @@ pub fn expand_labels_host(labels: &[u32], dims: &[usize], distance: f64, spacing
     Ok(labels
         .par_iter()
         .enumerate()
-        .map(|(i, &l)| if l != 0 { l } else if d2[i] <= max { labels[site[i] as usize] } else { 0 })
+        .map(|(i, &l)| {
+            if l != 0 {
+                l
+            } else if d2[i] <= max {
+                labels[site[i] as usize]
+            } else {
+                0
+            }
+        })
         .collect())
 }
 
@@ -317,9 +329,7 @@ mod tests {
         assert_eq!(expanded[9], 2);
 
         // find_boundaries and mark_boundaries
-        let bounds = find_boundaries(client, &cleared_dev, 1, BoundaryMode::Inner, 0)
-            .unwrap()
-            .to_host(client);
+        let bounds = find_boundaries(client, &cleared_dev, 1, BoundaryMode::Inner, 0).unwrap().to_host(client);
         assert_eq!(bounds[5], 1);
         assert_eq!(bounds[0], 0);
 
@@ -410,12 +420,20 @@ mod tests {
             for i in 0..n {
                 assert_eq!(got[i] == 0, want[i] == 0, "{dims:?}: pixel {i} labelled or not");
                 if labels[i] == 0 && got[i] != want[i] {
-                    assert_eq!(nearest_of(i, got[i]), nearest_of(i, want[i]), "{dims:?}: pixel {i} took a farther label");
+                    assert_eq!(
+                        nearest_of(i, got[i]),
+                        nearest_of(i, want[i]),
+                        "{dims:?}: pixel {i} took a farther label"
+                    );
                 }
             }
         }
         assert!(super::expand_labels_host(&[1, 0], &[3], 1.0, None).is_err(), "dims that do not fit");
-        assert_eq!(super::expand_labels_host(&[0, 0, 0], &[3], 5.0, None).unwrap(), [0, 0, 0], "no labels: nothing to grow");
+        assert_eq!(
+            super::expand_labels_host(&[0, 0, 0], &[3], 5.0, None).unwrap(),
+            [0, 0, 0],
+            "no labels: nothing to grow"
+        );
     }
 
     /// A 2048 × 2048 tile with ~10 000 nuclei grown by 10 px (cell detection's): fast enough to

@@ -2,16 +2,16 @@
 
 use cubecl::prelude::*;
 use lucem_core::{
-    compute::LaunchGeometry,
-    element::{cast, ImageFloat},
-    memory::DeviceArray,
     Shape,
+    compute::LaunchGeometry,
+    element::{ImageFloat, cast},
+    memory::DeviceArray,
 };
 
 use crate::{core::check, error::OpsResult};
 
 use super::{
-    kernels::delta::{cie76_kernel, ciede2000_kernel, ciede94_kernel, cmc_kernel},
+    kernels::delta::{cie76_kernel, ciede94_kernel, ciede2000_kernel, cmc_kernel},
     space::check_rgb_shape,
 };
 

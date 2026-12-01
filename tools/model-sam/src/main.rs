@@ -66,7 +66,13 @@ impl ModelFamily for Family {
         }
         let rgb = std::fs::read(&image.path).map_err(|e| format!("{}: {e}", image.path))?;
         if rgb.len() != image.len() {
-            return Err(format!("{} holds {} bytes, not {} × {} × 3", image.path, rgb.len(), image.width, image.height));
+            return Err(format!(
+                "{} holds {} bytes, not {} × {} × 3",
+                image.path,
+                rgb.len(),
+                image.width,
+                image.height
+            ));
         }
         progress("segmenting", None);
         let (cands, encode_ms, decode_ms) =

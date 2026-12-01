@@ -1,8 +1,8 @@
 //! The CubeCL device: the one chosen in Settings, else `LUCEM_BACKEND` (wgpu, cuda, cpu), else the
 //! first compiled in; the CPU when the chosen one does not start.
 
-use lucem_core::cubecl::prelude::Client;
 use lucem_core::ComputeTarget;
+use lucem_core::cubecl::prelude::Client;
 
 pub struct Device {
     pub client: Client,
@@ -16,13 +16,18 @@ impl Device {
     /// thread).
     pub fn discover(preferred: Option<&str>) -> Result<Self, String> {
         // A runtime without its driver is never opened (it would panic on its device thread)
-        let chosen = preferred.filter(|p| !p.is_empty()).and_then(|p| ComputeTarget::parse(p).ok()).filter(|t| t.is_usable());
+        let chosen =
+            preferred.filter(|p| !p.is_empty()).and_then(|p| ComputeTarget::parse(p).ok()).filter(|t| t.is_usable());
         let target = chosen.or_else(|| ComputeTarget::from_env().ok()).unwrap_or(ComputeTarget::Cpu);
         let (target, client) = match target.client() {
             Ok(c) => (target, c),
             Err(_) => (ComputeTarget::Cpu, ComputeTarget::Cpu.client().map_err(|e| format!("no compute device: {e}"))?),
         };
-        let fallback = preferred.filter(|p| !p.is_empty()).and_then(|p| ComputeTarget::parse(p).ok()).filter(|t| *t != target).map(|t| format!(" ({} chosen: {})", t.name().to_uppercase(), t.unusable_reason().unwrap_or("not usable")));
+        let fallback = preferred
+            .filter(|p| !p.is_empty())
+            .and_then(|p| ComputeTarget::parse(p).ok())
+            .filter(|t| *t != target)
+            .map(|t| format!(" ({} chosen: {})", t.name().to_uppercase(), t.unusable_reason().unwrap_or("not usable")));
         // Model plugins run on the same runtime: a second GPU runtime beside the app's would share
         // the GPU's memory with it and run out (the plugins have no ROCm build: their default then)
         lucem_ml::set_plugin_runtime((target != ComputeTarget::Hip).then(|| target.name()));
@@ -53,7 +58,9 @@ mod tests {
                 assert!(!d.label.starts_with(opened), "{name} opened without its driver: {}", d.label);
                 assert!(d.label.contains("chosen"), "the fallback is said: {}", d.label);
             }
-            let a = lucem_core::memory::DeviceArray::<f32>::from_host(&d.client, lucem_core::Shape::new([4]), vec![2.0; 4]).unwrap();
+            let a =
+                lucem_core::memory::DeviceArray::<f32>::from_host(&d.client, lucem_core::Shape::new([4]), vec![2.0; 4])
+                    .unwrap();
             assert_eq!(a.to_host(&d.client), vec![2.0; 4], "{}", d.label);
         }
     }

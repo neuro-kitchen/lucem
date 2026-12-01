@@ -16,7 +16,10 @@ lucem autotune [--runtime NAME] [--sides 256,1024,2048] [--operators-only | --mo
 pub fn autotune(mut args: Args) -> Result<(), String> {
     let runtime = args.take_value("--runtime")?;
     let sides: Vec<usize> = match args.take_value("--sides")? {
-        Some(v) => v.split(',').map(|x| x.trim().parse::<usize>().map_err(|e| format!("--sides {x:?}: {e}"))).collect::<Result<_, _>>()?,
+        Some(v) => v
+            .split(',')
+            .map(|x| x.trim().parse::<usize>().map_err(|e| format!("--sides {x:?}: {e}")))
+            .collect::<Result<_, _>>()?,
         None => lucem_operations::autotune::DEFAULT_SIDES.to_vec(),
     };
     let operators = !args.take_flag("--models-only");
@@ -25,7 +28,12 @@ pub fn autotune(mut args: Args) -> Result<(), String> {
     if !operators && !models {
         return Err(format!("--operators-only and --models-only exclude each other\n\nusage:\n{USAGE}"));
     }
-    let targets: Vec<ComputeTarget> = match runtime.or_else(|| lucem_core::compute::env::env_value_or(lucem_core::compute::env::BACKEND, lucem_core::compute::env::RUNTIME)).filter(|r| !r.trim().is_empty()) {
+    let targets: Vec<ComputeTarget> = match runtime
+        .or_else(|| {
+            lucem_core::compute::env::env_value_or(lucem_core::compute::env::BACKEND, lucem_core::compute::env::RUNTIME)
+        })
+        .filter(|r| !r.trim().is_empty())
+    {
         Some(name) => vec![ComputeTarget::parse(&name).and_then(ComputeTarget::checked).map_err(|e| e.to_string())?],
         None => ComputeTarget::ALL.into_iter().filter(|t| t.is_available() && t.unusable_reason().is_none()).collect(),
     };
@@ -38,7 +46,9 @@ pub fn autotune(mut args: Args) -> Result<(), String> {
                 println!("skip {name}: no device here");
                 continue;
             };
-            let s = lucem_operations::autotune::autotune(&client, &sides, |done, total, tag| eprint!("\r{name}: operators {done}/{total} ({tag})                    "));
+            let s = lucem_operations::autotune::autotune(&client, &sides, |done, total, tag| {
+                eprint!("\r{name}: operators {done}/{total} ({tag})                    ")
+            });
             eprintln!();
             println!("ok {name}: {} operator runs in {:.0} s", s.runs - s.failed.len(), s.seconds);
             for (tag, side, why) in &s.failed {

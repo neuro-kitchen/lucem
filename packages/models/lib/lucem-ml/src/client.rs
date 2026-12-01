@@ -76,9 +76,15 @@ impl PluginProcess {
     }
 
     /// Sends a request and reads events until its answer; `progress` sees the progress events.
-    pub fn request(&mut self, req: &Request, progress: &mut dyn FnMut(&str, Option<f32>)) -> Result<serde_json::Value, String> {
+    pub fn request(
+        &mut self,
+        req: &Request,
+        progress: &mut dyn FnMut(&str, Option<f32>),
+    ) -> Result<serde_json::Value, String> {
         let line = serde_json::to_string(req).map_err(|e| e.to_string())?;
-        writeln!(self.stdin, "{line}").and_then(|_| self.stdin.flush()).map_err(|e| format!("{}: {e}", self.program))?;
+        writeln!(self.stdin, "{line}")
+            .and_then(|_| self.stdin.flush())
+            .map_err(|e| format!("{}: {e}", self.program))?;
         loop {
             let mut buf = String::new();
             let n = self.stdout.read_line(&mut buf).map_err(|e| e.to_string())?;
@@ -127,7 +133,9 @@ mod tests {
     fn a_server_follows_the_runtime_chosen() {
         let program = fake_plugin();
         let mut slot = None;
-        let ask = |slot: &mut Option<PluginProcess>| PluginProcess::ensure(slot, &program).unwrap().request(&Request::Info, &mut |_, _| {}).unwrap();
+        let ask = |slot: &mut Option<PluginProcess>| {
+            PluginProcess::ensure(slot, &program).unwrap().request(&Request::Info, &mut |_, _| {}).unwrap()
+        };
         set_plugin_runtime(Some("cuda"));
         assert_eq!(ask(&mut slot), "cuda");
         let pid = slot.as_ref().unwrap().child.id();

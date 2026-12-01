@@ -3,17 +3,17 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{
-    ilk_solve_2x2_kernel, ilk_tensor_rhs_2d_kernel, tvl1_dual_update_2d_kernel,
-    tvl1_primal_threshold_2d_kernel, warp_bilinear_grad_2d_kernel,
+    ilk_solve_2x2_kernel, ilk_tensor_rhs_2d_kernel, tvl1_dual_update_2d_kernel, tvl1_primal_threshold_2d_kernel,
+    warp_bilinear_grad_2d_kernel,
 };
-use crate::core::{check, elementwise, PadMode};
+use crate::core::{PadMode, check, elementwise};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::box_blur::{box_blur_into, BoxBlur};
-use crate::filter::gaussian::{gaussian_blur_into, GaussianBlur};
+use crate::filter::box_blur::{BoxBlur, box_blur_into};
+use crate::filter::gaussian::{GaussianBlur, gaussian_blur_into};
 
 /// Dense 2-D displacement vector field `(vy, vx)` mapping coordinates `(y, x)` in `reference` to
 /// `(y + vy[y, x], x + vx[y, x])` in `moving`.
@@ -39,11 +39,7 @@ pub struct IlkFlow {
 
 impl Default for IlkFlow {
     fn default() -> Self {
-        Self {
-            radius: 7,
-            num_warp: 8,
-            gaussian: false,
-        }
+        Self { radius: 7, num_warp: 8, gaussian: false }
     }
 }
 
@@ -65,26 +61,12 @@ fn smooth_window_into<F: ImageFloat>(
             src,
             &[sigma],
             dst,
-            &GaussianBlur {
-                mode: PadMode::Nearest,
-                radii: Some(vec![radius]),
-                ..Default::default()
-            },
+            &GaussianBlur { mode: PadMode::Nearest, radii: Some(vec![radius]), ..Default::default() },
             ws,
         )
     } else {
         let win = 2 * radius + 1;
-        box_blur_into(
-            client,
-            src,
-            &[win],
-            dst,
-            &BoxBlur {
-                mode: PadMode::Nearest,
-                ..Default::default()
-            },
-            ws,
-        )
+        box_blur_into(client, src, &[win], dst, &BoxBlur { mode: PadMode::Nearest, ..Default::default() }, ws)
     }
 }
 
@@ -105,10 +87,7 @@ pub fn ilk_flow_into<F: ImageFloat>(
     check::not_aliased(vy_out, vx_out)?;
     check::ndim_in("ilk_flow", reference.shape(), &[2], "2")?;
     if settings.num_warp == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "num_warp",
-            reason: "num_warp must be >= 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "num_warp", reason: "num_warp must be >= 1".to_string() });
     }
     if reference.is_empty() {
         return Ok(());
@@ -226,12 +205,7 @@ pub struct Tvl1Flow {
 
 impl Default for Tvl1Flow {
     fn default() -> Self {
-        Self {
-            attachment: 15.0,
-            tightness: 0.3,
-            num_warp: 5,
-            num_iter: 30,
-        }
+        Self { attachment: 15.0, tightness: 0.3, num_warp: 5, num_iter: 30 }
     }
 }
 
@@ -329,18 +303,11 @@ pub fn tvl1_flow_into<F: ImageFloat>(
         }
 
         for _ in 0..settings.num_iter {
-            let (vy_in, vx_in, vy_nxt, vx_nxt, py_yi, py_xi, px_yi, px_xi, py_yo, py_xo, px_yo, px_xo) =
-                if ping {
-                    (
-                        &vy_a, &vx_a, &vy_b, &vx_b, &py_y_a, &py_x_a, &px_y_a, &px_x_a, &py_y_b,
-                        &py_x_b, &px_y_b, &px_x_b,
-                    )
-                } else {
-                    (
-                        &vy_b, &vx_b, &vy_a, &vx_a, &py_y_b, &py_x_b, &px_y_b, &px_x_b, &py_y_a,
-                        &py_x_a, &px_y_a, &px_x_a,
-                    )
-                };
+            let (vy_in, vx_in, vy_nxt, vx_nxt, py_yi, py_xi, px_yi, px_xi, py_yo, py_xo, px_yo, px_xo) = if ping {
+                (&vy_a, &vx_a, &vy_b, &vx_b, &py_y_a, &py_x_a, &px_y_a, &px_x_a, &py_y_b, &py_x_b, &px_y_b, &px_x_b)
+            } else {
+                (&vy_b, &vx_b, &vy_a, &vx_a, &py_y_b, &py_x_b, &px_y_b, &px_x_b, &py_y_a, &py_x_a, &px_y_a, &px_x_a)
+            };
             unsafe {
                 tvl1_primal_threshold_2d_kernel::launch::<F>(
                     client,
@@ -410,8 +377,8 @@ pub fn tvl1_flow<F: ImageFloat>(
 mod tests {
     use super::*;
     use crate::test_support::{assert_close, runtime_test};
-    use lucem_core::element::cast_all;
     use lucem_core::Shape;
+    use lucem_core::element::cast_all;
 
     fn ilk_and_tvl1_track_gaussian_blob_translation(client: &Client) {
         let h = 21usize;
@@ -435,17 +402,7 @@ mod tests {
 
         // img1(y, x) = img0(y - 0.8, x - 1.2), so img1(y + 0.8, x + 1.2) = img0(y, x). The flow warps
         // the moving image onto the reference (scikit-image's convention): (vy, vx) = (+0.8, +1.2)
-        let ilk = ilk_flow(
-            client,
-            &ref_dev,
-            &mov_dev,
-            &IlkFlow {
-                radius: 5,
-                num_warp: 8,
-                gaussian: true,
-            },
-        )
-        .unwrap();
+        let ilk = ilk_flow(client, &ref_dev, &mov_dev, &IlkFlow { radius: 5, num_warp: 8, gaussian: true }).unwrap();
         let center = 10 * w + 10;
         let ilk_vy = ilk.vy.to_host(client)[center];
         let ilk_vx = ilk.vx.to_host(client)[center];
@@ -455,12 +412,7 @@ mod tests {
             client,
             &ref_dev,
             &mov_dev,
-            &Tvl1Flow {
-                attachment: 20.0,
-                tightness: 0.3,
-                num_warp: 6,
-                num_iter: 40,
-            },
+            &Tvl1Flow { attachment: 20.0, tightness: 0.3, num_warp: 6, num_iter: 40 },
         )
         .unwrap();
         let tv_vy = tvl1.vy.to_host(client)[center];

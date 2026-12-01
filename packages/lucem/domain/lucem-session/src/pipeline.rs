@@ -17,8 +17,8 @@
 use std::collections::BTreeMap;
 
 use kitchen_contract::{Catalog, Edge, Endpoint, Node, ParamValue, Pipeline, Type};
-use lucem_operations::contract::{op_id, op_of, output_name};
 use lucem_operations::PortType;
+use lucem_operations::contract::{op_id, op_of, output_name};
 
 use crate::graph::{EdgeDoc, GraphDoc, GraphNode, NodeKind, Roi, ScriptParam, ScriptPort, ViewStyle};
 
@@ -32,14 +32,18 @@ pub const MODEL: &str = "model:";
 /// A word of a source name: `s` itself when it is letters and digits starting with a letter
 /// other than `x`, else `x` and its bytes in hex.
 fn word(s: &str) -> String {
-    let plain = s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() && c != 'x') && s.chars().all(|c| c.is_ascii_alphanumeric());
+    let plain = s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() && c != 'x')
+        && s.chars().all(|c| c.is_ascii_alphanumeric());
     if plain { s.to_string() } else { format!("x{}", s.bytes().map(|b| format!("{b:02x}")).collect::<String>()) }
 }
 
 fn unword(w: &str) -> Option<String> {
     match w.strip_prefix('x') {
         Some(hex) => {
-            let bytes: Option<Vec<u8>> = (0..hex.len()).step_by(2).map(|i| hex.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok())).collect();
+            let bytes: Option<Vec<u8>> = (0..hex.len())
+                .step_by(2)
+                .map(|i| hex.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok()))
+                .collect();
             String::from_utf8(bytes?).ok()
         }
         None => Some(w.to_string()),
@@ -92,7 +96,11 @@ fn output_port(kind: &NodeKind) -> Option<String> {
 
 fn op_params(op: &lucem_operations::Op) -> BTreeMap<String, ParamValue> {
     match serde_json::to_value(op) {
-        Ok(serde_json::Value::Object(m)) => m.into_iter().filter(|(k, _)| k != "op").filter_map(|(k, v)| ParamValue::from_json(&v).map(|p| (k, p))).collect(),
+        Ok(serde_json::Value::Object(m)) => m
+            .into_iter()
+            .filter(|(k, _)| k != "op")
+            .filter_map(|(k, v)| ParamValue::from_json(&v).map(|p| (k, p)))
+            .collect(),
         _ => BTreeMap::new(),
     }
 }
@@ -138,7 +146,10 @@ pub fn to_pipeline(g: &GraphDoc) -> Pipeline {
             NodeKind::Model { image, channels, model, roi, prompts, enabled } => {
                 let mut node = Node::new(format!("{MODEL}{model}"));
                 node.params.insert("image".into(), text(image.clone()));
-                node.params.insert("channels".into(), text(channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",")));
+                node.params.insert(
+                    "channels".into(),
+                    text(channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",")),
+                );
                 if let Some(r) = roi {
                     node.params.insert("roi".into(), text(serde_json::to_string(r).unwrap_or_default()));
                 }
@@ -176,7 +187,8 @@ pub fn to_pipeline(g: &GraphDoc) -> Pipeline {
 
 /// The id of the view showing output `name`.
 fn view_id(name: &str) -> String {
-    let safe: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+    let safe: String =
+        name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
     format!("view_{safe}")
 }
 
@@ -185,7 +197,8 @@ fn view_id(name: &str) -> String {
 pub fn from_pipeline(p: &Pipeline, before: &GraphDoc, catalog: &Catalog) -> Result<GraphDoc, String> {
     let mut g = GraphDoc::default();
     for (name, _) in &p.sources {
-        let kind = source_kind(name).ok_or_else(|| format!("the source {name:?} is not a channel or annotations of an image"))?;
+        let kind = source_kind(name)
+            .ok_or_else(|| format!("the source {name:?} is not a channel or annotations of an image"))?;
         let [x, y] = p.layout.sources.get(name).copied().unwrap_or([0., 0.]);
         g.nodes.push(GraphNode { id: name.clone(), x, y, kind });
     }
@@ -195,19 +208,41 @@ pub fn from_pipeline(p: &Pipeline, before: &GraphDoc, catalog: &Catalog) -> Resu
                 Some(NodeKind::Script { path: was, inputs, output, .. }) if was == path => (inputs.clone(), *output),
                 _ => match catalog.get(&n.op) {
                     Some(spec) => (
-                        spec.inputs.iter().map(|i| ScriptPort { name: i.name.clone(), port: PortType::of_contract(&i.ty).unwrap_or(PortType::Image) }).collect(),
+                        spec.inputs
+                            .iter()
+                            .map(|i| ScriptPort {
+                                name: i.name.clone(),
+                                port: PortType::of_contract(&i.ty).unwrap_or(PortType::Image),
+                            })
+                            .collect(),
                         spec.outputs.first().and_then(|o| PortType::of_contract(&o.ty)).unwrap_or(PortType::Image),
                     ),
                     None => (vec![ScriptPort { name: "image".into(), port: PortType::Image }], PortType::Image),
                 },
             };
-            let params = n.params.iter().filter_map(|(k, v)| v.to_json().as_f64().map(|value| ScriptParam { name: k.clone(), value })).collect();
+            let params = n
+                .params
+                .iter()
+                .filter_map(|(k, v)| v.to_json().as_f64().map(|value| ScriptParam { name: k.clone(), value }))
+                .collect();
             NodeKind::Script { path: path.to_string(), inputs, output, params, enabled: n.enabled }
         } else if let Some(model) = n.op.strip_prefix(MODEL) {
-            let image = param_text(&n.params, "image").ok_or_else(|| format!("{id}: a model node reads an image (its `image` parameter)"))?;
-            let channels = param_text(&n.params, "channels").map(|c| c.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
-            let roi = param_text(&n.params, "roi").map(|r| serde_json::from_str::<Roi>(&r).map_err(|e| format!("{id}: roi: {e}"))).transpose()?;
-            NodeKind::Model { image, channels, model: model.to_string(), roi, prompts: param_text(&n.params, "prompts"), enabled: n.enabled }
+            let image = param_text(&n.params, "image")
+                .ok_or_else(|| format!("{id}: a model node reads an image (its `image` parameter)"))?;
+            let channels = param_text(&n.params, "channels")
+                .map(|c| c.split(',').filter_map(|x| x.trim().parse().ok()).collect())
+                .unwrap_or_default();
+            let roi = param_text(&n.params, "roi")
+                .map(|r| serde_json::from_str::<Roi>(&r).map_err(|e| format!("{id}: roi: {e}")))
+                .transpose()?;
+            NodeKind::Model {
+                image,
+                channels,
+                model: model.to_string(),
+                roi,
+                prompts: param_text(&n.params, "prompts"),
+                enabled: n.enabled,
+            }
         } else {
             NodeKind::Op { enabled: n.enabled, op: op_of(&n.op, &n.params).map_err(|e| format!("{id}: {e}"))? }
         };
@@ -220,7 +255,8 @@ pub fn from_pipeline(p: &Pipeline, before: &GraphDoc, catalog: &Catalog) -> Resu
         n.kind.inputs().iter().position(|(_, p)| p == name)
     };
     for Edge(from, to) in &p.edges {
-        let port = port_of(&g, to).ok_or_else(|| format!("{} has no input {:?}", to.node, to.port.as_deref().unwrap_or("")))?;
+        let port = port_of(&g, to)
+            .ok_or_else(|| format!("{} has no input {:?}", to.node, to.port.as_deref().unwrap_or("")))?;
         g.edges.push(EdgeDoc { from: from.node.clone(), to: to.node.clone(), port });
     }
     for (name, from) in &p.outputs {
@@ -230,7 +266,12 @@ pub fn from_pipeline(p: &Pipeline, before: &GraphDoc, catalog: &Catalog) -> Resu
         });
         let id = view_id(name);
         let [x, y] = p.layout.outputs.get(name).copied().unwrap_or([0., 0.]);
-        g.nodes.push(GraphNode { id: id.clone(), x, y, kind: NodeKind::View { name: name.clone(), style: style.unwrap_or_else(ViewStyle::default) } });
+        g.nodes.push(GraphNode {
+            id: id.clone(),
+            x,
+            y,
+            kind: NodeKind::View { name: name.clone(), style: style.unwrap_or_else(ViewStyle::default) },
+        });
         g.edges.push(EdgeDoc { from: from.node.clone(), to: id, port: 0 });
     }
     Ok(g)
@@ -257,14 +298,47 @@ mod tests {
     use super::*;
 
     fn graph() -> GraphDoc {
-        let blur = lucem_operations::catalog().into_iter().find(|o| o.inputs().len() == 1 && o.output() == PortType::Image).unwrap();
+        let blur = lucem_operations::catalog()
+            .into_iter()
+            .find(|o| o.inputs().len() == 1 && o.output() == PortType::Image)
+            .unwrap();
         GraphDoc {
             nodes: vec![
-                GraphNode { id: channel_source("img1", 2), x: 0., y: 0., kind: NodeKind::Source { image: "img1".into(), channel: 2 } },
+                GraphNode {
+                    id: channel_source("img1", 2),
+                    x: 0.,
+                    y: 0.,
+                    kind: NodeKind::Source { image: "img1".into(), channel: 2 },
+                },
                 GraphNode { id: "op1".into(), x: 260., y: 0., kind: NodeKind::Op { enabled: false, op: blur } },
-                GraphNode { id: "model1".into(), x: 0., y: 230., kind: NodeKind::Model { image: "img1".into(), channels: vec![0, 1, 2], model: "stardist-he".into(), roi: Some(Roi::Class { class: "Tumor".into() }), prompts: None, enabled: true } },
-                GraphNode { id: view_id("Result"), x: 520., y: 0., kind: NodeKind::View { name: "Result".into(), style: ViewStyle { opacity: 0.3, ..ViewStyle::default() } } },
-                GraphNode { id: view_id("Nuclei"), x: 260., y: 230., kind: NodeKind::View { name: "Nuclei".into(), style: ViewStyle::default() } },
+                GraphNode {
+                    id: "model1".into(),
+                    x: 0.,
+                    y: 230.,
+                    kind: NodeKind::Model {
+                        image: "img1".into(),
+                        channels: vec![0, 1, 2],
+                        model: "stardist-he".into(),
+                        roi: Some(Roi::Class { class: "Tumor".into() }),
+                        prompts: None,
+                        enabled: true,
+                    },
+                },
+                GraphNode {
+                    id: view_id("Result"),
+                    x: 520.,
+                    y: 0.,
+                    kind: NodeKind::View {
+                        name: "Result".into(),
+                        style: ViewStyle { opacity: 0.3, ..ViewStyle::default() },
+                    },
+                },
+                GraphNode {
+                    id: view_id("Nuclei"),
+                    x: 260.,
+                    y: 230.,
+                    kind: NodeKind::View { name: "Nuclei".into(), style: ViewStyle::default() },
+                },
             ],
             edges: vec![
                 EdgeDoc { from: channel_source("img1", 2), to: "op1".into(), port: 0 },

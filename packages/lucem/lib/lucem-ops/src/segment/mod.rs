@@ -12,12 +12,10 @@ pub mod superpixel;
 pub mod watershed;
 
 pub use active_contour::{
-    chan_vese, checkerboard_level_set, disk_level_set, morph_chan_vese, morph_geodesic_contour,
-    ChanVeseOptions,
+    ChanVeseOptions, chan_vese, checkerboard_level_set, disk_level_set, morph_chan_vese, morph_geodesic_contour,
 };
 pub use labels::{
-    clear_border, expand_labels, expand_labels_host, find_boundaries, join_segmentations, mark_boundaries,
-    BoundaryMode,
+    BoundaryMode, clear_border, expand_labels, expand_labels_host, find_boundaries, join_segmentations, mark_boundaries,
 };
-pub use superpixel::{felzenszwalb, quickshift, random_walker, slic, SlicOptions};
-pub use watershed::{watershed, watershed_ift, WatershedOptions};
+pub use superpixel::{SlicOptions, felzenszwalb, quickshift, random_walker, slic};
+pub use watershed::{WatershedOptions, watershed, watershed_ift};

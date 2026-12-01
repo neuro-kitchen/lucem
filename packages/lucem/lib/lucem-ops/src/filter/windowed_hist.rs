@@ -7,7 +7,7 @@ use lucem_core::element::ImageFloat;
 use lucem_core::memory::DeviceArray;
 
 use super::kernels::{windowed_entropy_2d_kernel, windowed_stat_2d_kernel};
-use crate::core::{check, PadMode, StructuringElement};
+use crate::core::{PadMode, StructuringElement, check};
 use crate::error::OpsResult;
 
 /// Local statistic computed over the quantized sliding neighborhood.

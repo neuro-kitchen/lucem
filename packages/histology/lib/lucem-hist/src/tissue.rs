@@ -42,7 +42,8 @@ pub struct Tissue {
 pub fn detect(image: &[f32], channels: usize, grid: Grid, pixel_um: f64, s: &TissueSettings) -> Tissue {
     let (w, h, origin, ds) = (grid.width, grid.height, grid.origin, grid.downsample);
     let values: Vec<f32> = if s.brightfield && channels >= 3 {
-        let rgb: Vec<u8> = image.chunks_exact(channels).flat_map(|p| [p[0], p[1], p[2]].map(|v| v.clamp(0.0, 255.0) as u8)).collect();
+        let rgb: Vec<u8> =
+            image.chunks_exact(channels).flat_map(|p| [p[0], p[1], p[2]].map(|v| v.clamp(0.0, 255.0) as u8)).collect();
         let bg = stains::estimate_background(&rgb);
         stains::od_sum(&rgb, bg)
     } else {
@@ -84,7 +85,18 @@ mod tests {
         }
         // a speck of dust
         img[(3 * w + 3) * 3..(3 * w + 3) * 3 + 3].copy_from_slice(&[40.0, 40.0, 40.0]);
-        let t = detect(&img, 3, Grid::new(w, h, [0.0, 0.0], 16.0), 0.5, &TissueSettings { sigma_um: 8.0, min_area_um2: 2_000.0, min_hole_um2: 1_000.0, ..TissueSettings::default() });
+        let t = detect(
+            &img,
+            3,
+            Grid::new(w, h, [0.0, 0.0], 16.0),
+            0.5,
+            &TissueSettings {
+                sigma_um: 8.0,
+                min_area_um2: 2_000.0,
+                min_hole_um2: 1_000.0,
+                ..TissueSettings::default()
+            },
+        );
         assert_eq!(t.regions.len(), 1, "{:?}", t.regions.iter().map(|r| r.roi.len()).collect::<Vec<_>>());
         let area = t.regions[0].get("Area µm^2").unwrap();
         let want = (32.0 * 40.0) * (16.0 * 0.5f64).powi(2);

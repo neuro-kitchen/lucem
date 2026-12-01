@@ -14,13 +14,9 @@ pub mod regions;
 pub mod topology;
 
 pub use colocalize::{intersection_coeff, manders_coeff, manders_overlap, pearson_r};
-pub use contour::{marching_cubes, marching_squares, mesh_surface_area, Contour2d, SurfaceMesh};
-pub use moments::{
-    central_moments, hu_moments, inertia_tensor, inertia_tensor_eigvals, moments,
-    normalized_moments,
-};
-pub use regions::{bounding_boxes, label_components, region_features, region_stats, RegionFeatures};
+pub use contour::{Contour2d, SurfaceMesh, marching_cubes, marching_squares, mesh_surface_area};
+pub use moments::{central_moments, hu_moments, inertia_tensor, inertia_tensor_eigvals, moments, normalized_moments};
+pub use regions::{RegionFeatures, bounding_boxes, label_components, region_features, region_stats};
 pub use topology::{
-    block_reduce, blur_score, crofton_perimeter, euler_number, perimeter, profile_line,
-    shannon_entropy,
+    block_reduce, blur_score, crofton_perimeter, euler_number, perimeter, profile_line, shannon_entropy,
 };

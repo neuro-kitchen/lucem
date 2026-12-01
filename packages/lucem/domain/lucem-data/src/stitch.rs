@@ -26,7 +26,15 @@ struct Stats {
 
 impl Stats {
     fn new() -> Self {
-        Self { area: 0, sum: [0.0; 3], low: [usize::MAX; 3], high: [0; 3], intensity_sum: 0.0, intensity_min: f64::INFINITY, intensity_max: f64::NEG_INFINITY }
+        Self {
+            area: 0,
+            sum: [0.0; 3],
+            low: [usize::MAX; 3],
+            high: [0; 3],
+            intensity_sum: 0.0,
+            intensity_min: f64::INFINITY,
+            intensity_max: f64::NEG_INFINITY,
+        }
     }
 
     fn add(&mut self, at: Zyx, value: Option<f32>) {
@@ -136,7 +144,8 @@ impl LabelStitcher {
                         self.stats.push(Stats::new());
                         id
                     });
-                    self.stats[id as usize].add([block.origin[0] + z, block.origin[1] + y, block.origin[2] + x], intensity.map(|v| v[i]));
+                    self.stats[id as usize]
+                        .add([block.origin[0] + z, block.origin[1] + y, block.origin[2] + x], intensity.map(|v| v[i]));
                     out.push(id);
                 }
             }

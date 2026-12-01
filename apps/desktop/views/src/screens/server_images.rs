@@ -6,8 +6,11 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, Sizable as _};
-use gpui_kit::{div, px, App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
 
 use crate::data::store::Store;
 use crate::ui::theme::{self, color};
@@ -53,11 +56,20 @@ impl Render for ServerImages {
         let mut list = v_flex().gap(px(theme::XS));
         match &self.listed {
             None => list = list.child(div().text_sm().text_color(muted).child("Asking the server…")),
-            Some(servers) if servers.is_empty() => list = list.child(div().text_sm().text_color(muted).child("No server is connected")),
+            Some(servers) if servers.is_empty() => {
+                list = list.child(div().text_sm().text_color(muted).child("No server is connected"))
+            }
             Some(servers) => {
                 for (addr, found) in servers.clone() {
                     match found {
-                        Ok(images) if images.is_empty() => list = list.child(div().text_sm().text_color(muted).child(format!("{addr}: no images in its data folder"))),
+                        Ok(images) if images.is_empty() => {
+                            list = list.child(
+                                div()
+                                    .text_sm()
+                                    .text_color(muted)
+                                    .child(format!("{addr}: no images in its data folder")),
+                            )
+                        }
                         Ok(images) => {
                             for (i, path) in images.into_iter().enumerate() {
                                 let (a, p) = (addr.clone(), path.clone());
@@ -66,7 +78,9 @@ impl Render for ServerImages {
                                         .ghost()
                                         .icon(IconName::Image)
                                         .label(path)
-                                        .on_click(cx.listener(move |this, _, window, cx| this.open(&a, &p, window, cx))),
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| this.open(&a, &p, window, cx)),
+                                        ),
                                 );
                             }
                         }

@@ -2,16 +2,16 @@
 //! polar/log-polar warp, and swirl warp built on [`crate::core::spline`] and [`crate::filter::gaussian`].
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, cast_all};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{affine_coords_2d_kernel, polar_coords_2d_kernel, swirl_coords_2d_kernel};
 use crate::core::spline::{sample_2d_into, spline_poles};
-use crate::core::{check, PadMode};
+use crate::core::{PadMode, check};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::gaussian::{gaussian_blur_into, GaussianBlur};
+use crate::filter::gaussian::{GaussianBlur, gaussian_blur_into};
 
 /// Shared interpolation and boundary settings for geometric warps.
 #[derive(Debug, Clone, PartialEq)]
@@ -112,11 +112,7 @@ pub fn shift<F: ImageFloat>(
     shift_yx: [f64; 2],
     settings: &WarpSettings,
 ) -> OpsResult<DeviceArray<F>> {
-    let inv = [
-        1.0, 0.0, -shift_yx[0],
-        0.0, 1.0, -shift_yx[1],
-        0.0, 0.0, 1.0,
-    ];
+    let inv = [1.0, 0.0, -shift_yx[0], 0.0, 1.0, -shift_yx[1], 0.0, 0.0, 1.0];
     affine_warp(client, image, &inv, None, settings)
 }
 
@@ -156,11 +152,7 @@ pub fn zoom<F: ImageFloat>(
         (1.0 / factors[1], 0.0)
     };
 
-    let inv = [
-        sy, 0.0, ty,
-        0.0, sx, tx,
-        0.0, 0.0, 1.0,
-    ];
+    let inv = [sy, 0.0, ty, 0.0, sx, tx, 0.0, 0.0, 1.0];
     affine_warp(client, image, &inv, Some([out_h, out_w]), settings)
 }
 
@@ -194,11 +186,7 @@ pub fn rotate<F: ImageFloat>(
     // ix = cx - s*(oy - out_cy) + c*(ox - out_cx)
     let ty = cy - c * out_cy - s * out_cx;
     let tx = cx + s * out_cy - c * out_cx;
-    let inv = [
-        c, s, ty,
-        -s, c, tx,
-        0.0, 0.0, 1.0,
-    ];
+    let inv = [c, s, ty, -s, c, tx, 0.0, 0.0, 1.0];
     affine_warp(client, image, &inv, Some([out_h, out_w]), settings)
 }
 
@@ -242,11 +230,7 @@ pub fn resize<F: ImageFloat>(
         image
     };
 
-    let inv = [
-        sy, 0.0, 0.5 * (sy - 1.0),
-        0.0, sx, 0.5 * (sx - 1.0),
-        0.0, 0.0, 1.0,
-    ];
+    let inv = [sy, 0.0, 0.5 * (sy - 1.0), 0.0, sx, 0.5 * (sx - 1.0), 0.0, 0.0, 1.0];
     affine_warp(client, src, &inv, Some([out_h, out_w]), settings)
 }
 

@@ -8,17 +8,18 @@ use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::{Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, App, AppContext as _, Context, Entity, ExternalPaths, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    App, AppContext as _, Context, Entity, ExternalPaths, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    px,
 };
 use kitchen_shell::{Registry, RemoteSpec, SettingsSection, Shell, ShellEvent, ShellSpec, WorkspaceSpec};
 
 use crate::commands::{self, Ctx};
 use crate::data::store::{AppEvent, Store, ViewRequest};
-use crate::navigation::actions::{ToggleSidebar, HELP};
+use crate::navigation::actions::{HELP, ToggleSidebar};
 use crate::navigation::route::Workspace;
 #[cfg(not(target_family = "wasm"))]
 use crate::screens::analyze::AnalyzeView;
@@ -28,10 +29,10 @@ use crate::screens::analyze_web::AnalyzeWebView;
 use crate::screens::code::CodeWorkspaceView;
 use crate::screens::explore::ExploreView;
 use crate::screens::figure::FigureView;
-use crate::screens::pipeline_host::{follow_store, LucemPipeline};
-use kitchen_pipeline::PipelineWorkspace;
+use crate::screens::pipeline_host::{LucemPipeline, follow_store};
 use crate::screens::settings::{Section, SettingsView};
 use crate::ui::theme::{self, color};
+use kitchen_pipeline::PipelineWorkspace;
 
 /// lucem's readings in the frame's status bar: the focused view's position and values, its level
 /// and zoom (draggable), Fit and 1:1, the cache, model installs and results being computed, the
@@ -46,14 +47,24 @@ pub struct StatusReadings {
 
 impl StatusReadings {
     fn new(store: Entity<Store>, explore: Entity<ExploreView>, cx: &mut Context<Self>) -> Self {
-        let subs = vec![cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify()), cx.observe(&explore, |_, _, cx| cx.notify())];
+        let subs = vec![
+            cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify()),
+            cx.observe(&explore, |_, _, cx| cx.notify()),
+        ];
         Self { store, explore, watched: None, _subs: subs }
     }
 }
 
 /// A status bar reading: an icon and its value, muted.
 fn meter(icon: IconName, text: String, tip: &'static str) -> impl IntoElement {
-    h_flex().id(tip).gap(px(theme::XS)).items_center().text_color(color::text_muted()).child(Icon::new(icon).small()).child(text).tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(w, cx))
+    h_flex()
+        .id(tip)
+        .gap(px(theme::XS))
+        .items_center()
+        .text_color(color::text_muted())
+        .child(Icon::new(icon).small())
+        .child(text)
+        .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(w, cx))
 }
 
 impl Render for StatusReadings {
@@ -82,17 +93,49 @@ impl Render for StatusReadings {
             .gap(px(theme::LG))
             .items_center()
             .text_xs()
-            .when(explore, |d| d.child(div().max_w(px(420.)).truncate().font_family("monospace").text_color(color::text_muted()).child([st.position.clone(), st.values.clone()].into_iter().flatten().collect::<Vec<_>>().join("   "))))
-            .children(busy.map(|b| div().text_color(color::accent_mark()).child(b)))
-            .when(s.computing && crate::data::jobs::of("model").is_none(), |d| d.child(div().text_color(color::warning()).child("computing results…")))
             .when(explore, |d| {
-                d.children(st.level.clone().map(|l| div().font_family("monospace").text_color(color::text_muted()).child(l)))
-                    .child(div().font_family("monospace").child(crate::ui::widgets::scrub_label("status-zoom", format!("{:.1} %", st.zoom * 100.0), move |d, _, cx| c1.update(cx, |c, cx| c.zoom_at(if d > 0.0 { 1.05 } else { 1.0 / 1.05 }, None, cx)))))
-                    .child(Button::new("status-fit").ghost().xsmall().label("Fit").tooltip("Fit the image (F · Ctrl+0)").on_click(move |_, _, cx| c2.update(cx, |c, cx| c.fit(cx))))
-                    .child(Button::new("status-100").ghost().xsmall().label("1:1").tooltip("Actual pixels (Ctrl+1)").on_click(move |_, _, cx| c3.update(cx, |c, cx| c.actual_size(cx))))
-                    .when(st.cached_mb > 0, |d| {
-                        d.child(meter(IconName::HardDrive, format!("{} MB / {:.1} GB", st.cached_mb, ram_limit_gb), "Decoded tile & view cache vs. RAM memory budget (Settings › Compute)"))
-                    })
+                d.child(
+                    div().max_w(px(420.)).truncate().font_family("monospace").text_color(color::text_muted()).child(
+                        [st.position.clone(), st.values.clone()].into_iter().flatten().collect::<Vec<_>>().join("   "),
+                    ),
+                )
+            })
+            .children(busy.map(|b| div().text_color(color::accent_mark()).child(b)))
+            .when(s.computing && crate::data::jobs::of("model").is_none(), |d| {
+                d.child(div().text_color(color::warning()).child("computing results…"))
+            })
+            .when(explore, |d| {
+                d.children(
+                    st.level.clone().map(|l| div().font_family("monospace").text_color(color::text_muted()).child(l)),
+                )
+                .child(div().font_family("monospace").child(crate::ui::widgets::scrub_label(
+                    "status-zoom",
+                    format!("{:.1} %", st.zoom * 100.0),
+                    move |d, _, cx| c1.update(cx, |c, cx| c.zoom_at(if d > 0.0 { 1.05 } else { 1.0 / 1.05 }, None, cx)),
+                )))
+                .child(
+                    Button::new("status-fit")
+                        .ghost()
+                        .xsmall()
+                        .label("Fit")
+                        .tooltip("Fit the image (F · Ctrl+0)")
+                        .on_click(move |_, _, cx| c2.update(cx, |c, cx| c.fit(cx))),
+                )
+                .child(
+                    Button::new("status-100")
+                        .ghost()
+                        .xsmall()
+                        .label("1:1")
+                        .tooltip("Actual pixels (Ctrl+1)")
+                        .on_click(move |_, _, cx| c3.update(cx, |c, cx| c.actual_size(cx))),
+                )
+                .when(st.cached_mb > 0, |d| {
+                    d.child(meter(
+                        IconName::HardDrive,
+                        format!("{} MB / {:.1} GB", st.cached_mb, ram_limit_gb),
+                        "Decoded tile & view cache vs. RAM memory budget (Settings › Compute)",
+                    ))
+                })
             })
             .child(meter(IconName::Gpu, device, "GPU device and active compute cache"))
             .child({
@@ -122,7 +165,13 @@ impl Render for ExploreBody {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.store.read(cx).doc.images.is_empty() {
             let (a, b) = (self.store.clone(), self.store.clone());
-            crate::screens::home::home(&self.store, move |_, cx| commands::open_image(&a, cx), move |_, cx| commands::open_project(&b, cx), cx).into_any_element()
+            crate::screens::home::home(
+                &self.store,
+                move |_, cx| commands::open_image(&a, cx),
+                move |_, cx| commands::open_project(&b, cx),
+                cx,
+            )
+            .into_any_element()
         } else {
             self.explore.clone().into_any_element()
         }
@@ -150,7 +199,11 @@ impl Render for AboutSheet {
         let device = s.device.as_ref().map_or_else(|| "Idle (auto-select on demand)".to_string(), |d| d.label.clone());
         let runtimes = lucem_core::ComputeTarget::available().iter().map(|t| t.name()).collect::<Vec<_>>().join(", ");
         #[cfg(target_family = "wasm")]
-        let mode = if crate::data::remote::runs_alone() { "Browser standalone (WASM + WebGPU/WebGL2)" } else { "Browser client (connected to lucem runtime)" };
+        let mode = if crate::data::remote::runs_alone() {
+            "Browser standalone (WASM + WebGPU/WebGL2)"
+        } else {
+            "Browser client (connected to lucem runtime)"
+        };
         #[cfg(not(target_family = "wasm"))]
         let mode = "Desktop native (GPUI)";
         div()
@@ -175,10 +228,14 @@ impl Render for AboutSheet {
                     .items_center()
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .child(
-                        h_flex()
-                            .w_full()
-                            .justify_end()
-                            .child(Button::new("about-close").ghost().xsmall().icon(Icon::new(IconName::Close)).tooltip("Close (Esc)").on_click(move |_, w, cx| close_btn(w, cx))),
+                        h_flex().w_full().justify_end().child(
+                            Button::new("about-close")
+                                .ghost()
+                                .xsmall()
+                                .icon(Icon::new(IconName::Close))
+                                .tooltip("Close (Esc)")
+                                .on_click(move |_, w, cx| close_btn(w, cx)),
+                        ),
                     )
                     .child(gpui_kit::img(crate::ui::assets::logo_path()).size(px(72.)).rounded(px(16.)))
                     .child(
@@ -186,8 +243,19 @@ impl Render for AboutSheet {
                             .items_center()
                             .gap(px(4.))
                             .child(div().font_family(crate::ui::assets::BRAND_FONT).text_size(px(32.)).child("Lucem"))
-                            .child(div().text_xs().font_family("monospace").text_color(color::text_muted()).child(format!("v{}", env!("CARGO_PKG_VERSION"))))
-                            .child(div().text_sm().text_color(color::text_muted()).child("GPU workstation for histology and radiology.")),
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_family("monospace")
+                                    .text_color(color::text_muted())
+                                    .child(format!("v{}", env!("CARGO_PKG_VERSION"))),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(color::text_muted())
+                                    .child("GPU workstation for histology and radiology."),
+                            ),
                     )
                     .child(
                         v_flex()
@@ -199,15 +267,44 @@ impl Render for AboutSheet {
                             .p(px(theme::MD))
                             .gap(px(theme::XS))
                             .text_xs()
-                            .child(h_flex().justify_between().child(div().text_color(color::text_muted()).child("Mode")).child(div().text_color(color::text()).child(mode)))
-                            .child(h_flex().justify_between().child(div().text_color(color::text_muted()).child("Device")).child(div().font_family("monospace").text_color(color::text()).child(device)))
-                            .child(h_flex().justify_between().child(div().text_color(color::text_muted()).child("Runtimes")).child(div().font_family("monospace").text_color(color::text()).child(runtimes))),
+                            .child(
+                                h_flex()
+                                    .justify_between()
+                                    .child(div().text_color(color::text_muted()).child("Mode"))
+                                    .child(div().text_color(color::text()).child(mode)),
+                            )
+                            .child(
+                                h_flex()
+                                    .justify_between()
+                                    .child(div().text_color(color::text_muted()).child("Device"))
+                                    .child(div().font_family("monospace").text_color(color::text()).child(device)),
+                            )
+                            .child(
+                                h_flex()
+                                    .justify_between()
+                                    .child(div().text_color(color::text_muted()).child("Runtimes"))
+                                    .child(div().font_family("monospace").text_color(color::text()).child(runtimes)),
+                            ),
                     )
                     .child(
                         h_flex()
                             .gap(px(theme::SM))
-                            .child(Button::new("about-docs").outline().small().icon(Icon::new(IconName::BookOpen)).label("Documentation").on_click(|_, _, cx| cx.open_url("https://neuro-kitchen.github.io/lucem/")))
-                            .child(Button::new("about-github").outline().small().icon(Icon::new(IconName::ExternalLink)).label("GitHub").on_click(|_, _, cx| cx.open_url("https://github.com/neuro-kitchen/lucem"))),
+                            .child(
+                                Button::new("about-docs")
+                                    .outline()
+                                    .small()
+                                    .icon(Icon::new(IconName::BookOpen))
+                                    .label("Documentation")
+                                    .on_click(|_, _, cx| cx.open_url("https://neuro-kitchen.github.io/lucem/")),
+                            )
+                            .child(
+                                Button::new("about-github")
+                                    .outline()
+                                    .small()
+                                    .icon(Icon::new(IconName::ExternalLink))
+                                    .label("GitHub")
+                                    .on_click(|_, _, cx| cx.open_url("https://github.com/neuro-kitchen/lucem")),
+                            ),
                     ),
             )
     }
@@ -281,9 +378,23 @@ impl Render for HelpSheet {
                         h_flex()
                             .gap(px(theme::SM))
                             .items_center()
-                            .child(div().flex_1().text_lg().font_weight(FontWeight::SEMIBOLD).child("Keyboard & mouse shortcuts"))
-                            .child(div().text_xs().text_color(color::text_muted()).child(format!("{total} shortcut(s)")))
-                            .child(Button::new("help-close-x").ghost().xsmall().icon(Icon::new(IconName::Close)).on_click(move |_, w, cx| c2(w, cx))),
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_lg()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Keyboard & mouse shortcuts"),
+                            )
+                            .child(
+                                div().text_xs().text_color(color::text_muted()).child(format!("{total} shortcut(s)")),
+                            )
+                            .child(
+                                Button::new("help-close-x")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(Icon::new(IconName::Close))
+                                    .on_click(move |_, w, cx| c2(w, cx)),
+                            ),
                     )
                     .child(gpui_kit::component::input::Input::new(&self.search).small())
                     .child(
@@ -295,12 +406,24 @@ impl Render for HelpSheet {
                             .overflow_y_scroll()
                             .gap(px(theme::MD))
                             .when(groups.is_empty(), |d| {
-                                d.child(div().py(px(theme::LG)).text_sm().text_color(color::text_muted()).child(format!("No shortcuts matching \"{query}\".")))
+                                d.child(
+                                    div()
+                                        .py(px(theme::LG))
+                                        .text_sm()
+                                        .text_color(color::text_muted())
+                                        .child(format!("No shortcuts matching \"{query}\".")),
+                                )
                             })
                             .children(groups.into_iter().map(|(group, rows)| {
                                 v_flex()
                                     .gap(px(theme::XS))
-                                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child(group.to_uppercase()))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(color::text_muted())
+                                            .child(group.to_uppercase()),
+                                    )
                                     .children(rows.into_iter().map(|(keys, what)| {
                                         h_flex()
                                             .gap(px(theme::MD))
@@ -462,8 +585,14 @@ impl LucemApp {
             AnalyzeView::provide(&registry, analyze.downgrade());
         }
 
-        let explore_body = cx.new(|cx| ExploreBody { store: store.clone(), explore: explore.clone(), _subs: vec![cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify())] });
-        let workspace = |w: Workspace, view: gpui_kit::AnyView, menus| WorkspaceSpec::new(commands::workspace_id(w), w.title(), w.icon(), view).hint(w.hint()).menus(menus);
+        let explore_body = cx.new(|cx| ExploreBody {
+            store: store.clone(),
+            explore: explore.clone(),
+            _subs: vec![cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify())],
+        });
+        let workspace = |w: Workspace, view: gpui_kit::AnyView, menus| {
+            WorkspaceSpec::new(commands::workspace_id(w), w.title(), w.icon(), view).hint(w.hint()).menus(menus)
+        };
         #[allow(unused_mut)]
         let mut workspaces = vec![workspace(Workspace::Explore, explore_body.into(), commands::explore_menus())];
         // Pipeline and Code are the frame's shared workspaces: icons at the right of the title bar,
@@ -474,7 +603,13 @@ impl LucemApp {
             for tab in crate::screens::pipeline::catalog::plugin_tabs() {
                 m.push(kitchen_shell::MenuSpec::new(tab.title, vec![kitchen_shell::MenuItem::provided(tab.provider)]));
             }
-            m.push(kitchen_shell::MenuSpec::new("Script", vec![kitchen_shell::MenuItem::command("script.new_python"), kitchen_shell::MenuItem::command("script.new_rust")]));
+            m.push(kitchen_shell::MenuSpec::new(
+                "Script",
+                vec![
+                    kitchen_shell::MenuItem::command("script.new_python"),
+                    kitchen_shell::MenuItem::command("script.new_rust"),
+                ],
+            ));
             m
         };
         workspaces.push(WorkspaceSpec::pipeline(pipeline.clone()).menus(pipeline_menus));
@@ -507,7 +642,16 @@ impl LucemApp {
         ];
         spec.settings = sections;
         spec.layout_toggles = vec![];
-        spec.remote = Some(RemoteSpec { label: crate::platform::host_label().into(), icon: IconName::Server, menu: vec![kitchen_shell::MenuItem::command("remote.this"), kitchen_shell::MenuItem::Separator, kitchen_shell::MenuItem::command("remote.connect"), kitchen_shell::MenuItem::provided("remote.images")] });
+        spec.remote = Some(RemoteSpec {
+            label: crate::platform::host_label().into(),
+            icon: IconName::Server,
+            menu: vec![
+                kitchen_shell::MenuItem::command("remote.this"),
+                kitchen_shell::MenuItem::Separator,
+                kitchen_shell::MenuItem::command("remote.connect"),
+                kitchen_shell::MenuItem::provided("remote.images"),
+            ],
+        });
         spec.status_items = Some(Rc::new(move |_, _| readings.clone().into_any_element()));
         let shell = cx.new(|cx| Shell::new(spec, window, cx));
         let _ = shell_cell.set(shell.downgrade());
@@ -532,7 +676,9 @@ impl LucemApp {
                         let taken = crate::data::remote::take_files(files).await;
                         let _ = store.update(cx, |s, cx| s.open_picked(taken, cx));
                     } else {
-                        let _ = store.update(cx, |s, cx| s.set_status("This page opens its server's images: File › Open file…", cx));
+                        let _ = store.update(cx, |s, cx| {
+                            s.set_status("This page opens its server's images: File › Open file…", cx)
+                        });
                     }
                 }
             })
@@ -542,31 +688,41 @@ impl LucemApp {
         #[cfg(not(target_family = "wasm"))]
         if let Some(path) = crate::data::prefs::Prefs::path().map(|p| crate::data::prefs::Prefs::settings_path(&p)) {
             let mut seen = std::fs::read_to_string(&path).unwrap_or_default();
-            cx.spawn_in(window, async move |this, cx| loop {
-                cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
-                let text = std::fs::read_to_string(&path).unwrap_or_default();
-                if text.is_empty() || text == seen {
-                    continue;
-                }
-                let applied = this.update_in(cx, |this, window, cx| {
-                    match crate::data::settings::Settings::parse(&text) {
-                        Ok((settings, notices)) => {
-                            let prefs = this.store.update(cx, |s, cx| {
-                                s.update_prefs(|p| settings.apply_to(p), cx);
-                                s.set_status(notices.into_iter().next().unwrap_or_else(|| "Settings applied from settings.toml".into()), cx);
-                                s.prefs.clone()
-                            });
-                            theme::configure(&prefs, window);
-                            theme::apply(window, cx);
-                        }
-                        Err(e) => this.store.update(cx, |s, cx| s.set_status(format!("Settings not applied: {e}"), cx)),
+            cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    if text.is_empty() || text == seen {
+                        continue;
                     }
-                    // What the app wrote back (the same values): not an edit
-                    std::fs::read_to_string(&path).unwrap_or_default()
-                });
-                match applied {
-                    Ok(written) => seen = written,
-                    Err(_) => break,
+                    let applied = this.update_in(cx, |this, window, cx| {
+                        match crate::data::settings::Settings::parse(&text) {
+                            Ok((settings, notices)) => {
+                                let prefs = this.store.update(cx, |s, cx| {
+                                    s.update_prefs(|p| settings.apply_to(p), cx);
+                                    s.set_status(
+                                        notices
+                                            .into_iter()
+                                            .next()
+                                            .unwrap_or_else(|| "Settings applied from settings.toml".into()),
+                                        cx,
+                                    );
+                                    s.prefs.clone()
+                                });
+                                theme::configure(&prefs, window);
+                                theme::apply(window, cx);
+                            }
+                            Err(e) => {
+                                this.store.update(cx, |s, cx| s.set_status(format!("Settings not applied: {e}"), cx))
+                            }
+                        }
+                        // What the app wrote back (the same values): not an edit
+                        std::fs::read_to_string(&path).unwrap_or_default()
+                    });
+                    match applied {
+                        Ok(written) => seen = written,
+                        Err(_) => break,
+                    }
                 }
             })
             .detach();
@@ -613,7 +769,8 @@ impl LucemApp {
                             s.update(cx, |s, cx| s.set_overlay(None, window, cx));
                         }
                     });
-                    let list = cx.new(|cx| crate::screens::server_images::ServerImages::new(this.store.clone(), close, cx));
+                    let list =
+                        cx.new(|cx| crate::screens::server_images::ServerImages::new(this.store.clone(), close, cx));
                     this.shell.update(cx, |s, cx| s.set_overlay(Some(list.into()), window, cx));
                 }
                 AppEvent::OpenOpGallery => {
@@ -659,19 +816,34 @@ impl LucemApp {
         {
             let registry = registry.clone();
             subs.push(cx.subscribe(&code, move |this, code, e: &kitchen_editor::CodeEvent, cx| match e {
-                kitchen_editor::CodeEvent::ScriptsChanged => code.update(cx, |c, _| c.register(&registry, code.downgrade())),
+                kitchen_editor::CodeEvent::ScriptsChanged => {
+                    code.update(cx, |c, _| c.register(&registry, code.downgrade()))
+                }
                 kitchen_editor::CodeEvent::AddToPipeline(spec) => {
-                    let port = |ty: &str| lucem_operations::PortType::ALL.iter().copied().find(|p| p.name() == ty).unwrap_or(lucem_operations::PortType::Image);
+                    let port = |ty: &str| {
+                        lucem_operations::PortType::ALL
+                            .iter()
+                            .copied()
+                            .find(|p| p.name() == ty)
+                            .unwrap_or(lucem_operations::PortType::Image)
+                    };
                     let kind = crate::domain::graph::NodeKind::Script {
                         path: spec.script.display().to_string(),
-                        inputs: spec.inputs.iter().map(|p| crate::domain::graph::ScriptPort { name: p.name.clone(), port: port(&p.ty) }).collect(),
+                        inputs: spec
+                            .inputs
+                            .iter()
+                            .map(|p| crate::domain::graph::ScriptPort { name: p.name.clone(), port: port(&p.ty) })
+                            .collect(),
                         output: spec.outputs.first().map_or(lucem_operations::PortType::Image, |p| port(&p.ty)),
                         params: Vec::new(),
                         enabled: true,
                     };
                     this.store.update(cx, |s, cx| {
                         let after = s.sel.node.clone();
-                        if let Err(e) = s.execute(crate::domain::command::Command::AddNode { kind, x: 0., y: 0., id: None, after }, cx) {
+                        if let Err(e) = s.execute(
+                            crate::domain::command::Command::AddNode { kind, x: 0., y: 0., id: None, after },
+                            cx,
+                        ) {
                             s.set_status(format!("The script was not added: {e}"), cx);
                         } else {
                             s.set_workspace(Workspace::Pipeline, cx);
@@ -722,12 +894,12 @@ impl LucemApp {
         let workspace = commands::workspace_id(s.workspace);
         // Notifications now appear as a toast connected to the bottom-bar Bell icon;
         // keep the bottom-left status strip quiet and uncluttered.
-        let status: String = s
-            .doc
-            .active()
-            .map(|img| img.name.clone())
-            .unwrap_or_default();
-        let project: SharedString = if s.project_file.is_some() { s.doc.name.clone().into() } else { format!("{} · not saved", s.doc.name).into() };
+        let status: String = s.doc.active().map(|img| img.name.clone()).unwrap_or_default();
+        let project: SharedString = if s.project_file.is_some() {
+            s.doc.name.clone().into()
+        } else {
+            format!("{} · not saved", s.doc.name).into()
+        };
         let workspace_changed = matches!(e, AppEvent::Workspace);
         self.shell.update(cx, |sh, cx| {
             if workspace_changed && sh.workspace_id() != workspace {
@@ -760,7 +932,9 @@ impl Render for LucemApp {
             .id("lucem-app")
             .relative()
             .size_full()
-            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.store.update(cx, |s, cx| s.request_view(ViewRequest::ToggleSides, cx))))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
+                this.store.update(cx, |s, cx| s.request_view(ViewRequest::ToggleSides, cx))
+            }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 if let Some(p) = paths.paths().first().cloned() {
                     this.open_path(p, cx);
@@ -795,8 +969,28 @@ impl Render for LucemApp {
                                 .items_center()
                                 .gap(px(theme::XS))
                                 .child(Icon::new(IconName::Loader).small().text_color(color::accent_mark()))
-                                .child(div().flex_1().min_w_0().truncate().text_xs().font_weight(FontWeight::MEDIUM).text_color(color::text()).child(if cancelled { format!("Cancelling {}…", job.name) } else { job.name.clone() }))
-                                .child(div().flex_none().text_xs().font_family("monospace").text_color(color::text_muted()).child(pct_label))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(color::text())
+                                        .child(if cancelled {
+                                            format!("Cancelling {}…", job.name)
+                                        } else {
+                                            job.name.clone()
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .text_xs()
+                                        .font_family("monospace")
+                                        .text_color(color::text_muted())
+                                        .child(pct_label),
+                                )
                                 .child(
                                     Button::new("job-cancel")
                                         .ghost()
@@ -809,15 +1003,9 @@ impl Render for LucemApp {
                                         }),
                                 ),
                         )
-                        .child(
-                            div()
-                                .w_full()
-                                .h(px(4.))
-                                .rounded(px(2.))
-                                .bg(color::control())
-                                .overflow_hidden()
-                                .child(div().h_full().w(gpui_kit::relative(bar_w)).rounded(px(2.)).bg(color::accent_mark())),
-                        ),
+                        .child(div().w_full().h(px(4.)).rounded(px(2.)).bg(color::control()).overflow_hidden().child(
+                            div().h_full().w(gpui_kit::relative(bar_w)).rounded(px(2.)).bg(color::accent_mark()),
+                        )),
                 )
             })
             // Notification popover anchored above the bottom-bar Bell icon
@@ -842,22 +1030,27 @@ impl Render for LucemApp {
                                 .items_center()
                                 .gap(px(theme::XS))
                                 .child(Icon::new(IconName::Bell).small().text_color(color::text_muted()))
-                                .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Notifications"))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(color::text())
+                                        .child("Notifications"),
+                                )
                                 .when(!notifications.is_empty(), |h| {
-                                    h.child(
-                                        Button::new("notif-clear")
-                                            .ghost()
-                                            .xsmall()
-                                            .label("Clear")
-                                            .on_click(move |_, _, cx| st_clear.update(cx, |s, cx| s.clear_notifications(cx))),
-                                    )
+                                    h.child(Button::new("notif-clear").ghost().xsmall().label("Clear").on_click(
+                                        move |_, _, cx| st_clear.update(cx, |s, cx| s.clear_notifications(cx)),
+                                    ))
                                 })
                                 .child(
                                     Button::new("notif-close")
                                         .ghost()
                                         .xsmall()
                                         .icon(Icon::new(IconName::Close))
-                                        .on_click(move |_, _, cx| st_close.update(cx, |s, cx| s.toggle_notifications(cx))),
+                                        .on_click(move |_, _, cx| {
+                                            st_close.update(cx, |s, cx| s.toggle_notifications(cx))
+                                        }),
                                 ),
                         )
                         .child(
@@ -869,7 +1062,13 @@ impl Render for LucemApp {
                                 .overflow_y_scroll()
                                 .gap(px(theme::XS))
                                 .when(notifications.is_empty(), |v| {
-                                    v.child(div().py(px(theme::MD)).text_xs().text_color(color::text_muted()).child("No notifications yet."))
+                                    v.child(
+                                        div()
+                                            .py(px(theme::MD))
+                                            .text_xs()
+                                            .text_color(color::text_muted())
+                                            .child("No notifications yet."),
+                                    )
                                 })
                                 .children(notifications.iter().rev().map(|n| {
                                     h_flex()
@@ -886,7 +1085,14 @@ impl Render for LucemApp {
                                                 .flex_none()
                                                 .bg(if n.is_error { color::danger() } else { color::accent_mark() }),
                                         )
-                                        .child(div().flex_1().min_w_0().text_xs().text_color(color::text()).child(n.message.clone()))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .text_xs()
+                                                .text_color(color::text())
+                                                .child(n.message.clone()),
+                                        )
                                 })),
                         ),
                 )
@@ -928,7 +1134,9 @@ impl Render for LucemApp {
                                         .cursor_pointer()
                                         .text_xs()
                                         .text_color(color::text())
-                                        .on_click(move |_, _, cx| st_open.update(cx, |s, cx| s.toggle_notifications(cx)))
+                                        .on_click(move |_, _, cx| {
+                                            st_open.update(cx, |s, cx| s.toggle_notifications(cx))
+                                        })
                                         .child(toast.message),
                                 )
                                 .child(
@@ -937,7 +1145,9 @@ impl Render for LucemApp {
                                         .xsmall()
                                         .icon(Icon::new(IconName::Close))
                                         .tooltip("Dismiss")
-                                        .on_click(move |_, _, cx| st_dismiss.update(cx, |s, cx| s.dismiss_toast(Some(toast_id), cx))),
+                                        .on_click(move |_, _, cx| {
+                                            st_dismiss.update(cx, |s, cx| s.dismiss_toast(Some(toast_id), cx))
+                                        }),
                                 ),
                         ),
                 )

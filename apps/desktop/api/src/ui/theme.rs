@@ -5,7 +5,10 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use gpui_kit::{App, Window};
-pub use kitchen_ui::theme::{contrast, is_dark, rgb8, rgb_hsla, sp, system_dark, Look, Palette, Rgb, FONT_RANGE, FONT_SIZE, LG, MD, PANE_GAP, PANE_PADDING, RADIUS, RADIUS_LG, RADIUS_SM, SM, TARGET_MIN, XL, XS, XXL};
+pub use kitchen_ui::theme::{
+    FONT_RANGE, FONT_SIZE, LG, Look, MD, PANE_GAP, PANE_PADDING, Palette, RADIUS, RADIUS_LG, RADIUS_SM, Rgb, SM,
+    TARGET_MIN, XL, XS, XXL, contrast, is_dark, rgb_hsla, rgb8, sp, system_dark,
+};
 
 /// Heights of the fixed bars (px).
 pub const TITLE_BAR_H: f32 = 36.;
@@ -35,7 +38,9 @@ static PASTEBOARD: AtomicU8 = AtomicU8::new(0);
 /// the component library.
 pub fn configure(prefs: &crate::data::prefs::Prefs, window: &Window) {
     let dark = prefs.theme.unwrap_or_else(|| system_dark(window));
-    kitchen_ui::theme::set_look(Look::new(palette()).with_dark(dark).with_accent(prefs.accent).with_font_size(prefs.font_size));
+    kitchen_ui::theme::set_look(
+        Look::new(palette()).with_dark(dark).with_accent(prefs.accent).with_font_size(prefs.font_size),
+    );
     PASTEBOARD.store(prefs.pasteboard, Ordering::Relaxed);
 }
 
@@ -47,8 +52,8 @@ pub fn apply(window: &mut Window, cx: &mut App) {
 
 /// The colours: kitchen-ui's neutrals and accent, and lucem's pasteboard.
 pub mod color {
-    pub use kitchen_ui::theme::color::*;
     use gpui_kit::Hsla;
+    pub use kitchen_ui::theme::color::*;
 
     /// The pasteboard behind the image (Affinity style): grey by default, so an image with black
     /// edges reads as a page on it.

@@ -22,11 +22,7 @@ pub fn affine_coords_2d_kernel<F: lucem_core::element::ImageFloat>(
         let num_y = m[0] * oy + m[1] * ox + m[2];
         let num_x = m[3] * oy + m[4] * ox + m[5];
         let denom = m[6] * oy + m[7] * ox + m[8];
-        let safe_denom = if F::abs(denom) <= F::new(1e-12f32) {
-            F::new(1.0f32)
-        } else {
-            denom
-        };
+        let safe_denom = if F::abs(denom) <= F::new(1e-12f32) { F::new(1.0f32) } else { denom };
         coords_y[i] = num_y / safe_denom;
         coords_x[i] = num_x / safe_denom;
     }

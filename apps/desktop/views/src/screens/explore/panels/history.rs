@@ -7,7 +7,10 @@
 
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{div, px, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _};
+use gpui_kit::{
+    AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, px,
+};
 
 use crate::data::store::Store;
 use crate::ui::theme::{self, color};
@@ -42,26 +45,54 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
         list = list.child(row(n + j + 1, (*label).clone(), false, true));
     }
     // The session: what the analysis did, replayable headless
-    let mut steps: Vec<crate::plugin::Step> = lucem_viewmodels::plugin::plugins().iter().flat_map(|p| p.steps(s)).collect();
+    let mut steps: Vec<crate::plugin::Step> =
+        lucem_viewmodels::plugin::plugins().iter().flat_map(|p| p.steps(s)).collect();
     steps.sort_by_key(|st| st.at);
     let mut session = v_flex()
         .gap(px(2.))
         .pt(px(theme::LG))
         .child(div().text_base().font_weight(gpui_kit::FontWeight::SEMIBOLD).child("Session"))
-        .child(div().text_xs().text_color(color::text_muted()).child(if steps.is_empty() { "The analysis steps you run are recorded here.".to_string() } else { format!("{} step(s) · session.json · lucem session run session.json <images…>", steps.len()) }));
+        .child(div().text_xs().text_color(color::text_muted()).child(if steps.is_empty() {
+            "The analysis steps you run are recorded here.".to_string()
+        } else {
+            format!("{} step(s) · session.json · lucem session run session.json <images…>", steps.len())
+        }));
     let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     for st in steps.iter().rev().take(200) {
         let ago = now.saturating_sub(st.at);
-        let when = if ago < 60 { "now".to_string() } else if ago < 3600 { format!("{} min ago", ago / 60) } else if ago < 86_400 { format!("{} h ago", ago / 3600) } else { format!("{} d ago", ago / 86_400) };
+        let when = if ago < 60 {
+            "now".to_string()
+        } else if ago < 3600 {
+            format!("{} min ago", ago / 60)
+        } else if ago < 86_400 {
+            format!("{} h ago", ago / 3600)
+        } else {
+            format!("{} d ago", ago / 86_400)
+        };
         session = session.child(
             gpui_kit::component::h_flex()
                 .h(px(24.))
                 .px(px(theme::SM))
                 .gap(px(theme::SM))
                 .child(div().flex_1().min_w_0().truncate().text_sm().child(st.title.clone()))
-                .child(div().flex_none().max_w(px(120.)).truncate().text_xs().text_color(color::text_muted()).child(st.image.clone()))
+                .child(
+                    div()
+                        .flex_none()
+                        .max_w(px(120.))
+                        .truncate()
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child(st.image.clone()),
+                )
                 .child(div().flex_none().text_xs().text_color(color::text_muted()).child(when)),
         );
     }
-    v_flex().id("history-panel").size_full().overflow_y_scroll().p(px(theme::SM)).child(list).child(session).into_any_element()
+    v_flex()
+        .id("history-panel")
+        .size_full()
+        .overflow_y_scroll()
+        .p(px(theme::SM))
+        .child(list)
+        .child(session)
+        .into_any_element()
 }

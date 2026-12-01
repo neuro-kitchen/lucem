@@ -6,7 +6,7 @@ use cubecl::prelude::*;
 use lucem_core::element::ImageFloat;
 use lucem_core::memory::DeviceArray;
 
-use crate::core::{components, elementwise, StructuringElement};
+use crate::core::{StructuringElement, components, elementwise};
 use crate::error::OpsResult;
 
 /// Applies hysteresis thresholding with `low` and `high` thresholds: pixels `> high` are strong
@@ -43,10 +43,7 @@ pub fn hysteresis_threshold<F: ImageFloat>(
         }
     }
 
-    let out: Vec<u32> = labels_host
-        .into_iter()
-        .map(|l| u32::from(l > 0 && active_labels.contains(&l)))
-        .collect();
+    let out: Vec<u32> = labels_host.into_iter().map(|l| u32::from(l > 0 && active_labels.contains(&l))).collect();
     Ok(DeviceArray::from_host(client, input.shape().clone(), out)?)
 }
 

@@ -2,10 +2,10 @@
 //! built on [`crate::core::scan::integral_scan`].
 
 use cubecl::prelude::*;
+use lucem_core::Shape;
 use lucem_core::compute::LaunchGeometry;
 use lucem_core::element::ImageFloat;
 use lucem_core::memory::{DeviceArray, Workspace};
-use lucem_core::Shape;
 
 use super::kernels::integrate_box_2d_kernel;
 use crate::core::check;
@@ -23,10 +23,7 @@ pub fn integral_image_into<F: ImageFloat>(
 }
 
 /// Allocates and returns the N-D inclusive summed-area table (integral image) of `input`.
-pub fn integral_image<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-) -> OpsResult<DeviceArray<F>> {
+pub fn integral_image<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> OpsResult<DeviceArray<F>> {
     integral_scan(client, input)
 }
 

@@ -17,9 +17,9 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::engine::{apply, Analysis, Ctx, PluginModels};
+use crate::engine::{Analysis, Ctx, PluginModels, apply};
 use crate::session::Action;
 
 /// The plugin id a server registers it under.
@@ -202,7 +202,9 @@ fn raster_viewport_png(analysis: &Analysis, call: &RasterCall) -> Result<Value, 
         lucem_hist::polygon::fill(&o.roi, &mut cell, w, h, origin, ds, id);
         match &o.nucleus {
             Some(n) => lucem_hist::polygon::fill(n, &mut nuc, w, h, origin, ds, id),
-            None if o.class.is_some() || o.intensity.is_some() => lucem_hist::polygon::fill(&o.roi, &mut nuc, w, h, origin, ds, id),
+            None if o.class.is_some() || o.intensity.is_some() => {
+                lucem_hist::polygon::fill(&o.roi, &mut nuc, w, h, origin, ds, id)
+            }
             None => {}
         }
     }
@@ -231,9 +233,16 @@ fn raster_viewport_png(analysis: &Analysis, call: &RasterCall) -> Result<Value, 
                     || cell[i + 1] != c
                     || cell[i - w] != c
                     || cell[i + w] != c);
-            let (id, a) = if edge { (c, a_line) } else if n != 0 { (n, a_fill) } else { continue };
+            let (id, a) = if edge {
+                (c, a_line)
+            } else if n != 0 {
+                (n, a_fill)
+            } else {
+                continue;
+            };
             let (is_cell, obj, _) = visible[id as usize - 1];
-            let picked = !sel.is_empty() && sel.contains(format!("{}{}", if is_cell { "c" } else { "t" }, obj.id).as_str());
+            let picked =
+                !sel.is_empty() && sel.contains(format!("{}{}", if is_cell { "c" } else { "t" }, obj.id).as_str());
             let (rgb, a) = if picked && edge { ([255, 255, 255], 255) } else { (object_color(obj), a) };
             let dst = i * 4;
             rgba[dst..dst + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], a]);
@@ -294,7 +303,13 @@ impl Service {
 
     /// Answers `method` with `body`; `resolve` turns a path the caller names into one it may read
     /// (the server's data folder; refused outside it).
-    pub fn call(&self, method: &str, body: Value, resolve: &dyn Fn(&str) -> Result<PathBuf, String>, _caller: Caller) -> Result<Value, String> {
+    pub fn call(
+        &self,
+        method: &str,
+        body: Value,
+        resolve: &dyn Fn(&str) -> Result<PathBuf, String>,
+        _caller: Caller,
+    ) -> Result<Value, String> {
         match method {
             "apply" => {
                 #[cfg(not(target_family = "wasm"))]
@@ -306,7 +321,9 @@ impl Service {
                     if let Some(p) = cache.get(&path) {
                         p.clone()
                     } else {
-                        let p = std::sync::Arc::new(lucem::io::Pyramid::open(&path).map_err(|e| format!("{}: {e}", call.path))?);
+                        let p = std::sync::Arc::new(
+                            lucem::io::Pyramid::open(&path).map_err(|e| format!("{}: {e}", call.path))?,
+                        );
                         cache.insert(path.clone(), p.clone());
                         p
                     }
@@ -318,14 +335,22 @@ impl Service {
                 };
                 let client = target.client().map_err(|e| e.to_string())?;
                 // The analysis is taken out while the step runs: other images go on meanwhile
-                let mut analysis = self.analyses.lock().unwrap_or_else(|e| e.into_inner()).remove(&path).unwrap_or_default();
+                let mut analysis =
+                    self.analyses.lock().unwrap_or_else(|e| e.into_inner()).remove(&path).unwrap_or_default();
                 if let Some(tissue) = call.tissue {
                     analysis.tissue = tissue;
                 }
                 let cancel = AtomicBool::new(false);
                 let mut models = self.models.lock().unwrap_or_else(|e| e.into_inner());
                 let mut progress = |_: &str, _: Option<f32>| {};
-                let mut ctx = Ctx { client: &client, pyramid: &pyramid, z: call.z, models: &mut *models, progress: &mut progress, cancel: &cancel };
+                let mut ctx = Ctx {
+                    client: &client,
+                    pyramid: &pyramid,
+                    z: call.z,
+                    models: &mut *models,
+                    progress: &mut progress,
+                    cancel: &cancel,
+                };
                 let outcome = apply(&mut ctx, &mut analysis, &call.action);
                 let mut answer = counts(&analysis);
                 // The regions themselves (few, small): the caller shows them as annotations
@@ -333,21 +358,32 @@ impl Service {
                 #[cfg(not(target_family = "wasm"))]
                 let n_cells = analysis.cells.len();
                 self.analyses.lock().unwrap_or_else(|e| e.into_inner()).insert(path, analysis);
-                answer["outcome"] = serde_json::to_value(outcome.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                answer["outcome"] =
+                    serde_json::to_value(outcome.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
                 #[cfg(not(target_family = "wasm"))]
-                eprintln!("hist::service: apply finished in {:.0} ms (cells={n_cells})", t0.elapsed().as_secs_f64() * 1e3);
+                eprintln!(
+                    "hist::service: apply finished in {:.0} ms (cells={n_cells})",
+                    t0.elapsed().as_secs_f64() * 1e3
+                );
                 Ok(answer)
             }
             "summary" => {
                 let call: PathCall = serde_json::from_value(body).map_err(bad("summary"))?;
                 let path = resolve(&call.path)?;
-                Ok(self.analyses.lock().unwrap_or_else(|e| e.into_inner()).get(&path).map_or_else(|| counts(&Analysis::default()), counts))
+                Ok(self
+                    .analyses
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&path)
+                    .map_or_else(|| counts(&Analysis::default()), counts))
             }
             "objects" => {
                 let call: ObjectsCall = serde_json::from_value(body).map_err(bad("objects"))?;
                 let path = resolve(&call.path)?;
                 let analyses = self.analyses.lock().unwrap_or_else(|e| e.into_inner());
-                let all = analyses.get(&path).map_or(&[][..], |a| if call.kind == Kind::Cells { &a.cells[..] } else { &a.tiles[..] });
+                let all = analyses
+                    .get(&path)
+                    .map_or(&[][..], |a| if call.kind == Kind::Cells { &a.cells[..] } else { &a.tiles[..] });
                 let page = all.iter().skip(call.offset).take(call.limit.min(OBJECTS_MAX));
                 if call.simplify {
                     let slim: Vec<lucem_hist::HistObject> = page
@@ -374,7 +410,11 @@ impl Service {
                 };
                 let res = raster_viewport_png(analysis, &call);
                 #[cfg(not(target_family = "wasm"))]
-                eprintln!("hist::service: raster finished in {:.0} ms (total_cells={})", t0.elapsed().as_secs_f64() * 1e3, analysis.cells.len());
+                eprintln!(
+                    "hist::service: raster finished in {:.0} ms (total_cells={})",
+                    t0.elapsed().as_secs_f64() * 1e3,
+                    analysis.cells.len()
+                );
                 res
             }
             "reset" => {
@@ -397,13 +437,24 @@ mod tests {
     #[test]
     fn methods_answer_and_refuse() {
         let service = Service::default();
-        let resolve = |p: &str| -> Result<PathBuf, String> { if p.contains("..") { Err("not allowed".into()) } else { Ok(PathBuf::from("/data").join(p)) } };
+        let resolve = |p: &str| -> Result<PathBuf, String> {
+            if p.contains("..") { Err("not allowed".into()) } else { Ok(PathBuf::from("/data").join(p)) }
+        };
         let caller = Caller { name: "test", may_write: false };
-        assert_eq!(service.call("summary", json!({"path": "a.ome.zarr"}), &resolve, caller).unwrap(), json!({"tissue": 0, "cells": 0, "tiles": 0}));
-        assert_eq!(service.call("objects", json!({"path": "a.ome.zarr", "kind": "cells"}), &resolve, caller).unwrap(), json!({"total": 0, "objects": []}));
+        assert_eq!(
+            service.call("summary", json!({"path": "a.ome.zarr"}), &resolve, caller).unwrap(),
+            json!({"tissue": 0, "cells": 0, "tiles": 0})
+        );
+        assert_eq!(
+            service.call("objects", json!({"path": "a.ome.zarr", "kind": "cells"}), &resolve, caller).unwrap(),
+            json!({"total": 0, "objects": []})
+        );
         assert_eq!(service.call("reset", json!({"path": "a.ome.zarr"}), &resolve, caller).unwrap(), json!({}));
         assert!(service.call("summary", json!({"path": "../x"}), &resolve, caller).is_err());
-        assert!(service.call("objects", json!({"path": "a", "kind": "nuclei"}), &resolve, caller).is_err(), "no such kind");
+        assert!(
+            service.call("objects", json!({"path": "a", "kind": "nuclei"}), &resolve, caller).is_err(),
+            "no such kind"
+        );
         assert!(service.call("nothing", json!({}), &resolve, caller).is_err());
     }
 }

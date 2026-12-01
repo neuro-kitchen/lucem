@@ -9,11 +9,7 @@ use crate::error::OpsResult;
 
 /// Isotropic binary dilation of `input` by Euclidean ball of radius `radius`: foreground where the
 /// Euclidean distance to the nearest foreground pixel is `<= radius`.
-pub fn isotropic_dilate(
-    client: &Client,
-    input: &DeviceArray<u32>,
-    radius: f64,
-) -> OpsResult<DeviceArray<u32>> {
+pub fn isotropic_dilate(client: &Client, input: &DeviceArray<u32>, radius: f64) -> OpsResult<DeviceArray<u32>> {
     if input.is_empty() {
         return Ok(DeviceArray::<u32>::zeros(client, input.shape().clone())?);
     }
@@ -31,11 +27,7 @@ pub fn isotropic_dilate(
 
 /// Isotropic binary erosion of `input` by Euclidean ball of radius `radius`: foreground where the
 /// Euclidean distance to the nearest background pixel (with outside treated as background) is `> radius`.
-pub fn isotropic_erode(
-    client: &Client,
-    input: &DeviceArray<u32>,
-    radius: f64,
-) -> OpsResult<DeviceArray<u32>> {
+pub fn isotropic_erode(client: &Client, input: &DeviceArray<u32>, radius: f64) -> OpsResult<DeviceArray<u32>> {
     if input.is_empty() {
         return Ok(DeviceArray::<u32>::zeros(client, input.shape().clone())?);
     }
@@ -46,21 +38,13 @@ pub fn isotropic_erode(
 }
 
 /// Isotropic binary opening (isotropic erosion followed by isotropic dilation).
-pub fn isotropic_open(
-    client: &Client,
-    input: &DeviceArray<u32>,
-    radius: f64,
-) -> OpsResult<DeviceArray<u32>> {
+pub fn isotropic_open(client: &Client, input: &DeviceArray<u32>, radius: f64) -> OpsResult<DeviceArray<u32>> {
     let eroded = isotropic_erode(client, input, radius)?;
     isotropic_dilate(client, &eroded, radius)
 }
 
 /// Isotropic binary closing (isotropic dilation followed by isotropic erosion).
-pub fn isotropic_close(
-    client: &Client,
-    input: &DeviceArray<u32>,
-    radius: f64,
-) -> OpsResult<DeviceArray<u32>> {
+pub fn isotropic_close(client: &Client, input: &DeviceArray<u32>, radius: f64) -> OpsResult<DeviceArray<u32>> {
     let _ws = Workspace::new(client);
     let dilated = isotropic_dilate(client, input, radius)?;
     isotropic_erode(client, &dilated, radius)

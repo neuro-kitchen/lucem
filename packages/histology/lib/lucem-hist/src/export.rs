@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::intensity;
 use crate::objects::{HistObject, Measurements, Polygon};
@@ -20,7 +20,13 @@ impl Table {
     /// The table as text, cells separated by `sep` (`'\t'`, `','`); a cell holding the separator,
     /// a quote or a line break is quoted.
     pub fn to_delimited(&self, sep: char) -> String {
-        let cell = |s: &str| if s.contains(sep) || s.contains('"') || s.contains('\n') { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
+        let cell = |s: &str| {
+            if s.contains(sep) || s.contains('"') || s.contains('\n') {
+                format!("\"{}\"", s.replace('"', "\"\""))
+            } else {
+                s.to_string()
+            }
+        };
         let mut out = String::new();
         for r in std::iter::once(&self.header).chain(&self.rows) {
             out.push_str(&r.iter().map(|c| cell(c)).collect::<Vec<_>>().join(&sep.to_string()));
@@ -38,12 +44,22 @@ fn number(v: f64) -> String {
 /// them has (sorted by name; empty where one lacks it).
 pub fn measurements_table(objects: &[HistObject], image: &str, pixel_um: f64) -> Table {
     let names: BTreeSet<&String> = objects.iter().flat_map(|o| o.measurements.keys()).collect();
-    let mut header: Vec<String> = ["Image", "Object ID", "Object type", "Classification", "Centroid X µm", "Centroid Y µm"].map(String::from).to_vec();
+    let mut header: Vec<String> =
+        ["Image", "Object ID", "Object type", "Classification", "Centroid X µm", "Centroid Y µm"]
+            .map(String::from)
+            .to_vec();
     header.extend(names.iter().map(|n| n.to_string()));
     let rows = objects
         .iter()
         .map(|o| {
-            let mut r = vec![image.to_string(), o.id.to_string(), format!("{:?}", o.kind), o.full_class().unwrap_or_default(), number(o.centroid[0] * pixel_um), number(o.centroid[1] * pixel_um)];
+            let mut r = vec![
+                image.to_string(),
+                o.id.to_string(),
+                format!("{:?}", o.kind),
+                o.full_class().unwrap_or_default(),
+                number(o.centroid[0] * pixel_um),
+                number(o.centroid[1] * pixel_um),
+            ];
             r.extend(names.iter().map(|n| o.measurements.get(*n).map_or(String::new(), |v| number(*v))));
             r
         })
@@ -129,9 +145,17 @@ mod tests {
         let objs: Vec<HistObject> = (0..4)
             .map(|i| {
                 let x = i as f64 * 10.0;
-                let mut o = HistObject::new(i, ObjectKind::Cell, vec![[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 4.0], [x, 4.0]]);
+                let mut o =
+                    HistObject::new(i, ObjectKind::Cell, vec![[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 4.0], [x, 4.0]]);
                 o.class = Some(if i < 3 { "Tumor".into() } else { "Stroma".into() });
-                o.intensity = Some([IntensityClass::Negative, IntensityClass::OnePlus, IntensityClass::ThreePlus, IntensityClass::Negative][i as usize]);
+                o.intensity = Some(
+                    [
+                        IntensityClass::Negative,
+                        IntensityClass::OnePlus,
+                        IntensityClass::ThreePlus,
+                        IntensityClass::Negative,
+                    ][i as usize],
+                );
                 o.measurements.insert("Nucleus: Area µm^2".into(), 10.0 + i as f64);
                 if i == 0 {
                     o.measurements.insert("Only here".into(), 1.0);

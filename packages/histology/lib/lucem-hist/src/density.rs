@@ -47,13 +47,21 @@ pub struct DensityMap {
 
 impl DensityMap {
     pub fn centre_of(&self, i: usize) -> Point {
-        [self.origin[0] + ((i % self.width) as f64 + 0.5) * self.ds, self.origin[1] + ((i / self.width) as f64 + 0.5) * self.ds]
+        [
+            self.origin[0] + ((i % self.width) as f64 + 0.5) * self.ds,
+            self.origin[1] + ((i / self.width) as f64 + 0.5) * self.ds,
+        ]
     }
 }
 
 /// The density of `objects` over `bounds` (level-0 `x0, y0, x1, y1`); `pixel_um` µm per level-0
 /// pixel.
-pub fn density_map(objects: &[HistObject], bounds: (f64, f64, f64, f64), pixel_um: f64, s: &DensitySettings) -> DensityMap {
+pub fn density_map(
+    objects: &[HistObject],
+    bounds: (f64, f64, f64, f64),
+    pixel_um: f64,
+    s: &DensitySettings,
+) -> DensityMap {
     let ds = s.pixel_um / pixel_um;
     let width = (((bounds.2 - bounds.0) / ds).ceil() as usize).max(1);
     let height = (((bounds.3 - bounds.1) / ds).ceil() as usize).max(1);
@@ -73,7 +81,10 @@ pub fn density_map(objects: &[HistObject], bounds: (f64, f64, f64, f64), pixel_u
     // Sum within the radius (a disk of map pixels)
     let r = (s.radius_um / s.pixel_um).max(0.0);
     let ri = r.ceil() as isize;
-    let disk: Vec<(isize, isize)> = (-ri..=ri).flat_map(|dy| (-ri..=ri).map(move |dx| (dx, dy))).filter(|(dx, dy)| ((dx * dx + dy * dy) as f64) <= r * r).collect();
+    let disk: Vec<(isize, isize)> = (-ri..=ri)
+        .flat_map(|dy| (-ri..=ri).map(move |dx| (dx, dy)))
+        .filter(|(dx, dy)| ((dx * dx + dy * dy) as f64) <= r * r)
+        .collect();
     let disk_slice = disk.as_slice();
     let sum = |src: &[f32]| -> Vec<f32> {
         #[cfg(not(target_family = "wasm"))]
@@ -130,7 +141,13 @@ pub fn density_map(objects: &[HistObject], bounds: (f64, f64, f64, f64), pixel_u
 
 /// The `count` highest local maxima of the map at least `min_value`, each at least
 /// `min_distance_um` from the ones before it (level-0 points, highest first).
-pub fn hotspots(map: &DensityMap, count: usize, min_distance_um: f64, min_value: f32, pixel_um: f64) -> Vec<(Point, f32)> {
+pub fn hotspots(
+    map: &DensityMap,
+    count: usize,
+    min_distance_um: f64,
+    min_value: f32,
+    pixel_um: f64,
+) -> Vec<(Point, f32)> {
     let mut order: Vec<usize> = (0..map.values.len()).filter(|&i| map.values[i] >= min_value).collect();
     order.sort_by(|&a, &b| map.values[b].total_cmp(&map.values[a]));
     let min_d = min_distance_um / pixel_um;
@@ -180,7 +197,12 @@ mod tests {
         assert_eq!(h.len(), 2);
         assert!((h[0].0[0] - 510.0).abs() < 30.0 && h[0].1 >= 40.0, "{h:?}");
         assert_eq!(regions_above(&m, 20.0, 0.0, 1.0).len(), 1);
-        let pct = density_map(&objs, (0.0, 0.0, 1000.0, 1000.0), 1.0, &DensitySettings { value: DensityValue::PercentPositive, ..s });
+        let pct = density_map(
+            &objs,
+            (0.0, 0.0, 1000.0, 1000.0),
+            1.0,
+            &DensitySettings { value: DensityValue::PercentPositive, ..s },
+        );
         let at_cluster = pct.values[(510.0f64 / 10.0) as usize * pct.width + 51];
         assert!((at_cluster - 25.0).abs() < 5.0, "{at_cluster}");
     }

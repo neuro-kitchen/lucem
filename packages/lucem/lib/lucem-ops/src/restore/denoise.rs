@@ -4,16 +4,16 @@
 use std::f64::consts::PI;
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, to_f64, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, cast_all, to_f64};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{
     bilateral_2d_kernel, immerkaer_laplacian_2d_kernel, nlm_2d_kernel, tv_bregman_2d_dual_kernel,
     tv_bregman_2d_gauss_seidel_kernel, tv_chambolle_2d_div_kernel, tv_chambolle_2d_dual_kernel,
 };
-use crate::core::{check, elementwise, reduce, PadMode};
+use crate::core::{PadMode, check, elementwise, reduce};
 use crate::error::{OpsError, OpsResult};
 
 /// Settings for Chambolle total-variation (TV) denoising ([`tv_chambolle`]).
@@ -31,12 +31,7 @@ pub struct TvChambolle {
 
 impl Default for TvChambolle {
     fn default() -> Self {
-        Self {
-            weight: 0.1,
-            eps: 2.0e-4,
-            max_num_iter: 200,
-            isotropic: true,
-        }
+        Self { weight: 0.1, eps: 2.0e-4, max_num_iter: 200, isotropic: true }
     }
 }
 
@@ -89,11 +84,8 @@ pub fn tv_chambolle_into<F: ImageFloat>(
 
     let mut ping = true;
     for iter in 0..settings.max_num_iter {
-        let (py_cur, px_cur, py_nxt, px_nxt) = if ping {
-            (&py_a, &px_a, &py_b, &px_b)
-        } else {
-            (&py_b, &px_b, &py_a, &px_a)
-        };
+        let (py_cur, px_cur, py_nxt, px_nxt) =
+            if ping { (&py_a, &px_a, &py_b, &px_b) } else { (&py_b, &px_b, &py_a, &px_a) };
         unsafe {
             tv_chambolle_2d_div_kernel::launch::<F>(
                 client,
@@ -186,12 +178,7 @@ pub struct TvBregman {
 
 impl Default for TvBregman {
     fn default() -> Self {
-        Self {
-            weight: 5.0,
-            max_num_iter: 100,
-            eps: 1.0e-3,
-            isotropic: true,
-        }
+        Self { weight: 5.0, max_num_iter: 100, eps: 1.0e-3, isotropic: true }
     }
 }
 
@@ -244,11 +231,8 @@ pub fn tv_bregman_into<F: ImageFloat>(
 
     let mut ping = true;
     for _ in 0..settings.max_num_iter {
-        let (by_cur, bx_cur, by_nxt, bx_nxt) = if ping {
-            (&by_a, &bx_a, &by_b, &bx_b)
-        } else {
-            (&by_b, &bx_b, &by_a, &bx_a)
-        };
+        let (by_cur, bx_cur, by_nxt, bx_nxt) =
+            if ping { (&by_a, &bx_a, &by_b, &bx_b) } else { (&by_b, &bx_b, &by_a, &bx_a) };
         // Two damped Jacobi sweeps per outer Bregman iteration
         unsafe {
             tv_bregman_2d_gauss_seidel_kernel::launch::<F>(
@@ -338,13 +322,7 @@ pub struct Bilateral {
 
 impl Default for Bilateral {
     fn default() -> Self {
-        Self {
-            sigma_color: None,
-            sigma_spatial: 1.0,
-            win_size: None,
-            mode: PadMode::Reflect,
-            cval: 0.0,
-        }
+        Self { sigma_color: None, sigma_spatial: 1.0, win_size: None, mode: PadMode::Reflect, cval: 0.0 }
     }
 }
 
@@ -460,13 +438,7 @@ pub struct NonLocalMeans {
 
 impl Default for NonLocalMeans {
     fn default() -> Self {
-        Self {
-            patch_size: 5,
-            patch_distance: 6,
-            h: 0.1,
-            sigma: 0.0,
-            mode: PadMode::Reflect,
-        }
+        Self { patch_size: 5, patch_distance: 6, h: 0.1, sigma: 0.0, mode: PadMode::Reflect }
     }
 }
 
@@ -481,10 +453,7 @@ pub fn non_local_means_into<F: ImageFloat>(
     check::not_aliased(input, output)?;
     check::ndim_in("non_local_means", input.shape(), &[2], "2")?;
     if settings.patch_size == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "patch_size",
-            reason: "patch_size must be >= 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "patch_size", reason: "patch_size must be >= 1".to_string() });
     }
     if !settings.h.is_finite() || settings.h <= 0.0 {
         return Err(OpsError::InvalidParameter {
@@ -581,11 +550,7 @@ pub fn estimate_noise<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) ->
     let mut diffs: Vec<f64> = host.windows(2).map(|w| (w[1] - w[0]).abs() / 2.0f64.sqrt()).collect();
     diffs.sort_by(f64::total_cmp);
     let mid = diffs.len() / 2;
-    let median = if diffs.len() % 2 == 1 {
-        diffs[mid]
-    } else {
-        0.5 * (diffs[mid - 1] + diffs[mid])
-    };
+    let median = if diffs.len() % 2 == 1 { diffs[mid] } else { 0.5 * (diffs[mid - 1] + diffs[mid]) };
     Ok(median / 0.674_489_750_196_081_7)
 }
 
@@ -622,12 +587,8 @@ mod tests {
         let (_, tv_var) = reduce::mean_var(client, &denoised_tv, 0).unwrap();
         assert!(tv_var < noisy_var * 0.25, "tv_var={tv_var}, noisy_var={noisy_var}");
 
-        let denoised_nlm = non_local_means(
-            client,
-            &noise,
-            &NonLocalMeans { h: 0.2, sigma: sigma_hat, ..Default::default() },
-        )
-        .unwrap();
+        let denoised_nlm =
+            non_local_means(client, &noise, &NonLocalMeans { h: 0.2, sigma: sigma_hat, ..Default::default() }).unwrap();
         let (_, nlm_var) = reduce::mean_var(client, &denoised_nlm, 0).unwrap();
         assert!(nlm_var < noisy_var * 0.3, "nlm_var={nlm_var}, noisy_var={noisy_var}");
     }

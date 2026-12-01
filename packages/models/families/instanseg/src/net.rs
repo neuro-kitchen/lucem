@@ -63,7 +63,9 @@ impl ConvNormAct {
     fn new(input: usize, output: usize, kernel: usize, relu: bool, device: &Device) -> Self {
         let p = kernel / 2;
         Self {
-            conv: Conv2dConfig::new([input, output], [kernel, kernel]).with_padding(PaddingConfig2d::Explicit(p, p, p, p)).init(device),
+            conv: Conv2dConfig::new([input, output], [kernel, kernel])
+                .with_padding(PaddingConfig2d::Explicit(p, p, p, p))
+                .init(device),
             norm: Some(BatchNormConfig::new(output).with_epsilon(BN_EPS).init(device)),
             relu,
             gemm: false,
@@ -71,7 +73,11 @@ impl ConvNormAct {
     }
 
     fn forward(&self, x: Tensor<4>) -> Tensor<4> {
-        let y = if self.gemm && !GEMM_OFF.load(std::sync::atomic::Ordering::Relaxed) { self.conv_gemm(x) } else { self.conv.forward(x) };
+        let y = if self.gemm && !GEMM_OFF.load(std::sync::atomic::Ordering::Relaxed) {
+            self.conv_gemm(x)
+        } else {
+            self.conv.forward(x)
+        };
         let y = match &self.norm {
             Some(n) => n.forward(y),
             None => y,
@@ -89,7 +95,10 @@ impl ConvNormAct {
         let [o, _, kh, kw] = self.conv.weight.dims();
         let (ph, pw) = (kh / 2, kw / 2);
         let xp = x.pad((pw, pw, ph, ph), PadMode::Constant(0.0));
-        let shifted: Vec<Tensor<4>> = (0..kh).flat_map(|dy| (0..kw).map(move |dx| (dy, dx))).map(|(dy, dx)| xp.clone().slice([0..n, 0..c, dy..dy + h, dx..dx + w])).collect();
+        let shifted: Vec<Tensor<4>> = (0..kh)
+            .flat_map(|dy| (0..kw).map(move |dx| (dy, dx)))
+            .map(|(dy, dx)| xp.clone().slice([0..n, 0..c, dy..dy + h, dx..dx + w]))
+            .collect();
         let cols = Tensor::cat(shifted, 1).reshape([n, kh * kw * c, h * w]);
         let weights = self.conv.weight.val().permute([0, 2, 3, 1]).reshape([1, o, kh * kw * c]);
         let mut y = weights.matmul(cols);
@@ -128,21 +137,51 @@ impl ConvNormAct {
 
 impl EncoderBlock {
     fn with_gemm(self, on: bool) -> Self {
-        Self { conv0: self.conv0.with_gemm(on), conv1: self.conv1.with_gemm(on), conv2: self.conv2.map(|c| c.with_gemm(on)), conv3: self.conv3.map(|c| c.with_gemm(on)), conv4: self.conv4.with_gemm(on), ..self }
+        Self {
+            conv0: self.conv0.with_gemm(on),
+            conv1: self.conv1.with_gemm(on),
+            conv2: self.conv2.map(|c| c.with_gemm(on)),
+            conv3: self.conv3.map(|c| c.with_gemm(on)),
+            conv4: self.conv4.with_gemm(on),
+            ..self
+        }
     }
 
     fn fold(self) -> Self {
-        Self { conv0: self.conv0.fold(), conv1: self.conv1.fold(), conv2: self.conv2.map(ConvNormAct::fold), conv3: self.conv3.map(ConvNormAct::fold), conv4: self.conv4.fold(), ..self }
+        Self {
+            conv0: self.conv0.fold(),
+            conv1: self.conv1.fold(),
+            conv2: self.conv2.map(ConvNormAct::fold),
+            conv3: self.conv3.map(ConvNormAct::fold),
+            conv4: self.conv4.fold(),
+            ..self
+        }
     }
 }
 
 impl DecoderBlock {
     fn with_gemm(self, on: bool) -> Self {
-        Self { conv0: self.conv0.with_gemm(on), conv_skip: self.conv_skip.with_gemm(on), conv1: self.conv1.with_gemm(on), conv2: self.conv2.with_gemm(on), conv3: self.conv3.map(|c| c.with_gemm(on)), conv4: self.conv4.with_gemm(on), ..self }
+        Self {
+            conv0: self.conv0.with_gemm(on),
+            conv_skip: self.conv_skip.with_gemm(on),
+            conv1: self.conv1.with_gemm(on),
+            conv2: self.conv2.with_gemm(on),
+            conv3: self.conv3.map(|c| c.with_gemm(on)),
+            conv4: self.conv4.with_gemm(on),
+            ..self
+        }
     }
 
     fn fold(self) -> Self {
-        Self { conv0: self.conv0.fold(), conv_skip: self.conv_skip.fold(), conv1: self.conv1.fold(), conv2: self.conv2.fold(), conv3: self.conv3.map(ConvNormAct::fold), conv4: self.conv4.fold(), ..self }
+        Self {
+            conv0: self.conv0.fold(),
+            conv_skip: self.conv_skip.fold(),
+            conv1: self.conv1.fold(),
+            conv2: self.conv2.fold(),
+            conv3: self.conv3.map(ConvNormAct::fold),
+            conv4: self.conv4.fold(),
+            ..self
+        }
     }
 }
 
@@ -213,7 +252,10 @@ impl DecoderBlock {
     fn new(input: usize, skip: usize, output: usize, shallow: bool, device: &Device) -> Self {
         let c = |i, k| ConvNormAct::new(i, output, k, true, device);
         Self {
-            up: Interpolate2dConfig::new().with_scale_factor(Some([2.0, 2.0])).with_mode(InterpolateMode::Nearest).init(),
+            up: Interpolate2dConfig::new()
+                .with_scale_factor(Some([2.0, 2.0]))
+                .with_mode(InterpolateMode::Nearest)
+                .init(),
             conv0: c(input, 1),
             conv_skip: ConvNormAct::new(skip, output, 1, true, device),
             conv1: c(input, 3),
@@ -291,7 +333,15 @@ impl InstanSegModel {
     pub fn fold_batch_norm(self) -> Self {
         let fcn = UNet {
             encoder: self.fcn.encoder.into_iter().map(EncoderBlock::fold).collect(),
-            decoders: self.fcn.decoders.into_iter().map(|d| Decoder { decoder: d.decoder.into_iter().map(DecoderBlock::fold).collect(), final_block: d.final_block.into_iter().map(ConvNormAct::fold).collect() }).collect(),
+            decoders: self
+                .fcn
+                .decoders
+                .into_iter()
+                .map(|d| Decoder {
+                    decoder: d.decoder.into_iter().map(DecoderBlock::fold).collect(),
+                    final_block: d.final_block.into_iter().map(ConvNormAct::fold).collect(),
+                })
+                .collect(),
         };
         Self { fcn, ..self }
     }
@@ -302,7 +352,14 @@ impl UNet {
     pub fn with_gemm(self, on: bool) -> Self {
         UNet {
             encoder: self.encoder.into_iter().map(|b| b.with_gemm(on)).collect(),
-            decoders: self.decoders.into_iter().map(|d| Decoder { decoder: d.decoder.into_iter().map(|b| b.with_gemm(on)).collect(), final_block: d.final_block.into_iter().map(|c| c.with_gemm(on)).collect() }).collect(),
+            decoders: self
+                .decoders
+                .into_iter()
+                .map(|d| Decoder {
+                    decoder: d.decoder.into_iter().map(|b| b.with_gemm(on)).collect(),
+                    final_block: d.final_block.into_iter().map(|c| c.with_gemm(on)).collect(),
+                })
+                .collect(),
         }
     }
 
@@ -331,20 +388,28 @@ impl UNetConfig {
     /// From the weights' names and shapes (PyTorch's, as in the archive).
     pub fn from_shapes(shapes: &BTreeMap<String, Vec<usize>>) -> Result<Self, String> {
         let out_of = |k: &str| shapes.get(k).map(|s| s[0]).ok_or_else(|| format!("{k} is missing"));
-        let channels = shapes.get("fcn.encoder.0.conv0.0.weight").map(|s| s[1]).ok_or("fcn.encoder.0.conv0.0.weight is missing")?;
+        let channels = shapes
+            .get("fcn.encoder.0.conv0.0.weight")
+            .map(|s| s[1])
+            .ok_or("fcn.encoder.0.conv0.0.weight is missing")?;
         let layers: Vec<usize> = (0..).map_while(|i| out_of(&format!("fcn.encoder.{i}.conv0.0.weight")).ok()).collect();
         if layers.len() < 2 {
             return Err(format!("{} encoder block(s) in the weights", layers.len()));
         }
-        let heads: Vec<Vec<usize>> = (0..).map_while(|d| {
-            let h: Vec<usize> = (0..).map_while(|k| out_of(&format!("fcn.decoders.{d}.final_block.{k}.0.weight")).ok()).collect();
-            (!h.is_empty()).then_some(h)
-        }).collect();
+        let heads: Vec<Vec<usize>> = (0..)
+            .map_while(|d| {
+                let h: Vec<usize> =
+                    (0..).map_while(|k| out_of(&format!("fcn.decoders.{d}.final_block.{k}.0.weight")).ok()).collect();
+                (!h.is_empty()).then_some(h)
+            })
+            .collect();
         if heads.is_empty() {
             return Err("no decoder in the weights".into());
         }
         let shallow = !shapes.contains_key("fcn.encoder.0.conv2.0.weight");
-        let mut classifier = vec![shapes.get("pixel_classifier.fc1.weight").map(|s| s[1]).ok_or("pixel_classifier.fc1.weight is missing")?];
+        let mut classifier = vec![
+            shapes.get("pixel_classifier.fc1.weight").map(|s| s[1]).ok_or("pixel_classifier.fc1.weight is missing")?,
+        ];
         classifier.extend((1..).map_while(|k| out_of(&format!("pixel_classifier.fc{k}.weight")).ok()));
         Ok(Self { channels, layers, heads, shallow, classifier })
     }
@@ -357,20 +422,29 @@ impl UNetConfig {
     /// The module, before its weights are loaded.
     pub fn init(&self, device: &Device) -> InstanSegModel {
         let l = &self.layers;
-        let encoder = (0..l.len()).map(|i| EncoderBlock::new(if i == 0 { self.channels } else { l[i - 1] }, l[i], i > 0, self.shallow, device)).collect();
+        let encoder = (0..l.len())
+            .map(|i| {
+                EncoderBlock::new(if i == 0 { self.channels } else { l[i - 1] }, l[i], i > 0, self.shallow, device)
+            })
+            .collect();
         // Decoders walk back up: from the deepest width to the shallowest
         let up: Vec<usize> = l.iter().rev().copied().collect();
         let decoders = self
             .heads
             .iter()
             .map(|heads| Decoder {
-                decoder: (0..up.len() - 1).map(|i| DecoderBlock::new(up[i], up[i + 1], up[i + 1], self.shallow, device)).collect(),
+                decoder: (0..up.len() - 1)
+                    .map(|i| DecoderBlock::new(up[i], up[i + 1], up[i + 1], self.shallow, device))
+                    .collect(),
                 final_block: heads.iter().map(|&o| ConvNormAct::new(up[up.len() - 1], o, 1, false, device)).collect(),
             })
             .collect();
         let c = &self.classifier;
         let lin = |k: usize| LinearConfig::new(c[k], c[k + 1]).init(device);
-        InstanSegModel { fcn: UNet { encoder, decoders }, pixel_classifier: ProbabilityNet { fc1: lin(0), fc2: lin(1), fc3: lin(2) } }
+        InstanSegModel {
+            fcn: UNet { encoder, decoders },
+            pixel_classifier: ProbabilityNet { fc1: lin(0), fc2: lin(1), fc3: lin(2) },
+        }
     }
 }
 
@@ -390,7 +464,9 @@ pub fn load(path: &Path, config: &UNetConfig, device: &Device) -> Result<InstanS
     if !r.errors.is_empty() || !r.missing.is_empty() {
         return Err(format!("{}: errors {:?}, missing {:?}", path.display(), r.errors, r.missing));
     }
-    if let Some(odd) = r.unused.iter().find(|k| !(k.ends_with("num_batches_tracked") || k.starts_with("fcn.pixel_classifier."))) {
+    if let Some(odd) =
+        r.unused.iter().find(|k| !(k.ends_with("num_batches_tracked") || k.starts_with("fcn.pixel_classifier.")))
+    {
         return Err(format!("{}: {odd} has no place in the network", path.display()));
     }
     Ok(model)

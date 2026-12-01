@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, Sizable as _};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::{
-    canvas, div, fill, point, px, size, AppContext as _, Bounds, Context, Corners, Entity, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, PathBuilder,
-    Pixels, Render, RenderImage, Styled as _, Subscription, Task, WeakEntity, Window,
+    AppContext as _, Bounds, Context, Corners, Entity, InteractiveElement as _, IntoElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, ParentElement as _, PathBuilder, Pixels, Render, RenderImage, Styled as _,
+    Subscription, Task, WeakEntity, Window, canvas, div, fill, point, px, size,
 };
-use lucem_view::{bgra_image, composite_bgra, ChannelDisplay};
+use lucem_view::{ChannelDisplay, bgra_image, composite_bgra};
 
 use crate::data::store::{AppEvent, Store};
 use crate::screens::explore::canvas::ImageCanvas;
@@ -38,7 +39,16 @@ pub struct Navigator {
 impl Navigator {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         let subs = vec![cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify())];
-        Self { store, canvas: None, thumb: None, key: String::new(), task: None, drops: Vec::new(), drawn: Rc::new(Cell::new(Bounds::default())), _subs: subs }
+        Self {
+            store,
+            canvas: None,
+            thumb: None,
+            key: String::new(),
+            task: None,
+            drops: Vec::new(),
+            drawn: Rc::new(Cell::new(Bounds::default())),
+            _subs: subs,
+        }
     }
 
     /// The thumbnail of the image the view shows, at its plane, made again when that changes.
@@ -48,8 +58,20 @@ impl Navigator {
         let Some(id) = c.image_id(s) else { return };
         let Some(py) = s.pyramids.get(&id).cloned() else { return };
         let Some(img) = s.doc.image(&id) else { return };
-        let displays: Vec<ChannelDisplay> = img.channels.iter().map(|c| ChannelDisplay { visible: c.visible, color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0], min: c.min, max: c.max, gamma: c.gamma }).collect();
-        let level = (0..py.levels.len()).find(|&l| py.levels[l].width.max(py.levels[l].height) <= THUMB_SIDE).unwrap_or(py.coarsest());
+        let displays: Vec<ChannelDisplay> = img
+            .channels
+            .iter()
+            .map(|c| ChannelDisplay {
+                visible: c.visible,
+                color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0],
+                min: c.min,
+                max: c.max,
+                gamma: c.gamma,
+            })
+            .collect();
+        let level = (0..py.levels.len())
+            .find(|&l| py.levels[l].width.max(py.levels[l].height) <= THUMB_SIDE)
+            .unwrap_or(py.coarsest());
         let l = py.levels[level].clone();
         let plane = ((c.z as f64 / l.z_downsample) as usize).min(l.depth - 1);
         let key = format!("{id}/{level}/{plane}/{displays:?}");
@@ -92,13 +114,23 @@ impl Render for Navigator {
             let _ = window.drop_image(img);
         }
         let Some(view) = self.canvas.as_ref().and_then(|c| c.upgrade()) else {
-            return v_flex().p(px(theme::MD)).text_sm().text_color(color::text_muted()).child("No view").into_any_element();
+            return v_flex()
+                .p(px(theme::MD))
+                .text_sm()
+                .text_color(color::text_muted())
+                .child("No view")
+                .into_any_element();
         };
         self.sync(&view, cx);
         let s = self.store.read(cx);
         let c = view.read(cx);
         let Some(py) = c.image_id(s).and_then(|id| s.pyramids.get(&id).cloned()) else {
-            return v_flex().p(px(theme::MD)).text_sm().text_color(color::text_muted()).child("No image").into_any_element();
+            return v_flex()
+                .p(px(theme::MD))
+                .text_sm()
+                .text_color(color::text_muted())
+                .child("No image")
+                .into_any_element();
         };
         let (iw, ih) = (py.width() as f64, py.height() as f64);
         let shown = c.visible();
@@ -110,7 +142,10 @@ impl Render for Navigator {
             move |bounds, _, window, _| {
                 let scale = (bounds.size.width.as_f32() as f64 / iw).min(bounds.size.height.as_f32() as f64 / ih);
                 let (w, h) = ((iw * scale) as f32, (ih * scale) as f32);
-                let o = point(bounds.origin.x + px((bounds.size.width.as_f32() - w) / 2.0), bounds.origin.y + px((bounds.size.height.as_f32() - h) / 2.0));
+                let o = point(
+                    bounds.origin.x + px((bounds.size.width.as_f32() - w) / 2.0),
+                    bounds.origin.y + px((bounds.size.height.as_f32() - h) / 2.0),
+                );
                 let b = Bounds { origin: o, size: size(px(w), px(h)) };
                 drawn.set(b);
                 window.paint_quad(fill(b, gpui_kit::black()));
@@ -119,9 +154,17 @@ impl Render for Navigator {
                 }
                 // What the view shows, clipped to the image
                 let (x0, y0) = ((shown[0].max(0.0) * scale) as f32, (shown[1].max(0.0) * scale) as f32);
-                let (x1, y1) = ((((shown[0] + shown[2]).min(iw)) * scale) as f32, (((shown[1] + shown[3]).min(ih)) * scale) as f32);
+                let (x1, y1) = (
+                    (((shown[0] + shown[2]).min(iw)) * scale) as f32,
+                    (((shown[1] + shown[3]).min(ih)) * scale) as f32,
+                );
                 if x1 > x0 && y1 > y0 {
-                    let pts = [point(o.x + px(x0), o.y + px(y0)), point(o.x + px(x1), o.y + px(y0)), point(o.x + px(x1), o.y + px(y1)), point(o.x + px(x0), o.y + px(y1))];
+                    let pts = [
+                        point(o.x + px(x0), o.y + px(y0)),
+                        point(o.x + px(x1), o.y + px(y0)),
+                        point(o.x + px(x1), o.y + px(y1)),
+                        point(o.x + px(x0), o.y + px(y1)),
+                    ];
                     for (width, col) in [(3.0, gpui_kit::black().opacity(0.6)), (1.5, theme::rgb8([235, 92, 92]))] {
                         let mut path = PathBuilder::stroke(px(width));
                         path.add_polygon(&pts, true);
@@ -133,7 +176,12 @@ impl Render for Navigator {
             },
         )
         .size_full();
-        let at = |e: gpui_kit::Point<Pixels>, b: Bounds<Pixels>| (((e.x - b.origin.x).as_f32() / b.size.width.as_f32().max(1.0)) as f64, ((e.y - b.origin.y).as_f32() / b.size.height.as_f32().max(1.0)) as f64);
+        let at = |e: gpui_kit::Point<Pixels>, b: Bounds<Pixels>| {
+            (
+                ((e.x - b.origin.x).as_f32() / b.size.width.as_f32().max(1.0)) as f64,
+                ((e.y - b.origin.y).as_f32() / b.size.height.as_f32().max(1.0)) as f64,
+            )
+        };
         let (d1, d2) = (self.drawn.clone(), self.drawn.clone());
         let thumb_h = ((ih / iw) as f32 * 272.0).clamp(80.0, THUMB_MAX_H);
         let (zc, fc) = (view.clone(), view.clone());
@@ -147,10 +195,13 @@ impl Render for Navigator {
                     .w_full()
                     .h(px(thumb_h))
                     .cursor(gpui_kit::CursorStyle::Crosshair)
-                    .on_mouse_down(MouseButton::Left, cx.listener(move |n, e: &MouseDownEvent, _, cx| {
-                        let (fx, fy) = at(e.position, d1.get());
-                        n.go(fx, fy, cx);
-                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |n, e: &MouseDownEvent, _, cx| {
+                            let (fx, fy) = at(e.position, d1.get());
+                            n.go(fx, fy, cx);
+                        }),
+                    )
                     .on_mouse_move(cx.listener(move |n, e: &MouseMoveEvent, _, cx| {
                         if e.pressed_button == Some(MouseButton::Left) {
                             let (fx, fy) = at(e.position, d2.get());
@@ -163,9 +214,17 @@ impl Render for Navigator {
                 h_flex()
                     .gap(px(theme::SM))
                     .child(div().text_xs().text_color(color::text_muted()).child("Zoom"))
-                    .child(stepper("navigator-zoom", format!("{:.0} %", zoom * 100.0), move |d, _, cx| zc.update(cx, |c, cx| c.zoom_at(if d > 0.0 { 1.25 } else { 0.8 }, None, cx))))
+                    .child(stepper("navigator-zoom", format!("{:.0} %", zoom * 100.0), move |d, _, cx| {
+                        zc.update(cx, |c, cx| c.zoom_at(if d > 0.0 { 1.25 } else { 0.8 }, None, cx))
+                    }))
                     .child(div().flex_1())
-                    .child(Button::new("navigator-fit").ghost().xsmall().label("Fit").on_click(move |_, _, cx| fc.update(cx, |c, cx| c.fit(cx)))),
+                    .child(
+                        Button::new("navigator-fit")
+                            .ghost()
+                            .xsmall()
+                            .label("Fit")
+                            .on_click(move |_, _, cx| fc.update(cx, |c, cx| c.fit(cx))),
+                    ),
             )
             .into_any_element()
     }

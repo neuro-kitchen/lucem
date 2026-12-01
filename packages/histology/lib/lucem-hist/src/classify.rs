@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{invalid, HistResult};
+use crate::error::{HistResult, invalid};
 use crate::forest::{ForestSettings, RandomForest};
 use crate::objects::{HistObject, Point, Polygon};
 use crate::polygon;
@@ -101,7 +101,8 @@ impl ObjectClassifier {
                 .par_iter_mut()
                 .map(|o| {
                     let applies = match self {
-                        ObjectClassifier::SingleMeasurement { filter, .. } | ObjectClassifier::RandomTrees { filter, .. } => passes(o, filter),
+                        ObjectClassifier::SingleMeasurement { filter, .. }
+                        | ObjectClassifier::RandomTrees { filter, .. } => passes(o, filter),
                         ObjectClassifier::Composite { .. } => true,
                     };
                     if !applies {
@@ -122,7 +123,8 @@ impl ObjectClassifier {
             let mut changed = 0;
             for o in objects.iter_mut() {
                 let applies = match self {
-                    ObjectClassifier::SingleMeasurement { filter, .. } | ObjectClassifier::RandomTrees { filter, .. } => passes(o, filter),
+                    ObjectClassifier::SingleMeasurement { filter, .. }
+                    | ObjectClassifier::RandomTrees { filter, .. } => passes(o, filter),
                     ObjectClassifier::Composite { .. } => true,
                 };
                 if !applies {
@@ -172,18 +174,34 @@ fn example_class<'a>(o: &HistObject, examples: &'a [Example]) -> Option<&'a str>
 }
 
 /// Trains Random Trees from the objects the examples cover.
-pub fn train_random_trees(objects: &[HistObject], examples: &[Example], features: &FeatureChoice, normalize: bool, filter: Option<String>, s: &ForestSettings) -> HistResult<ObjectClassifier> {
-    let labelled: Vec<(&HistObject, &str)> = objects.iter().filter(|o| passes(o, &filter)).filter_map(|o| example_class(o, examples).map(|c| (o, c))).collect();
-    let classes: Vec<String> = labelled.iter().map(|(_, c)| c.to_string()).collect::<BTreeSet<_>>().into_iter().collect();
+pub fn train_random_trees(
+    objects: &[HistObject],
+    examples: &[Example],
+    features: &FeatureChoice,
+    normalize: bool,
+    filter: Option<String>,
+    s: &ForestSettings,
+) -> HistResult<ObjectClassifier> {
+    let labelled: Vec<(&HistObject, &str)> = objects
+        .iter()
+        .filter(|o| passes(o, &filter))
+        .filter_map(|o| example_class(o, examples).map(|c| (o, c)))
+        .collect();
+    let classes: Vec<String> =
+        labelled.iter().map(|(_, c)| c.to_string()).collect::<BTreeSet<_>>().into_iter().collect();
     if classes.len() < 2 {
-        return Err(invalid(format!("the examples cover objects of {} class(es); at least two are needed", classes.len())));
+        return Err(invalid(format!(
+            "the examples cover objects of {} class(es); at least two are needed",
+            classes.len()
+        )));
     }
     let features: Vec<String> = match features {
         FeatureChoice::Selected(f) => f.clone(),
         FeatureChoice::All => {
             let mut common: Option<BTreeSet<&String>> = None;
             for (o, _) in &labelled {
-                let keys: BTreeSet<&String> = o.measurements.iter().filter(|(_, v)| v.is_finite()).map(|(k, _)| k).collect();
+                let keys: BTreeSet<&String> =
+                    o.measurements.iter().filter(|(_, v)| v.is_finite()).map(|(k, _)| k).collect();
                 common = Some(match common {
                     None => keys,
                     Some(c) => c.intersection(&keys).copied().collect(),
@@ -195,7 +213,10 @@ pub fn train_random_trees(objects: &[HistObject], examples: &[Example], features
     if features.is_empty() {
         return Err(invalid("the examples share no measurement to learn from"));
     }
-    let rows: Vec<(Vec<f64>, usize)> = labelled.iter().filter_map(|(o, c)| Some((row_of(o, &features, None)?, classes.iter().position(|k| k == c)?))).collect();
+    let rows: Vec<(Vec<f64>, usize)> = labelled
+        .iter()
+        .filter_map(|(o, c)| Some((row_of(o, &features, None)?, classes.iter().position(|k| k == c)?)))
+        .collect();
     let norm = normalize.then(|| {
         (0..features.len())
             .map(|j| {
@@ -206,7 +227,13 @@ pub fn train_random_trees(objects: &[HistObject], examples: &[Example], features
             })
             .collect::<Vec<_>>()
     });
-    let x: Vec<Vec<f64>> = rows.iter().map(|(r, _)| match &norm { Some(n) => r.iter().zip(n).map(|(v, (m, s))| (v - m) / s).collect(), None => r.clone() }).collect();
+    let x: Vec<Vec<f64>> = rows
+        .iter()
+        .map(|(r, _)| match &norm {
+            Some(n) => r.iter().zip(n).map(|(v, (m, s))| (v - m) / s).collect(),
+            None => r.clone(),
+        })
+        .collect();
     let y: Vec<usize> = rows.iter().map(|r| r.1).collect();
     let forest = RandomForest::train(&x, &y, classes.len(), s)?;
     Ok(ObjectClassifier::RandomTrees { features, classes, normalize: norm, forest, filter })
@@ -218,7 +245,8 @@ mod tests {
     use crate::objects::ObjectKind;
 
     fn cell(id: u32, x: f64, area: f64, dab: f64) -> HistObject {
-        let mut o = HistObject::new(id, ObjectKind::Cell, vec![[x - 2.0, 0.0], [x + 2.0, 0.0], [x + 2.0, 4.0], [x - 2.0, 4.0]]);
+        let mut o =
+            HistObject::new(id, ObjectKind::Cell, vec![[x - 2.0, 0.0], [x + 2.0, 0.0], [x + 2.0, 4.0], [x - 2.0, 4.0]]);
         o.measurements.insert("Nucleus: Area µm^2".into(), area);
         o.measurements.insert("Nucleus: DAB OD mean".into(), dab);
         o
@@ -227,18 +255,45 @@ mod tests {
     #[test]
     fn random_trees_learn_from_regions_and_classify_the_rest() {
         // Big nuclei on the left are tumour, small ones on the right stroma
-        let mut cells: Vec<HistObject> = (0..60).map(|i| if i % 2 == 0 { cell(i, i as f64 * 10.0, 60.0 + (i % 7) as f64, 0.1) } else { cell(i, i as f64 * 10.0, 20.0 + (i % 5) as f64, 0.1) }).collect();
-        let examples = vec![Example::Region(vec![[-5.0, -5.0], [205.0, -5.0], [205.0, 9.0], [-5.0, 9.0]], "Tumor".into())];
-        assert!(train_random_trees(&cells, &examples, &FeatureChoice::All, false, None, &ForestSettings::default()).is_err(), "one class is not enough");
+        let mut cells: Vec<HistObject> = (0..60)
+            .map(|i| {
+                if i % 2 == 0 {
+                    cell(i, i as f64 * 10.0, 60.0 + (i % 7) as f64, 0.1)
+                } else {
+                    cell(i, i as f64 * 10.0, 20.0 + (i % 5) as f64, 0.1)
+                }
+            })
+            .collect();
+        let examples =
+            vec![Example::Region(vec![[-5.0, -5.0], [205.0, -5.0], [205.0, 9.0], [-5.0, 9.0]], "Tumor".into())];
+        assert!(
+            train_random_trees(&cells, &examples, &FeatureChoice::All, false, None, &ForestSettings::default())
+                .is_err(),
+            "one class is not enough"
+        );
         // Examples: the first ten cells of each kind
         let mut ex = Vec::new();
         for o in cells.iter().take(20) {
-            ex.push(Example::Point(o.centroid, if o.get("Nucleus: Area µm^2").unwrap() > 40.0 { "Tumor".into() } else { "Stroma".into() }));
+            ex.push(Example::Point(
+                o.centroid,
+                if o.get("Nucleus: Area µm^2").unwrap() > 40.0 { "Tumor".into() } else { "Stroma".into() },
+            ));
         }
-        let c = train_random_trees(&cells, &ex, &FeatureChoice::All, true, None, &ForestSettings { trees: 20, ..ForestSettings::default() }).unwrap();
+        let c = train_random_trees(
+            &cells,
+            &ex,
+            &FeatureChoice::All,
+            true,
+            None,
+            &ForestSettings { trees: 20, ..ForestSettings::default() },
+        )
+        .unwrap();
         let c = ObjectClassifier::from_json(&c.to_json()).unwrap();
         c.apply(&mut cells);
-        let right = cells.iter().filter(|o| (o.get("Nucleus: Area µm^2").unwrap() > 40.0) == (o.class.as_deref() == Some("Tumor"))).count();
+        let right = cells
+            .iter()
+            .filter(|o| (o.get("Nucleus: Area µm^2").unwrap() > 40.0) == (o.class.as_deref() == Some("Tumor")))
+            .count();
         assert_eq!(right, cells.len());
     }
 
@@ -249,8 +304,20 @@ mod tests {
         let c = ObjectClassifier::Composite {
             name: "T cells".into(),
             parts: vec![
-                ObjectClassifier::SingleMeasurement { measurement: "Nucleus: DAB OD mean".into(), threshold: 0.2, above: Some("CD3".into()), below: None, filter: None },
-                ObjectClassifier::SingleMeasurement { measurement: "Cell: CD8 mean".into(), threshold: 0.5, above: Some("CD8".into()), below: None, filter: None },
+                ObjectClassifier::SingleMeasurement {
+                    measurement: "Nucleus: DAB OD mean".into(),
+                    threshold: 0.2,
+                    above: Some("CD3".into()),
+                    below: None,
+                    filter: None,
+                },
+                ObjectClassifier::SingleMeasurement {
+                    measurement: "Cell: CD8 mean".into(),
+                    threshold: 0.5,
+                    above: Some("CD8".into()),
+                    below: None,
+                    filter: None,
+                },
             ],
         };
         assert_eq!(c.classify(&o).as_deref(), Some("CD3: CD8"));

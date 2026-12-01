@@ -21,10 +21,7 @@ pub fn peak_candidates_2d_kernel<F: lucem_core::element::ImageFloat>(
     if idx < total {
         let y = idx / width;
         let x = idx % width;
-        let in_interior = y >= border
-            && x >= border
-            && (y + border) < height
-            && (x + border) < width;
+        let in_interior = y >= border && x >= border && (y + border) < height && (x + border) < width;
         let val = image[i];
         let mx = max_filtered[i];
         if in_interior && val >= mx && val > threshold {

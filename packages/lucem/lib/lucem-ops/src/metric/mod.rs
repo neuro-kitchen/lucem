@@ -8,8 +8,7 @@ pub mod fidelity;
 pub mod kernels;
 pub mod segmentation;
 
-pub use fidelity::{mse, nrmse, psnr, ssim, ssim_with_map, NrmseNormalization, Ssim};
+pub use fidelity::{NrmseNormalization, Ssim, mse, nrmse, psnr, ssim, ssim_with_map};
 pub use segmentation::{
-    adapted_rand, hausdorff, hausdorff_pair, mutual_info, variation_of_info, AdaptedRandResult,
-    HausdorffMethod,
+    AdaptedRandResult, HausdorffMethod, adapted_rand, hausdorff, hausdorff_pair, mutual_info, variation_of_info,
 };

@@ -90,7 +90,9 @@ fn dark() -> Option<bool> {
 fn accent_or_old<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<kitchen_ui::Rgb>, D::Error> {
     Ok(match serde_json::Value::deserialize(d)? {
         serde_json::Value::String(t) => kitchen_ui::Rgb::parse(&t),
-        serde_json::Value::Number(n) => n.as_u64().filter(|&v| v != 0x3d65a8).map(|v| kitchen_ui::Rgb(v as u32 & 0xffffff)),
+        serde_json::Value::Number(n) => {
+            n.as_u64().filter(|&v| v != 0x3d65a8).map(|v| kitchen_ui::Rgb(v as u32 & 0xffffff))
+        }
         _ => None,
     })
 }
@@ -109,7 +111,33 @@ fn yes() -> bool {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { recent: Vec::new(), sidebar_open: true, rulers: false, left_tab: left_tab(), right_tab: None, studio_tabs: Vec::new(), studio_collapsed: Vec::new(), pipeline_dock: false, link_views: false, left_open: true, right_open: true, theme: dark(), accent: None, tools: Default::default(), pasteboard: 0, font_size: font_size(), tile_threads: 0, runtime: None, memory: None, ml_model: None, dock_sides: None, agent: None, warm_python_worker: true, walkthrough_done: false, pinned_recipes: Vec::new() }
+        Self {
+            recent: Vec::new(),
+            sidebar_open: true,
+            rulers: false,
+            left_tab: left_tab(),
+            right_tab: None,
+            studio_tabs: Vec::new(),
+            studio_collapsed: Vec::new(),
+            pipeline_dock: false,
+            link_views: false,
+            left_open: true,
+            right_open: true,
+            theme: dark(),
+            accent: None,
+            tools: Default::default(),
+            pasteboard: 0,
+            font_size: font_size(),
+            tile_threads: 0,
+            runtime: None,
+            memory: None,
+            ml_model: None,
+            dock_sides: None,
+            agent: None,
+            warm_python_worker: true,
+            walkthrough_done: false,
+            pinned_recipes: Vec::new(),
+        }
     }
 }
 
@@ -145,7 +173,10 @@ impl Prefs {
     /// `prefs.json`, then `settings.toml` beside it over it (written with every default when it
     /// is missing; what it says that cannot be read is in [`crate::data::settings::take_notices`]).
     pub fn load(path: Option<&Path>) -> Self {
-        let mut prefs: Self = path.and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut prefs: Self = path
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
         if let Some(p) = path {
             match std::fs::read_to_string(Self::settings_path(p)) {
                 Ok(text) => match crate::data::settings::Settings::parse(&text) {

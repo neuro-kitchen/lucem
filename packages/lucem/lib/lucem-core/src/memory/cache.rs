@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 
-use super::{buffer, DeviceArray};
+use super::{DeviceArray, buffer};
 use crate::shape::Shape;
 
 /// Constant device data (filter taps, footprint offsets, colour matrices, look-up tables) uploaded
@@ -30,7 +30,13 @@ impl DeviceCache {
     ///
     /// # Panics
     /// If `make()` returns a different number of elements than `shape` holds.
-    pub fn get_or_upload<E: CubeElement>(&self, client: &Client, key: &str, shape: Shape, make: impl FnOnce() -> Vec<E>) -> DeviceArray<E> {
+    pub fn get_or_upload<E: CubeElement>(
+        &self,
+        client: &Client,
+        key: &str,
+        shape: Shape,
+        make: impl FnOnce() -> Vec<E>,
+    ) -> DeviceArray<E> {
         let entry_key = (device_key(client), format!("{}-{key}", std::any::type_name::<E>()));
         let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((handle, shape)) = entries.get(&entry_key) {

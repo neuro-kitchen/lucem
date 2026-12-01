@@ -20,7 +20,16 @@ pub struct MarkerRule {
 pub fn marker_classifier(name: &str, rules: &[MarkerRule]) -> ObjectClassifier {
     ObjectClassifier::Composite {
         name: name.into(),
-        parts: rules.iter().map(|r| ObjectClassifier::SingleMeasurement { measurement: r.measurement.clone(), threshold: r.threshold, above: Some(r.marker.clone()), below: None, filter: None }).collect(),
+        parts: rules
+            .iter()
+            .map(|r| ObjectClassifier::SingleMeasurement {
+                measurement: r.measurement.clone(),
+                threshold: r.threshold,
+                above: Some(r.marker.clone()),
+                below: None,
+                filter: None,
+            })
+            .collect(),
     }
 }
 
@@ -40,7 +49,10 @@ impl Phenotype {
 }
 
 /// How many objects each phenotype has (an object may count in several).
-pub fn phenotype_counts<'a>(objects: impl IntoIterator<Item = &'a HistObject> + Clone, phenotypes: &[Phenotype]) -> Vec<(String, usize)> {
+pub fn phenotype_counts<'a>(
+    objects: impl IntoIterator<Item = &'a HistObject> + Clone,
+    phenotypes: &[Phenotype],
+) -> Vec<(String, usize)> {
     phenotypes.iter().map(|p| (p.name.clone(), objects.clone().into_iter().filter(|o| p.matches(o)).count())).collect()
 }
 
@@ -69,7 +81,10 @@ mod tests {
         assert_eq!(cells[0].class.as_deref(), Some("CD3: CD8"));
         assert_eq!(cells[1].class.as_deref(), Some("CD3"));
         assert_eq!(cells[2].class, None);
-        let ph = [Phenotype { name: "Cytotoxic T".into(), positive: vec!["CD3".into(), "CD8".into()], negative: vec![] }, Phenotype { name: "Helper-like T".into(), positive: vec!["CD3".into()], negative: vec!["CD8".into()] }];
+        let ph = [
+            Phenotype { name: "Cytotoxic T".into(), positive: vec!["CD3".into(), "CD8".into()], negative: vec![] },
+            Phenotype { name: "Helper-like T".into(), positive: vec!["CD3".into()], negative: vec!["CD8".into()] },
+        ];
         assert_eq!(phenotype_counts(&cells, &ph), vec![("Cytotoxic T".into(), 1), ("Helper-like T".into(), 1)]);
     }
 }

@@ -107,7 +107,8 @@ fn model_spec(id: &str, title: &str, image: &str) -> OpSpec {
 /// A script node as its header describes it.
 fn script_spec(path: &str, kind: &NodeKind) -> Option<OpSpec> {
     let NodeKind::Script { inputs, output, params, .. } = kind else { return None };
-    let name = std::path::Path::new(path).file_stem().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
+    let name =
+        std::path::Path::new(path).file_stem().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
     let mut s = OpSpec::new(format!("{SCRIPT}{path}"), name).family("Script").summary(format!("The script {path}"));
     for p in inputs {
         s = s.input(PortSpec::new(p.name.clone(), p.port.name()));
@@ -155,11 +156,23 @@ impl PipelineHost for LucemPipeline {
             .channels
             .iter()
             .enumerate()
-            .map(|(c, ch)| SourceOption { name: convert::channel_source(&img.id, c), title: format!("Channel {}", ch.label).into(), ty: PortType::Image.contract() })
+            .map(|(c, ch)| SourceOption {
+                name: convert::channel_source(&img.id, c),
+                title: format!("Channel {}", ch.label).into(),
+                ty: PortType::Image.contract(),
+            })
             .collect();
-        out.push(SourceOption { name: convert::annotations_source(&img.id, None), title: "Annotations (every region and stroke)".into(), ty: PortType::Mask.contract() });
+        out.push(SourceOption {
+            name: convert::annotations_source(&img.id, None),
+            title: "Annotations (every region and stroke)".into(),
+            ty: PortType::Mask.contract(),
+        });
         for class in &s.doc.classes {
-            out.push(SourceOption { name: convert::annotations_source(&img.id, Some(&class.name)), title: format!("Annotations: {}", class.name).into(), ty: PortType::Mask.contract() });
+            out.push(SourceOption {
+                name: convert::annotations_source(&img.id, Some(&class.name)),
+                title: format!("Annotations: {}", class.name).into(),
+                ty: PortType::Mask.contract(),
+            });
         }
         out
     }
@@ -169,11 +182,21 @@ impl PipelineHost for LucemPipeline {
         Some(match convert::source_kind(name)? {
             NodeKind::Source { image, channel } => {
                 let img = s.doc.image(&image)?;
-                format!("{} · {}", img.name, img.channels.get(channel).map_or_else(|| format!("channel {channel}"), |c| c.label.clone())).into()
+                format!(
+                    "{} · {}",
+                    img.name,
+                    img.channels.get(channel).map_or_else(|| format!("channel {channel}"), |c| c.label.clone())
+                )
+                .into()
             }
             NodeKind::Annotations { image, class } => {
                 let img = s.doc.image(&image)?;
-                format!("{} · {}", img.name, class.map_or_else(|| "annotations".to_string(), |c| format!("{c} annotations"))).into()
+                format!(
+                    "{} · {}",
+                    img.name,
+                    class.map_or_else(|| "annotations".to_string(), |c| format!("{c} annotations"))
+                )
+                .into()
             }
             _ => return None,
         })
@@ -240,14 +263,22 @@ impl PipelineHost for LucemPipeline {
     /// channels, its parameters fixed.
     fn make_recipe(&self, pipeline: &Pipeline, _window: &mut Window, cx: &mut App) {
         let Some(output) = pipeline.outputs.keys().next().cloned() else {
-            self.store.update(cx, |s, cx| s.set_status("Add an output first: a recipe gives one of the pipeline's outputs", cx));
+            self.store.update(cx, |s, cx| {
+                s.set_status("Add an output first: a recipe gives one of the pipeline's outputs", cx)
+            });
             return;
         };
         #[cfg(not(target_family = "wasm"))]
         self.store.update(cx, |s, cx| {
-            let view = s.doc.graph.views().find(|v| matches!(&v.kind, NodeKind::View { name, .. } if *name == output)).map(|v| v.id.clone());
+            let view = s
+                .doc
+                .graph
+                .views()
+                .find(|v| matches!(&v.kind, NodeKind::View { name, .. } if *name == output))
+                .map(|v| v.id.clone());
             s.sel.node = view;
-            let name: String = output.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+            let name: String =
+                output.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
             if let Err(e) = s.save_as_recipe(&name, Some(output.clone()), &[], cx) {
                 s.set_status(e, cx);
             }

@@ -11,7 +11,7 @@
 
 use burn::tensor::{Tensor, TensorData};
 
-use crate::net::{StarDistNet, DIVISOR, GRID, N_RAYS};
+use crate::net::{DIVISOR, GRID, N_RAYS, StarDistNet};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
@@ -94,7 +94,14 @@ pub fn normalize(pixels: &[u8], w: usize, h: usize, c: usize) -> Vec<f32> {
 /// Runs the network over `planes` (`[channels, h, w]`, normalized) in fixed-shape batched volumes
 /// (`[B, C, canon, canon]`, `B <= 4`) so CubeCL autotunes once and GPU SMs run tiles in parallel
 /// at a fraction of the VRAM of a monolithic tile; `progress(done, total)`.
-pub fn predict_grid(net: &StarDistNet, planes: &[f32], w: usize, h: usize, t: Tiling, progress: &mut dyn FnMut(usize, usize)) -> Result<GridOutput, String> {
+pub fn predict_grid(
+    net: &StarDistNet,
+    planes: &[f32],
+    w: usize,
+    h: usize,
+    t: Tiling,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<GridOutput, String> {
     // Default batch=1 keeps peak VRAM ~250 MiB on shared 8 GB desktop/browser GPUs (zero PCIe
     // VRAM swapping) with ONE canonical shape `[1, C, 512, 512]`. High-VRAM servers can set
     // `LUCEM_ML_BATCH=4` for 4-tile volume batching.
@@ -164,15 +171,30 @@ pub fn predict_grid(net: &StarDistNet, planes: &[f32], w: usize, h: usize, t: Ti
         let t0 = std::time::Instant::now();
         let attempt = |buf: &[f32]| -> Result<(Vec<f32>, Vec<f32>), String> {
             let x = match net.precision {
-                crate::net::Precision::F32 => Tensor::<4>::from_data(TensorData::new(buf.to_vec(), [bsz, nc, ph, pw]), &net.device),
+                crate::net::Precision::F32 => {
+                    Tensor::<4>::from_data(TensorData::new(buf.to_vec(), [bsz, nc, ph, pw]), &net.device)
+                }
                 crate::net::Precision::F16 => {
                     let halfs: Vec<burn::tensor::f16> = buf.iter().map(|&v| burn::tensor::f16::from_f32(v)).collect();
-                    Tensor::<4>::from_data(TensorData::new(halfs, [bsz, nc, ph, pw]), (&net.device, burn::tensor::DType::F16))
+                    Tensor::<4>::from_data(
+                        TensorData::new(halfs, [bsz, nc, ph, pw]),
+                        (&net.device, burn::tensor::DType::F16),
+                    )
                 }
             };
             let (p, d) = net.forward(x);
-            let p: Vec<f32> = p.try_into_data().map_err(|e| format!("reading the probability: {e:?}"))?.convert::<f32>().try_to_vec::<f32>().map_err(|e| format!("{e:?}"))?;
-            let d: Vec<f32> = d.try_into_data().map_err(|e| format!("reading the distances: {e:?}"))?.convert::<f32>().try_to_vec::<f32>().map_err(|e| format!("{e:?}"))?;
+            let p: Vec<f32> = p
+                .try_into_data()
+                .map_err(|e| format!("reading the probability: {e:?}"))?
+                .convert::<f32>()
+                .try_to_vec::<f32>()
+                .map_err(|e| format!("{e:?}"))?;
+            let d: Vec<f32> = d
+                .try_into_data()
+                .map_err(|e| format!("reading the distances: {e:?}"))?
+                .convert::<f32>()
+                .try_to_vec::<f32>()
+                .map_err(|e| format!("{e:?}"))?;
             Ok((p, d))
         };
         let (p, d) = match attempt(&batch_buf) {
@@ -184,7 +206,10 @@ pub fn predict_grid(net: &StarDistNet, planes: &[f32], w: usize, h: usize, t: Ti
             Err(e) => return Err(crate::explain(e)),
         };
         if crate::timing() {
-            eprintln!("stardist: batch {bsz}×{ph}×{pw}: network and read back {:.0} ms", t0.elapsed().as_secs_f64() * 1e3);
+            eprintln!(
+                "stardist: batch {bsz}×{ph}×{pw}: network and read back {:.0} ms",
+                t0.elapsed().as_secs_f64() * 1e3
+            );
         }
         for (bi, sp) in chunk.iter().enumerate() {
             let p_off = bi * p_stride;

@@ -102,7 +102,10 @@ pub fn device_reserved_ceiling(client: &Client, budget: usize) -> Option<(u64, u
 ///
 /// Never holds the global registry lock while calling into a holder. Returns total bytes freed.
 pub fn make_gpu_room(client: &Client, need: usize, budget: usize) -> usize {
-    let real_over = || device_reserved_ceiling(client, budget).is_some_and(|(reserved, most)| reserved.saturating_add(need as u64) > most);
+    let real_over = || {
+        device_reserved_ceiling(client, budget)
+            .is_some_and(|(reserved, most)| reserved.saturating_add(need as u64) > most)
+    };
     let mut is_real_over = real_over();
     if is_real_over {
         // Freed-but-reserved pages go back to the driver first: often room enough on its own.

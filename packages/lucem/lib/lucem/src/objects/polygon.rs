@@ -58,7 +58,9 @@ pub fn contains(p: &[Point], q: Point) -> bool {
 
 /// The bounding box `(x0, y0, x1, y1)`.
 pub fn bounds(p: &[Point]) -> (f64, f64, f64, f64) {
-    p.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, q| (b.0.min(q[0]), b.1.min(q[1]), b.2.max(q[0]), b.3.max(q[1])))
+    p.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, q| {
+        (b.0.min(q[0]), b.1.min(q[1]), b.2.max(q[0]), b.3.max(q[1]))
+    })
 }
 
 /// The outer outline of every label of a `w × h` raster (pixel corners, level-0 pixels:
@@ -72,7 +74,9 @@ pub fn trace_labels(labels: &[u32], w: usize, h: usize, origin: Point, ds: f64) 
     }
     // Flat per-label directed edge list `(from_x, from_y, to_x, to_y)` (zero HashMap allocations during scan!)
     let mut by_label: Vec<Vec<(i32, i32, i32, i32)>> = vec![Vec::new(); max_l + 1];
-    let at = |x: i32, y: i32| if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 { 0 } else { labels[y as usize * w + x as usize] };
+    let at = |x: i32, y: i32| {
+        if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 { 0 } else { labels[y as usize * w + x as usize] }
+    };
     for y in 0..h as i32 {
         let row = y as usize * w;
         for x in 0..w as i32 {
@@ -183,8 +187,10 @@ pub fn fill(p: &[Point], raster: &mut [u32], w: usize, h: usize, origin: Point, 
     }
     let (x0, y0, x1, y1) = bounds(p);
     let to = |v: f64, o: f64| (v - o) / ds;
-    let (ry0, ry1) = ((to(y0, origin[1]).floor().max(0.0)) as usize, (to(y1, origin[1]).ceil().max(0.0) as usize).min(h));
-    let (rx0, rx1) = ((to(x0, origin[0]).floor().max(0.0)) as usize, (to(x1, origin[0]).ceil().max(0.0) as usize).min(w));
+    let (ry0, ry1) =
+        ((to(y0, origin[1]).floor().max(0.0)) as usize, (to(y1, origin[1]).ceil().max(0.0) as usize).min(h));
+    let (rx0, rx1) =
+        ((to(x0, origin[0]).floor().max(0.0)) as usize, (to(x1, origin[0]).ceil().max(0.0) as usize).min(w));
     for ry in ry0..ry1 {
         for rx in rx0..rx1 {
             let q = [origin[0] + (rx as f64 + 0.5) * ds, origin[1] + (ry as f64 + 0.5) * ds];

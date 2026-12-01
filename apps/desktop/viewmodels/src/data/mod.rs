@@ -4,12 +4,12 @@
 pub mod device;
 pub mod document;
 pub mod geojson;
-pub mod objects;
 pub mod jobs;
-pub mod layout;
 pub mod labels;
+pub mod layout;
 pub mod ml;
 pub mod model_node;
+pub mod objects;
 pub mod prefs;
 pub mod python_worker;
 pub mod recipes;

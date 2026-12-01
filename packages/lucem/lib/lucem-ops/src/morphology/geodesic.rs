@@ -7,14 +7,14 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{to_f64, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, to_f64};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::binary::fill_holes;
 use super::kernels::geodesic_step_2d_kernel;
-use crate::core::{check, components, elementwise, StructuringElement};
+use crate::core::{StructuringElement, check, components, elementwise};
 use crate::error::OpsResult;
 
 /// Number of device geodesic iterations between host convergence flag checks (§2.A rule 2b).
@@ -170,16 +170,9 @@ pub fn remove_small_objects(
     }
     let cc = components::label_components(client, input, footprint)?;
     let summaries = components::summarize_regions::<f32>(client, &cc.labels, None)?;
-    let keep: BTreeSet<u32> = summaries
-        .into_iter()
-        .filter(|s| s.count >= min_size)
-        .map(|s| s.label)
-        .collect();
+    let keep: BTreeSet<u32> = summaries.into_iter().filter(|s| s.count >= min_size).map(|s| s.label).collect();
     let labels_host = cc.labels.to_host(client);
-    let out: Vec<u32> = labels_host
-        .into_iter()
-        .map(|l| u32::from(l > 0 && keep.contains(&l)))
-        .collect();
+    let out: Vec<u32> = labels_host.into_iter().map(|l| u32::from(l > 0 && keep.contains(&l))).collect();
     Ok(DeviceArray::from_host(client, input.shape().clone(), out)?)
 }
 
@@ -196,19 +189,13 @@ pub fn remove_small_holes(
     let fully_filled = fill_holes(client, input, footprint)?;
     let host_in = input.to_host(client);
     let host_filled = fully_filled.to_host(client);
-    let holes: Vec<u32> = host_in
-        .iter()
-        .zip(host_filled.iter())
-        .map(|(&orig, &f)| u32::from(orig == 0 && f != 0))
-        .collect();
+    let holes: Vec<u32> =
+        host_in.iter().zip(host_filled.iter()).map(|(&orig, &f)| u32::from(orig == 0 && f != 0)).collect();
     let holes_dev = DeviceArray::from_host(client, input.shape().clone(), holes)?;
     let cc = components::label_components(client, &holes_dev, footprint)?;
     let summaries = components::summarize_regions::<f32>(client, &cc.labels, None)?;
-    let fill_labels: BTreeSet<u32> = summaries
-        .into_iter()
-        .filter(|s| s.count < area_threshold)
-        .map(|s| s.label)
-        .collect();
+    let fill_labels: BTreeSet<u32> =
+        summaries.into_iter().filter(|s| s.count < area_threshold).map(|s| s.label).collect();
     let hole_labels = cc.labels.to_host(client);
     let out: Vec<u32> = host_in
         .into_iter()

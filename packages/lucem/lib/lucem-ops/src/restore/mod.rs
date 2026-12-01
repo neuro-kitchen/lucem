@@ -10,17 +10,16 @@ pub mod denoise;
 pub mod inpaint;
 pub mod kernels;
 
-pub use background::{ball_kernel, ellipsoid_kernel, rolling_ball, rolling_ball_into, RollingBall};
+pub use background::{RollingBall, ball_kernel, ellipsoid_kernel, rolling_ball, rolling_ball_into};
 pub use deconvolve::{
-    richardson_lucy, richardson_lucy_into, unsupervised_wiener, wiener_deconvolve,
-    wiener_deconvolve_into, RichardsonLucy, UnsupervisedWiener, WienerDeconvolve,
+    RichardsonLucy, UnsupervisedWiener, WienerDeconvolve, richardson_lucy, richardson_lucy_into, unsupervised_wiener,
+    wiener_deconvolve, wiener_deconvolve_into,
 };
 pub use denoise::{
-    bilateral, bilateral_into, estimate_noise, non_local_means, non_local_means_into, tv_bregman,
-    tv_bregman_into, tv_chambolle, tv_chambolle_into, Bilateral, NonLocalMeans, TvBregman,
-    TvChambolle,
+    Bilateral, NonLocalMeans, TvBregman, TvChambolle, bilateral, bilateral_into, estimate_noise, non_local_means,
+    non_local_means_into, tv_bregman, tv_bregman_into, tv_chambolle, tv_chambolle_into,
 };
 pub use inpaint::{
-    biharmonic_inpaint, biharmonic_inpaint_into, unwrap_phase, unwrap_phase_into,
-    unwrap_phase_poisson_rhs_2d, BiharmonicInpaint,
+    BiharmonicInpaint, biharmonic_inpaint, biharmonic_inpaint_into, unwrap_phase, unwrap_phase_into,
+    unwrap_phase_poisson_rhs_2d,
 };

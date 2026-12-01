@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use kitchen_engine::{Cancel, Context, Endpoint, Graph, Node, ParamValue};
-use lucem_core::test_support::test_targets;
-use lucem_formats::{Slide, SlideOptions};
 use lucem::io::{ChannelInfo, Pyramid};
+use lucem_core::test_support::test_targets;
 use lucem_data::Value;
+use lucem_formats::{Slide, SlideOptions};
 use lucem_operations::contract::{self, engine};
 
 const H: usize = 300;

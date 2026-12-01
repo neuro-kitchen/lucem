@@ -4,10 +4,10 @@
 //! `disk_level_set`).
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, to_f64, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, to_f64};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{
     chan_vese_step_2d_kernel, checkerboard_level_set_2d_kernel, disk_level_set_2d_kernel,
@@ -29,14 +29,7 @@ pub struct ChanVeseOptions {
 
 impl Default for ChanVeseOptions {
     fn default() -> Self {
-        Self {
-            mu: 0.25,
-            lambda1: 1.0,
-            lambda2: 1.0,
-            tol: 1e-3,
-            max_iter: 100,
-            dt: 0.5,
-        }
+        Self { mu: 0.25, lambda1: 1.0, lambda2: 1.0, tol: 1e-3, max_iter: 100, dt: 0.5 }
     }
 }
 
@@ -49,10 +42,7 @@ pub fn checkerboard_level_set<F: ImageFloat>(
 ) -> OpsResult<DeviceArray<F>> {
     check::ndim_in("checkerboard_level_set", &shape, &[2], "2")?;
     if square_size == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "square_size",
-            reason: "square_size must be >= 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "square_size", reason: "square_size must be >= 1".to_string() });
     }
     let output = DeviceArray::<F>::empty(client, shape)?;
     if output.is_empty() {
@@ -314,11 +304,7 @@ pub fn morph_geodesic_contour<F: ImageFloat>(
     let tmp = ws.array::<F>("morph_gac_tmp", gimage.shape())?;
     let (h, w) = (gimage.dims()[0], gimage.dims()[1]);
     let geom = LaunchGeometry::elementwise(client, gimage.len());
-    let (l1, l2) = if balloon >= 0.0 {
-        (1.0, 1.0 + balloon.abs())
-    } else {
-        (1.0 + balloon.abs(), 1.0)
-    };
+    let (l1, l2) = if balloon >= 0.0 { (1.0, 1.0 + balloon.abs()) } else { (1.0 + balloon.abs(), 1.0) };
 
     for _ in 0..iterations {
         unsafe {
@@ -381,27 +367,18 @@ mod tests {
             client,
             &arr,
             Some(&disk),
-            &ChanVeseOptions {
-                mu: 0.05,
-                max_iter: 40,
-                dt: 0.5,
-                ..ChanVeseOptions::default()
-            },
+            &ChanVeseOptions { mu: 0.05, max_iter: 40, dt: 0.5, ..ChanVeseOptions::default() },
         )
         .unwrap();
         let cv_host = cv_mask.to_host(client);
         assert_eq!(cv_host[3 * 8 + 3], 1, "{}", client.name());
         assert_eq!(cv_host[0], 0);
 
-        let mcv = morph_chan_vese(client, &arr, 10, Some(&disk), 1, 1.0, 1.0)
-            .unwrap()
-            .to_host(client);
+        let mcv = morph_chan_vese(client, &arr, 10, Some(&disk), 1, 1.0, 1.0).unwrap().to_host(client);
         assert_eq!(mcv[3 * 8 + 3], 1);
         assert_eq!(mcv[0], 0);
 
-        let mgac = morph_geodesic_contour(client, &arr, 5, Some(&disk), 1, 5.0, 0.5)
-            .unwrap()
-            .to_host(client);
+        let mgac = morph_geodesic_contour(client, &arr, 5, Some(&disk), 1, 5.0, 0.5).unwrap().to_host(client);
         assert_eq!(mgac[3 * 8 + 3], 1);
     }
     runtime_test!(test_active_contour, active_contours_segment_bright_square);

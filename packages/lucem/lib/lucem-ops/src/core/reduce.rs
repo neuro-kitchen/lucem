@@ -4,15 +4,13 @@
 //! consume the reduced scalar without synchronizing with the host.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{to_f64, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, to_f64};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::check;
-use super::kernels::{
-    reduce_axis_kernel, row_argmin_argmax_kernel, row_mean_var_kernel, row_sum_min_max_kernel,
-};
+use super::kernels::{reduce_axis_kernel, row_argmin_argmax_kernel, row_mean_var_kernel, row_sum_min_max_kernel};
 use crate::error::{OpsError, OpsResult};
 
 /// Summary statistics of an array (`sum`, `min`, `max`).
@@ -231,12 +229,8 @@ pub fn reduce_axis<F: ImageFloat>(
     _ws: &mut Workspace,
 ) -> OpsResult<DeviceArray<F>> {
     let ax = input.shape().axis(axis)?;
-    let mut out_dims: Vec<usize> = input
-        .dims()
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &d)| (i != ax).then_some(d))
-        .collect();
+    let mut out_dims: Vec<usize> =
+        input.dims().iter().enumerate().filter_map(|(i, &d)| (i != ax).then_some(d)).collect();
     if out_dims.is_empty() {
         out_dims.push(1);
     }

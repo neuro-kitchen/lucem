@@ -2,11 +2,11 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::box_blur_1d_kernel;
-use crate::core::{check, separable, PadMode};
+use crate::core::{PadMode, check, separable};
 use crate::error::{OpsError, OpsResult};
 
 /// Settings for [`box_blur_1d`].
@@ -146,10 +146,10 @@ pub fn box_blur<F: ImageFloat>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter::convolve::{correlate_1d, Correlate1d};
+    use crate::filter::convolve::{Correlate1d, correlate_1d};
     use crate::test_support::{assert_close, runtime_test, sample_f64};
-    use lucem_core::element::cast_all;
     use lucem_core::Shape;
+    use lucem_core::element::cast_all;
 
     fn box_blur_matches_uniform_correlation(client: &Client) {
         let shape = Shape::new([19, 23]);

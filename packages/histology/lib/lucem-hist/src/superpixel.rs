@@ -3,16 +3,16 @@
 //! std dev of every channel), ready for an object classifier — a classification by region
 //! without detecting cells.
 
+use lucem_core::Shape;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
-use lucem_ops::segment::{slic, SlicOptions};
+use lucem_ops::segment::{SlicOptions, slic};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{invalid, HistResult};
+use crate::error::{HistResult, invalid};
 use crate::objects::{HistObject, ObjectKind};
-use crate::raster::Grid;
 use crate::polygon;
+use crate::raster::Grid;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SuperpixelSettings {
@@ -31,7 +31,13 @@ impl Default for SuperpixelSettings {
 
 /// The superpixels of `channels` (SLIC runs on their mean) lying on the slide as `grid`, and
 /// their tile objects; `pixel_um` µm per level-0 pixel.
-pub fn superpixels(client: &Client, channels: &[(String, &[f32])], grid: Grid, pixel_um: f64, s: &SuperpixelSettings) -> HistResult<(Vec<u32>, Vec<HistObject>)> {
+pub fn superpixels(
+    client: &Client,
+    channels: &[(String, &[f32])],
+    grid: Grid,
+    pixel_um: f64,
+    s: &SuperpixelSettings,
+) -> HistResult<(Vec<u32>, Vec<HistObject>)> {
     let (w, h, origin, ds) = (grid.width, grid.height, grid.origin, grid.downsample);
     if channels.is_empty() || channels.iter().any(|(_, c)| c.len() != w * h) {
         return Err(invalid(format!("superpixels need channels of {w} × {h} values")));
@@ -50,7 +56,9 @@ pub fn superpixels(client: &Client, channels: &[(String, &[f32])], grid: Grid, p
     }
     let spacing_px = (s.spacing_um / (pixel_um * ds)).max(2.0);
     let segments = ((n as f64) / (spacing_px * spacing_px)).round().max(1.0) as usize;
-    let raw = slic(client, &dev, &SlicOptions { n_segments: segments, compactness: s.compactness, max_iter: s.iterations })?.to_host(client);
+    let raw =
+        slic(client, &dev, &SlicOptions { n_segments: segments, compactness: s.compactness, max_iter: s.iterations })?
+            .to_host(client);
     // Labels from 1, in order of appearance
     let mut map = std::collections::HashMap::new();
     let labels: Vec<u32> = raw
@@ -100,7 +108,14 @@ mod tests {
         let (w, h) = (64, 64);
         let img: Vec<f32> = (0..w * h).map(|i| if i % w < 32 { 0.1 } else { 0.9 }).collect();
         let ch = [("Grey".to_string(), img.as_slice())];
-        let (labels, tiles) = superpixels(client, &ch, Grid::new(w, h, [0.0, 0.0], 1.0), 1.0, &SuperpixelSettings { spacing_um: 16.0, ..SuperpixelSettings::default() }).unwrap();
+        let (labels, tiles) = superpixels(
+            client,
+            &ch,
+            Grid::new(w, h, [0.0, 0.0], 1.0),
+            1.0,
+            &SuperpixelSettings { spacing_um: 16.0, ..SuperpixelSettings::default() },
+        )
+        .unwrap();
         assert!(tiles.len() >= 8, "{}: {} tiles", client.name(), tiles.len());
         assert!(labels.iter().all(|&l| l > 0));
         // No tile mixes the two halves much: its std dev stays small

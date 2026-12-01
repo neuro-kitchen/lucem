@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{invalid, HistResult};
+use crate::error::{HistResult, invalid};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StainVector {
@@ -64,19 +64,32 @@ impl StainVectors {
 
     /// Hematoxylin, eosin and DAB.
     pub fn h_e_dab() -> Self {
-        Self { name: "H-E-DAB".into(), stains: [StainVector::new("Hematoxylin", HEMATOXYLIN), StainVector::new("Eosin", EOSIN), StainVector::new("DAB", DAB)], background: [255.0; 3] }
+        Self {
+            name: "H-E-DAB".into(),
+            stains: [
+                StainVector::new("Hematoxylin", HEMATOXYLIN),
+                StainVector::new("Eosin", EOSIN),
+                StainVector::new("DAB", DAB),
+            ],
+            background: [255.0; 3],
+        }
     }
 
     /// The matrix that turns a pixel's OD into stain amounts (rows: stains).
     fn unmixing(&self) -> HistResult<[[f64; 3]; 3]> {
         // Columns of M are the stain vectors: od = M · amounts
-        let m = [[self.stains[0].od[0], self.stains[1].od[0], self.stains[2].od[0]], [self.stains[0].od[1], self.stains[1].od[1], self.stains[2].od[1]], [self.stains[0].od[2], self.stains[1].od[2], self.stains[2].od[2]]];
+        let m = [
+            [self.stains[0].od[0], self.stains[1].od[0], self.stains[2].od[0]],
+            [self.stains[0].od[1], self.stains[1].od[1], self.stains[2].od[1]],
+            [self.stains[0].od[2], self.stains[1].od[2], self.stains[2].od[2]],
+        ];
         invert(m).ok_or_else(|| invalid(format!("the stain vectors of {} are not independent", self.name)))
     }
 }
 
 fn invert(m: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     if det.abs() < 1e-12 {
         return None;
     }
@@ -112,7 +125,13 @@ pub fn deconvolve(rgb: &[u8], stains: &StainVectors) -> HistResult<[Vec<f32>; 3]
 /// The summed optical density of each pixel (how much any stain is there: tissue detection,
 /// "OD sum" measurements).
 pub fn od_sum(rgb: &[u8], background: [f64; 3]) -> Vec<f32> {
-    rgb.as_chunks::<3>().0.iter().map(|p| (od(p[0] as f64, background[0]) + od(p[1] as f64, background[1]) + od(p[2] as f64, background[2])) as f32).collect()
+    rgb.as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| {
+            (od(p[0] as f64, background[0]) + od(p[1] as f64, background[1]) + od(p[2] as f64, background[2])) as f32
+        })
+        .collect()
 }
 
 /// The background (white) of a brightfield region: the mean of its brightest 1 % of pixels.
@@ -178,7 +197,13 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
 /// `alpha` and `100 − alpha` percentiles of their angles). The first stain is the one that
 /// absorbs more red (hematoxylin before eosin or DAB). Fewer than 100 stained pixels: an error.
 #[allow(clippy::needless_range_loop)] // the covariance's index arithmetic
-pub fn estimate_macenko(rgb: &[u8], background: [f64; 3], names: (&str, &str), min_od: f64, alpha: f64) -> HistResult<StainVectors> {
+pub fn estimate_macenko(
+    rgb: &[u8],
+    background: [f64; 3],
+    names: (&str, &str),
+    min_od: f64,
+    alpha: f64,
+) -> HistResult<StainVectors> {
     let ods: Vec<[f64; 3]> = rgb
         .as_chunks::<3>()
         .0
@@ -187,7 +212,10 @@ pub fn estimate_macenko(rgb: &[u8], background: [f64; 3], names: (&str, &str), m
         .filter(|o| o.iter().all(|&v| v > min_od && v.is_finite()))
         .collect();
     if ods.len() < 100 {
-        return Err(invalid(format!("only {} stained pixels in the region: choose a region with more staining", ods.len())));
+        return Err(invalid(format!(
+            "only {} stained pixels in the region: choose a region with more staining",
+            ods.len()
+        )));
     }
     let n = ods.len() as f64;
     let mean = ods.iter().fold([0.0; 3], |s, o| [s[0] + o[0] / n, s[1] + o[1] / n, s[2] + o[2] / n]);
@@ -213,7 +241,13 @@ pub fn estimate_macenko(rgb: &[u8], background: [f64; 3], names: (&str, &str), m
     let mut angles: Vec<f64> = ods.iter().map(|o| dot(*o, e2).atan2(dot(*o, e1))).collect();
     angles.sort_by(f64::total_cmp);
     let (lo, hi) = (percentile(&angles, alpha), percentile(&angles, 100.0 - alpha));
-    let at = |a: f64| normalize([e1[0] * a.cos() + e2[0] * a.sin(), e1[1] * a.cos() + e2[1] * a.sin(), e1[2] * a.cos() + e2[2] * a.sin()]);
+    let at = |a: f64| {
+        normalize([
+            e1[0] * a.cos() + e2[0] * a.sin(),
+            e1[1] * a.cos() + e2[1] * a.sin(),
+            e1[2] * a.cos() + e2[2] * a.sin(),
+        ])
+    };
     let (mut s1, mut s2) = (at(lo), at(hi));
     if s1[0] < s2[0] {
         std::mem::swap(&mut s1, &mut s2);
@@ -237,7 +271,13 @@ mod tests {
         let rgb: Vec<u8> = [(0.8, 0.0), (0.0, 0.6), (0.4, 0.3)].iter().flat_map(|&(a, b)| pixel(&s, a, b)).collect();
         let [h, d, r] = deconvolve(&rgb, &s).unwrap();
         for (i, (a, b)) in [(0.8, 0.0), (0.0, 0.6), (0.4, 0.3)].into_iter().enumerate() {
-            assert!((h[i] as f64 - a).abs() < 0.03 && (d[i] as f64 - b).abs() < 0.03, "pixel {i}: H {} DAB {} residual {}", h[i], d[i], r[i]);
+            assert!(
+                (h[i] as f64 - a).abs() < 0.03 && (d[i] as f64 - b).abs() < 0.03,
+                "pixel {i}: H {} DAB {} residual {}",
+                h[i],
+                d[i],
+                r[i]
+            );
         }
     }
 

@@ -9,10 +9,11 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::{Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, img, px, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, img, px,
 };
 use lucem_operations::Op;
 use lucem_view::bgra_image;
@@ -192,22 +193,24 @@ impl OpGallery {
         if idx.is_some() {
             self.tick = 0.0;
             self.wipe = 0.5;
-            self._anim = Some(cx.spawn(async move |this, cx| loop {
-                cx.background_executor().timer(Duration::from_millis(40)).await;
-                let keep = this
-                    .update(cx, |g, cx| {
-                        if g.hovered.is_none() {
-                            return false;
-                        }
-                        g.tick += 0.04;
-                        let phase = (g.tick * std::f32::consts::TAU / 2.2).cos();
-                        g.wipe = 0.5 + 0.46 * phase;
-                        cx.notify();
-                        true
-                    })
-                    .unwrap_or(false);
-                if !keep {
-                    break;
+            self._anim = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_millis(40)).await;
+                    let keep = this
+                        .update(cx, |g, cx| {
+                            if g.hovered.is_none() {
+                                return false;
+                            }
+                            g.tick += 0.04;
+                            let phase = (g.tick * std::f32::consts::TAU / 2.2).cos();
+                            g.wipe = 0.5 + 0.46 * phase;
+                            cx.notify();
+                            true
+                        })
+                        .unwrap_or(false);
+                    if !keep {
+                        break;
+                    }
                 }
             }));
         } else {
@@ -256,7 +259,8 @@ impl OpGallery {
         let channel = self.channel;
         let title = op.title();
         self.store.update(cx, |s, cx| {
-            let view = s.doc.graph.views().find(|v| s.doc.graph.images_of(&v.id).contains(&image)).map(|v| v.id.clone());
+            let view =
+                s.doc.graph.views().find(|v| s.doc.graph.images_of(&v.id).contains(&image)).map(|v| v.id.clone());
             if s.execute(Command::ApplyOp { op, view, image, channel }, cx).is_ok() {
                 s.set_status(format!("{title} added to the pipeline"), cx);
             }
@@ -311,16 +315,10 @@ impl Render for OpGallery {
                             let _ = me_step.update(cx, |g, cx| g.nudge_selected_param(step, cx));
                         }))
                 }))
-                .child(
-                    Button::new("strip-apply")
-                        .primary()
-                        .xsmall()
-                        .label("Apply")
-                        .on_click(move |_, _, cx| {
-                            let op = op_apply.clone();
-                            let _ = me_apply.update(cx, |g, cx| g.apply(op, cx));
-                        }),
-                )
+                .child(Button::new("strip-apply").primary().xsmall().label("Apply").on_click(move |_, _, cx| {
+                    let op = op_apply.clone();
+                    let _ = me_apply.update(cx, |g, cx| g.apply(op, cx));
+                }))
         });
 
         v_flex()
@@ -349,7 +347,13 @@ impl Render for OpGallery {
                             .gap(px(theme::SM))
                             .items_center()
                             .child(Icon::new(IconName::Sparkles).small().text_color(color::accent_mark()))
-                            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child("Visual effects"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(color::text())
+                                    .child("Visual effects"),
+                            )
                             .child(div().text_xs().text_color(color::text_muted()).truncate().child(format!(
                                 "· {} · Hover for Before ↔ After · Click to tune, click again to apply",
                                 if self.channel_name.is_empty() { "Active channel" } else { &self.channel_name }
@@ -375,11 +379,25 @@ impl Render for OpGallery {
                                     .xsmall()
                                     .icon(Icon::new(IconName::Close))
                                     .tooltip("Close visual strip")
-                                    .on_click(move |_, _, cx| st_close.update(cx, |s, cx| s.set_visual_strip(false, cx))),
+                                    .on_click(move |_, _, cx| {
+                                        st_close.update(cx, |s, cx| s.set_visual_strip(false, cx))
+                                    }),
                             ),
                     )
-                    .when(self.loading, |d| d.child(div().py(px(theme::MD)).text_xs().text_color(color::text_muted()).child("Computing live previews…")))
-                    .children(self.error.clone().map(|e| div().py(px(theme::SM)).text_xs().text_color(color::danger()).child(e)))
+                    .when(self.loading, |d| {
+                        d.child(
+                            div()
+                                .py(px(theme::MD))
+                                .text_xs()
+                                .text_color(color::text_muted())
+                                .child("Computing live previews…"),
+                        )
+                    })
+                    .children(
+                        self.error
+                            .clone()
+                            .map(|e| div().py(px(theme::SM)).text_xs().text_color(color::danger()).child(e)),
+                    )
                     .when(!self.loading && self.error.is_none(), |d| {
                         d.child(
                             h_flex()
@@ -393,7 +411,8 @@ impl Render for OpGallery {
                                     let is_hov = hovered == Some(idx);
                                     let is_sel = selected == Some(idx);
                                     let thumb_px = 92.0f32;
-                                    let split_px = if is_hov { (thumb_px * wipe).clamp(4.0, thumb_px - 4.0) } else { thumb_px };
+                                    let split_px =
+                                        if is_hov { (thumb_px * wipe).clamp(4.0, thumb_px - 4.0) } else { thumb_px };
                                     let before_img = before.clone();
                                     let after_img = entry.after.clone();
                                     let me_hov = me.clone();
@@ -481,8 +500,21 @@ impl Render for OpGallery {
                                                         )
                                                 }),
                                         )
-                                        .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(color::text()).truncate().child(entry.title))
-                                        .child(div().text_size(px(10.)).text_color(color::text_muted()).truncate().child(entry.blurb))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(color::text())
+                                                .truncate()
+                                                .child(entry.title),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(10.))
+                                                .text_color(color::text_muted())
+                                                .truncate()
+                                                .child(entry.blurb),
+                                        )
                                 })),
                         )
                     }),
@@ -557,7 +589,9 @@ impl OpHoverPreview {
                         let ch = img.channels.get(c);
                         let win = ch.map(|ch| (ch.min, ch.max)).unwrap_or((0.0, 1.0));
                         let rgb = ch
-                            .map(|ch| [ch.color[0] as f32 / 255.0, ch.color[1] as f32 / 255.0, ch.color[2] as f32 / 255.0])
+                            .map(|ch| {
+                                [ch.color[0] as f32 / 255.0, ch.color[1] as f32 / 255.0, ch.color[2] as f32 / 255.0]
+                            })
                             .unwrap_or([1.0, 1.0, 1.0]);
                         let gamma = ch.map(|ch| ch.gamma).unwrap_or(1.0);
                         match read_center_patch(py, c, key.2, win, gamma) {
@@ -577,22 +611,24 @@ impl OpHoverPreview {
             }
             self.tick = 0.0;
             self.wipe = 0.5;
-            self._anim = Some(cx.spawn(async move |this, cx| loop {
-                cx.background_executor().timer(Duration::from_millis(40)).await;
-                let keep = this
-                    .update(cx, |p, cx| {
-                        if p.last_op.is_none() {
-                            return false;
-                        }
-                        p.tick += 0.04;
-                        let phase = (p.tick * std::f32::consts::TAU / 2.2).cos();
-                        p.wipe = 0.5 + 0.46 * phase;
-                        cx.notify();
-                        true
-                    })
-                    .unwrap_or(false);
-                if !keep {
-                    break;
+            self._anim = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_millis(40)).await;
+                    let keep = this
+                        .update(cx, |p, cx| {
+                            if p.last_op.is_none() {
+                                return false;
+                            }
+                            p.tick += 0.04;
+                            let phase = (p.tick * std::f32::consts::TAU / 2.2).cos();
+                            p.wipe = 0.5 + 0.46 * phase;
+                            cx.notify();
+                            true
+                        })
+                        .unwrap_or(false);
+                    if !keep {
+                        break;
+                    }
                 }
             }));
         } else {
@@ -683,7 +719,14 @@ impl Render for OpHoverPreview {
                             .child("Before"),
                     ),
             )
-            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).truncate().child(op.title()))
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(color::text())
+                    .truncate()
+                    .child(op.title()),
+            )
             .child(div().text_size(px(10.)).text_color(color::text_muted()).child(op.description()))
             .into_any_element()
     }
@@ -752,7 +795,9 @@ fn primary_param_label(op: &Op) -> Option<(&'static str, String)> {
     match op {
         Op::GaussianBlur { sigma } | Op::Canny { sigma } => Some(("Sigma", format!("{sigma:.1} px"))),
         Op::UnsharpMask { amount, .. } => Some(("Amount", format!("{amount:.1}×"))),
-        Op::Median { radius } | Op::WhiteTophat { radius } | Op::BlackTophat { radius } => Some(("Radius", format!("{radius} px"))),
+        Op::Median { radius } | Op::WhiteTophat { radius } | Op::BlackTophat { radius } => {
+            Some(("Radius", format!("{radius} px")))
+        }
         Op::RollingBall { radius } => Some(("Radius", format!("{radius:.0} px"))),
         Op::Clahe { clip_limit, .. } => Some(("Clip", format!("{clip_limit:.1}"))),
         Op::LogContrast { gain } => Some(("Gain", format!("{gain:.1}"))),
@@ -791,15 +836,15 @@ fn step_primary_param(op: &mut Op, delta: i32) -> bool {
     }
 }
 
-fn read_center_patch(py: &lucem::io::Pyramid, channel: usize, z_cur: usize, window: (f32, f32), gamma: f32) -> Result<Vec<f32>, String> {
-    let level = py
-        .levels
-        .iter()
-        .enumerate()
-        .rev()
-        .find(|(_, l)| l.width.min(l.height) >= THUMB)
-        .map(|(i, _)| i)
-        .unwrap_or(0);
+fn read_center_patch(
+    py: &lucem::io::Pyramid,
+    channel: usize,
+    z_cur: usize,
+    window: (f32, f32),
+    gamma: f32,
+) -> Result<Vec<f32>, String> {
+    let level =
+        py.levels.iter().enumerate().rev().find(|(_, l)| l.width.min(l.height) >= THUMB).map(|(i, _)| i).unwrap_or(0);
     let l = &py.levels[level];
     let z_l = ((z_cur as f64 / l.z_downsample.max(1.0)).round() as usize).min(l.depth.saturating_sub(1));
     let cw = l.width.min(THUMB * 2);
@@ -811,7 +856,8 @@ fn read_center_patch(py: &lucem::io::Pyramid, channel: usize, z_cur: usize, wind
 }
 
 fn synthetic_cells_patch(w: usize, h: usize) -> Vec<f32> {
-    let centers = [(34.0f32, 38.0, 14.0), (86.0, 42.0, 16.0), (58.0, 86.0, 18.0), (96.0, 94.0, 12.0), (26.0, 92.0, 11.0)];
+    let centers =
+        [(34.0f32, 38.0, 14.0), (86.0, 42.0, 16.0), (58.0, 86.0, 18.0), (96.0, 94.0, 12.0), (26.0, 92.0, 11.0)];
     let mut out = vec![0.0f32; w * h];
     for y in 0..h {
         for x in 0..w {
@@ -831,7 +877,9 @@ fn synthetic_cells_patch(w: usize, h: usize) -> Vec<f32> {
 
 fn render_op_preview_bgra(patch: &[f32], w: usize, h: usize, op: &Op, rgb: [f32; 3]) -> Vec<u8> {
     match op {
-        Op::GaussianBlur { sigma } => render_mono_bgra(&blur_separable(patch, w, h, (*sigma as f32).clamp(0.6, 8.0)), rgb),
+        Op::GaussianBlur { sigma } => {
+            render_mono_bgra(&blur_separable(patch, w, h, (*sigma as f32).clamp(0.6, 8.0)), rgb)
+        }
         Op::Median { radius } => render_mono_bgra(&preview_median(patch, w, h, (*radius).clamp(1, 3) as isize), rgb),
         Op::UnsharpMask { sigma, amount } => {
             let b = blur_separable(patch, w, h, (*sigma as f32).clamp(0.6, 6.0));
@@ -848,9 +896,15 @@ fn render_op_preview_bgra(patch: &[f32], w: usize, h: usize, op: &Op, rgb: [f32;
         }
         Op::Sobel {} | Op::MorphGradient { .. } => render_mono_bgra(&preview_sobel(patch, w, h), rgb),
         Op::Laplace {} | Op::Frangi { .. } | Op::Sato { .. } => render_mono_bgra(&preview_laplace(patch, w, h), rgb),
-        Op::RollingBall { radius } => render_mono_bgra(&preview_rolling_ball(patch, w, h, ((*radius / 2.0).round() as isize).clamp(3, 14)), rgb),
-        Op::Clahe { clip_limit, .. } => render_mono_bgra(&preview_clahe(patch, w, h, (*clip_limit as f32).clamp(0.5, 6.0)), rgb),
-        Op::WhiteTophat { radius } => render_mono_bgra(&preview_tophat(patch, w, h, (*radius as isize).clamp(2, 8)), rgb),
+        Op::RollingBall { radius } => {
+            render_mono_bgra(&preview_rolling_ball(patch, w, h, ((*radius / 2.0).round() as isize).clamp(3, 14)), rgb)
+        }
+        Op::Clahe { clip_limit, .. } => {
+            render_mono_bgra(&preview_clahe(patch, w, h, (*clip_limit as f32).clamp(0.5, 6.0)), rgb)
+        }
+        Op::WhiteTophat { radius } => {
+            render_mono_bgra(&preview_tophat(patch, w, h, (*radius as isize).clamp(2, 8)), rgb)
+        }
         Op::BlackTophat { radius } => {
             let inv: Vec<f32> = patch.iter().map(|&v| 1.0 - v).collect();
             render_mono_bgra(&preview_tophat(&inv, w, h, (*radius as isize).clamp(2, 8)), rgb)
@@ -859,7 +913,8 @@ fn render_op_preview_bgra(patch: &[f32], w: usize, h: usize, op: &Op, rgb: [f32;
         Op::LogContrast { gain } => {
             let g = (*gain as f32).clamp(0.5, 6.0);
             let denom = (1.0 + 9.0 * g).ln();
-            let out: Vec<f32> = patch.iter().map(|&v| ((1.0 + v.clamp(0.0, 1.0) * 9.0 * g).ln() / denom).clamp(0.0, 1.0)).collect();
+            let out: Vec<f32> =
+                patch.iter().map(|&v| ((1.0 + v.clamp(0.0, 1.0) * 9.0 * g).ln() / denom).clamp(0.0, 1.0)).collect();
             render_mono_bgra(&out, rgb)
         }
         Op::SigmoidContrast { .. } => {
@@ -870,13 +925,28 @@ fn render_op_preview_bgra(patch: &[f32], w: usize, h: usize, op: &Op, rgb: [f32;
             render_mask_overlay_bgra(patch, &preview_otsu(patch), rgb)
         }
         Op::LiThreshold { .. } => render_mask_overlay_bgra(patch, &preview_li(patch), rgb),
-        Op::TriangleThreshold { .. } | Op::HysteresisThreshold { .. } => render_mask_overlay_bgra(patch, &preview_triangle(patch), rgb),
-        Op::Canny { sigma } => render_mask_overlay_bgra(patch, &preview_canny(patch, w, h, (*sigma as f32).clamp(0.6, 4.0)), rgb),
-        Op::FillHoles {} | Op::RemoveSmall { .. } | Op::RemoveSmallHoles { .. } | Op::Open { .. } | Op::Close { .. } | Op::Dilate { .. } | Op::Erode { .. } => {
+        Op::TriangleThreshold { .. } | Op::HysteresisThreshold { .. } => {
+            render_mask_overlay_bgra(patch, &preview_triangle(patch), rgb)
+        }
+        Op::Canny { sigma } => {
+            render_mask_overlay_bgra(patch, &preview_canny(patch, w, h, (*sigma as f32).clamp(0.6, 4.0)), rgb)
+        }
+        Op::FillHoles {}
+        | Op::RemoveSmall { .. }
+        | Op::RemoveSmallHoles { .. }
+        | Op::Open { .. }
+        | Op::Close { .. }
+        | Op::Dilate { .. }
+        | Op::Erode { .. } => {
             let m = morph_dilate(&morph_erode(&preview_otsu(patch), w, h, 1), w, h, 1);
             render_mask_overlay_bgra(patch, &m, rgb)
         }
-        Op::Label {} | Op::Watershed { .. } | Op::ExpandLabels { .. } | Op::ClearBorder { .. } | Op::FindBoundaries {} | Op::Measure {} => {
+        Op::Label {}
+        | Op::Watershed { .. }
+        | Op::ExpandLabels { .. }
+        | Op::ClearBorder { .. }
+        | Op::FindBoundaries {}
+        | Op::Measure {} => {
             let m = preview_otsu(patch);
             let edges = preview_sobel(&m, w, h);
             let ring: Vec<f32> = edges.into_iter().map(|v| if v > 0.25 { 1.0 } else { 0.0 }).collect();
@@ -893,7 +963,15 @@ fn normalize_peak(out: &mut [f32]) {
     }
 }
 
-fn resample_normalize(src: &[f32], sw: usize, sh: usize, dw: usize, dh: usize, window: (f32, f32), gamma: f32) -> Vec<f32> {
+fn resample_normalize(
+    src: &[f32],
+    sw: usize,
+    sh: usize,
+    dw: usize,
+    dh: usize,
+    window: (f32, f32),
+    gamma: f32,
+) -> Vec<f32> {
     let mut out = vec![0.0f32; dw * dh];
     if sw == 0 || sh == 0 || src.is_empty() {
         return out;
@@ -1030,8 +1108,12 @@ fn preview_sobel(src: &[f32], w: usize, h: usize) -> Vec<f32> {
     let at = |x: isize, y: isize| src[y.clamp(0, h as isize - 1) as usize * w + x.clamp(0, w as isize - 1) as usize];
     for y in 0..h as isize {
         for x in 0..w as isize {
-            let gx = -at(x - 1, y - 1) + at(x + 1, y - 1) - 2.0 * at(x - 1, y) + 2.0 * at(x + 1, y) - at(x - 1, y + 1) + at(x + 1, y + 1);
-            let gy = -at(x - 1, y - 1) - 2.0 * at(x, y - 1) - at(x + 1, y - 1) + at(x - 1, y + 1) + 2.0 * at(x, y + 1) + at(x + 1, y + 1);
+            let gx = -at(x - 1, y - 1) + at(x + 1, y - 1) - 2.0 * at(x - 1, y) + 2.0 * at(x + 1, y) - at(x - 1, y + 1)
+                + at(x + 1, y + 1);
+            let gy = -at(x - 1, y - 1) - 2.0 * at(x, y - 1) - at(x + 1, y - 1)
+                + at(x - 1, y + 1)
+                + 2.0 * at(x, y + 1)
+                + at(x + 1, y + 1);
             out[y as usize * w + x as usize] = gx.hypot(gy);
         }
     }

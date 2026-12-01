@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    canvas, div, point, px, size, Bounds, Context, Corners, EventEmitter, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
-    PathBuilder, Pixels, Render, RenderImage, StatefulInteractiveElement as _, Styled as _, Window,
+    Bounds, Context, Corners, EventEmitter, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render, RenderImage,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point, px, size,
 };
 use lucem_view::bgra_image;
 
@@ -20,7 +21,16 @@ const SIDE: f32 = 124.;
 /// Width of the hue ring (px).
 const RING: f32 = 13.;
 /// Single-row fluorescence preset swatches under the wheel (8 swatches fit cleanly on one row).
-pub const SWATCHES: [[u8; 3]; 8] = [[0, 0, 255], [0, 255, 255], [0, 255, 0], [255, 255, 0], [255, 128, 0], [255, 0, 0], [255, 0, 255], [255, 255, 255]];
+pub const SWATCHES: [[u8; 3]; 8] = [
+    [0, 0, 255],
+    [0, 255, 255],
+    [0, 255, 0],
+    [255, 255, 0],
+    [255, 128, 0],
+    [255, 0, 0],
+    [255, 0, 255],
+    [255, 255, 255],
+];
 
 pub enum WheelEvent {
     Changing([u8; 3]),
@@ -50,7 +60,16 @@ impl EventEmitter<WheelEvent> for ColorWheel {}
 impl ColorWheel {
     pub fn new(rgb: [u8; 3]) -> Self {
         let (h, s, v) = rgb_to_hsv(rgb);
-        Self { h, s, v, ring: ring_image(), square: square_image(h), square_hue: h, grab: None, bounds: Rc::new(Cell::new(Bounds::default())) }
+        Self {
+            h,
+            s,
+            v,
+            ring: ring_image(),
+            square: square_image(h),
+            square_hue: h,
+            grab: None,
+            bounds: Rc::new(Cell::new(Bounds::default())),
+        }
     }
 
     pub fn set(&mut self, rgb: [u8; 3], cx: &mut Context<Self>) {
@@ -113,7 +132,10 @@ impl ColorWheel {
     }
 
     fn on_move(&mut self, e: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.grab.is_some() && e.pressed_button == Some(MouseButton::Left) && self.pick(self.local(e.position), false) {
+        if self.grab.is_some()
+            && e.pressed_button == Some(MouseButton::Left)
+            && self.pick(self.local(e.position), false)
+        {
             cx.emit(WheelEvent::Changing(self.rgb()));
             cx.notify();
         }
@@ -143,7 +165,10 @@ impl Render for ColorWheel {
                 let o = b.origin;
                 let full = Bounds { origin: o, size: size(px(SIDE), px(SIDE)) };
                 let _ = window.paint_image(full, full, Corners::default(), ring, 0, false);
-                let sq = Bounds { origin: point(o.x + px(cx0 - half), o.y + px(cy0 - half)), size: size(px(2.0 * half), px(2.0 * half)) };
+                let sq = Bounds {
+                    origin: point(o.x + px(cx0 - half), o.y + px(cy0 - half)),
+                    size: size(px(2.0 * half), px(2.0 * half)),
+                };
                 let _ = window.paint_image(sq, sq, Corners::default(), square, 0, false);
                 // Markers: on the ring at the hue, in the square at (s, v)
                 let a = h * std::f32::consts::TAU;
@@ -153,10 +178,12 @@ impl Render for ColorWheel {
                 for c in [hm, sm] {
                     for (w, col) in [(3.0, gpui_kit::black()), (1.5, gpui_kit::white())] {
                         let mut p = PathBuilder::stroke(px(w));
-                        let pts: Vec<_> = (0..24).map(|i| {
-                            let t = i as f32 / 24.0 * std::f32::consts::TAU;
-                            point(c.x + px(6.0 * t.cos()), c.y + px(6.0 * t.sin()))
-                        }).collect();
+                        let pts: Vec<_> = (0..24)
+                            .map(|i| {
+                                let t = i as f32 / 24.0 * std::f32::consts::TAU;
+                                point(c.x + px(6.0 * t.cos()), c.y + px(6.0 * t.sin()))
+                            })
+                            .collect();
                         p.add_polygon(&pts, true);
                         if let Ok(p) = p.build() {
                             window.paint_path(p, col);
@@ -198,10 +225,13 @@ impl Render for ColorWheel {
             )
             .child(h_flex().gap(px(3.)).children(swatches))
             .child(
-                h_flex()
-                    .gap(px(theme::XS))
-                    .child(div().size(px(12.)).rounded(px(2.)).bg(theme::rgb8(current)))
-                    .child(div().text_xs().font_family("monospace").text_color(color::text_muted()).child(format!("#{:02X}{:02X}{:02X}", current[0], current[1], current[2]))),
+                h_flex().gap(px(theme::XS)).child(div().size(px(12.)).rounded(px(2.)).bg(theme::rgb8(current))).child(
+                    div()
+                        .text_xs()
+                        .font_family("monospace")
+                        .text_color(color::text_muted())
+                        .child(format!("#{:02X}{:02X}{:02X}", current[0], current[1], current[2])),
+                ),
             )
     }
 }

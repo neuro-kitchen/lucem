@@ -54,7 +54,11 @@ fn run(mut args: Args) -> Result<(), String> {
         let t0 = std::time::Instant::now();
         match run_one(&target, Path::new(image), &s, &recipe, out_dir.as_deref()) {
             Ok((store, cells, tiles, notes)) => {
-                println!("{image}: {cells} cells, {tiles} tiles in {:.1} s → {}", t0.elapsed().as_secs_f64(), store.display());
+                println!(
+                    "{image}: {cells} cells, {tiles} tiles in {:.1} s → {}",
+                    t0.elapsed().as_secs_f64(),
+                    store.display()
+                );
                 for n in notes {
                     println!("  {n}");
                 }
@@ -73,8 +77,16 @@ fn run(mut args: Args) -> Result<(), String> {
 
 type RunOne = (PathBuf, usize, usize, Vec<String>);
 
-fn run_one(target: &ComputeTarget, path: &Path, s: &Session, _recipe: &[&session::Action], out_dir: Option<&Path>) -> Result<RunOne, String> {
-    let r = lucem_mcp::work::run_session_on(target, path, s, "lucem session run", out_dir, &mut |what| eprint!("\r  {what}                    "));
+fn run_one(
+    target: &ComputeTarget,
+    path: &Path,
+    s: &Session,
+    _recipe: &[&session::Action],
+    out_dir: Option<&Path>,
+) -> Result<RunOne, String> {
+    let r = lucem_mcp::work::run_session_on(target, path, s, "lucem session run", out_dir, &mut |what| {
+        eprint!("\r  {what}                    ")
+    });
     eprintln!();
     r
 }

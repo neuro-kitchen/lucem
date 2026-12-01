@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::annotation::{default_classes, Annotation, ClassDoc};
+use super::annotation::{Annotation, ClassDoc, default_classes};
 use super::graph::GraphDoc;
 
 /// The document version this app writes (`lucem_project` field); it also reads format 1.
@@ -154,12 +154,15 @@ impl ProjectDoc {
 
     /// Reads a project file and, next to it, its `pipeline.json` (format 2).
     pub fn load(path: &Path) -> Result<Self, ProjectError> {
-        let text = std::fs::read_to_string(path).map_err(|e| ProjectError::Io(format!("{}: {e}", crate::paths::short_path(&path))))?;
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| ProjectError::Io(format!("{}: {e}", crate::paths::short_path(&path))))?;
         let mut doc = Self::from_json(&text)?;
         let pipeline = path.with_file_name(PIPELINE_FILE);
         if pipeline.is_file() {
-            let text = std::fs::read_to_string(&pipeline).map_err(|e| ProjectError::Io(format!("{}: {e}", crate::paths::short_path(&pipeline))))?;
-            let p: PipelineFile = serde_json::from_str(&text).map_err(|e| ProjectError::Parse(format!("{}: {e}", crate::paths::short_path(&pipeline))))?;
+            let text = std::fs::read_to_string(&pipeline)
+                .map_err(|e| ProjectError::Io(format!("{}: {e}", crate::paths::short_path(&pipeline))))?;
+            let p: PipelineFile = serde_json::from_str(&text)
+                .map_err(|e| ProjectError::Parse(format!("{}: {e}", crate::paths::short_path(&pipeline))))?;
             doc.graph = p.graph;
         }
         Ok(doc)
@@ -178,7 +181,10 @@ impl ProjectDoc {
         let without_graph = Self { graph: GraphDoc::default(), ..self.clone() };
         write_atomic(path, &without_graph.to_json())?;
         let pipeline = PipelineFile { lucem_operations: 1, graph: self.graph.clone() };
-        write_atomic(&path.with_file_name(PIPELINE_FILE), &serde_json::to_string_pretty(&pipeline).expect("a graph always serializes"))
+        write_atomic(
+            &path.with_file_name(PIPELINE_FILE),
+            &serde_json::to_string_pretty(&pipeline).expect("a graph always serializes"),
+        )
     }
 
     /// JSON Schema of the document (for agents and editors).
@@ -230,7 +236,10 @@ impl ProjectDoc {
     /// A stored path resolved against the project folder.
     pub fn resolve(path: &Path, folder: Option<&Path>) -> PathBuf {
         // Samples and images on a server (`lucem://`) are not under the project's folder
-        if path.is_absolute() || path.to_string_lossy().starts_with("sample:") || path.to_string_lossy().starts_with("lucem://") {
+        if path.is_absolute()
+            || path.to_string_lossy().starts_with("sample:")
+            || path.to_string_lossy().starts_with("lucem://")
+        {
             return path.to_path_buf();
         }
         folder.map_or_else(|| path.to_path_buf(), |f| f.join(path))
@@ -259,7 +268,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lucem-project-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut d = ProjectDoc::default();
-        d.graph.nodes.push(crate::graph::GraphNode { id: "n1".into(), kind: crate::graph::NodeKind::Annotations { image: "img1".into(), class: None }, x: 0.0, y: 0.0 });
+        d.graph.nodes.push(crate::graph::GraphNode {
+            id: "n1".into(),
+            kind: crate::graph::NodeKind::Annotations { image: "img1".into(), class: None },
+            x: 0.0,
+            y: 0.0,
+        });
         let v1 = d.to_json().replacen(&format!("\"lucem_project\": {PROJECT_VERSION}"), "\"lucem_project\": 1", 1);
         let file = dir.join(PROJECT_FILE);
         std::fs::write(&file, v1).unwrap();

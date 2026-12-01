@@ -2,14 +2,14 @@
 //! magnitude, Difference of Gaussians (DoG), and unsharp masking.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, ImageFloat};
-use lucem_core::memory::{DeviceArray, DeviceCache, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, cast_all};
+use lucem_core::memory::{DeviceArray, DeviceCache, Workspace};
 
-use super::convolve::{correlate_1d_into, Correlate1d};
+use super::convolve::{Correlate1d, correlate_1d_into};
 use super::kernels::{add_sq_kernel, sqrt_scale_kernel};
-use crate::core::{check, elementwise, separable, PadMode};
+use crate::core::{PadMode, check, elementwise, separable};
 use crate::error::{OpsError, OpsResult};
 
 static GAUSSIAN_TAPS: DeviceCache = DeviceCache::new();
@@ -161,11 +161,7 @@ impl GaussianBlur {
         (0..ndim)
             .map(|d| {
                 let s = sigmas.get(d).copied().or_else(|| sigmas.first().copied()).unwrap_or(0.0);
-                let r = if s > 0.0 {
-                    (self.truncate * s + 0.5).floor().max(0.0) as usize
-                } else {
-                    0
-                };
+                let r = if s > 0.0 { (self.truncate * s + 0.5).floor().max(0.0) as usize } else { 0 };
                 (r, r)
             })
             .collect()

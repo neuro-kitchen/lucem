@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use cubecl::prelude::*;
 
-use super::{budget, buffer, DeviceArray, Scratch};
+use super::{DeviceArray, Scratch, budget, buffer};
 use crate::compute::device_elements;
 use crate::error::CoreResult;
 use crate::shape::Shape;

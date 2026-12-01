@@ -4,10 +4,10 @@
 use std::collections::HashMap;
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, to_f64, ImageFloat};
-use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, to_f64};
+use lucem_core::memory::DeviceArray;
 
 use super::kernels::{marching_cubes_cell_mask_kernel, marching_squares_cell_mask_kernel};
 use crate::core::check;
@@ -41,10 +41,7 @@ pub fn marching_squares<F: ImageFloat>(
         return Ok(Vec::new());
     }
     if !level.is_finite() {
-        return Err(OpsError::InvalidParameter {
-            name: "level",
-            reason: "contour level must be finite".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "level", reason: "contour level must be finite".to_string() });
     }
 
     let cell_h = h - 1;
@@ -71,11 +68,7 @@ pub fn marching_squares<F: ImageFloat>(
 
     let interp = |v0: f64, v1: f64| -> f64 {
         let denom = v1 - v0;
-        if denom.abs() <= 1e-12 {
-            0.5
-        } else {
-            ((level - v0) / denom).clamp(0.0, 1.0)
-        }
+        if denom.abs() <= 1e-12 { 0.5 } else { ((level - v0) / denom).clamp(0.0, 1.0) }
     };
 
     // Edge endpoints in cell (r, c):
@@ -134,12 +127,9 @@ pub fn marching_squares<F: ImageFloat>(
     }
 
     // Stitch segments into connected polylines in O(S) using a quantized endpoint adjacency table
-    let quantize = |p: [f64; 2]| -> (i64, i64) {
-        ((p[0] * 1_000_000.0).round() as i64, (p[1] * 1_000_000.0).round() as i64)
-    };
-    let close_pt = |a: [f64; 2], b: [f64; 2]| -> bool {
-        (a[0] - b[0]).abs() <= 1e-6 && (a[1] - b[1]).abs() <= 1e-6
-    };
+    let quantize =
+        |p: [f64; 2]| -> (i64, i64) { ((p[0] * 1_000_000.0).round() as i64, (p[1] * 1_000_000.0).round() as i64) };
+    let close_pt = |a: [f64; 2], b: [f64; 2]| -> bool { (a[0] - b[0]).abs() <= 1e-6 && (a[1] - b[1]).abs() <= 1e-6 };
 
     let mut endpoint_map: HashMap<(i64, i64), Vec<usize>> = HashMap::with_capacity(segments.len() * 2);
     for (idx, &(a, b)) in segments.iter().enumerate() {
@@ -206,11 +196,7 @@ pub fn marching_cubes<F: ImageFloat>(
     check::ndim_in("marching_cubes", volume.shape(), &[3], "3")?;
     let (d, h, w) = (volume.dims()[0], volume.dims()[1], volume.dims()[2]);
     if d < 2 || h < 2 || w < 2 {
-        return Ok(SurfaceMesh {
-            vertices: Vec::new(),
-            faces: Vec::new(),
-            normals: Vec::new(),
-        });
+        return Ok(SurfaceMesh { vertices: Vec::new(), faces: Vec::new(), normals: Vec::new() });
     }
     if !level.is_finite() {
         return Err(OpsError::InvalidParameter {
@@ -251,24 +237,9 @@ pub fn marching_cubes<F: ImageFloat>(
     let slice = h * w;
 
     // 6-tetrahedra Kuhn decomposition sharing body diagonal (0 -> 6)
-    const CORNERS: [[usize; 3]; 8] = [
-        [0, 0, 0],
-        [0, 0, 1],
-        [0, 1, 1],
-        [0, 1, 0],
-        [1, 0, 0],
-        [1, 0, 1],
-        [1, 1, 1],
-        [1, 1, 0],
-    ];
-    const TETS: [[usize; 4]; 6] = [
-        [0, 5, 1, 6],
-        [0, 1, 2, 6],
-        [0, 2, 3, 6],
-        [0, 3, 7, 6],
-        [0, 7, 4, 6],
-        [0, 4, 5, 6],
-    ];
+    const CORNERS: [[usize; 3]; 8] =
+        [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0], [1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]];
+    const TETS: [[usize; 4]; 6] = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]];
     // Tetrahedron edge table: for each 4-bit mask (0..16), up to 2 triangles given as pairs of
     // local tetrahedron vertex indices (0..4) for each of the 3 triangle vertices.
     #[allow(clippy::type_complexity)]
@@ -301,16 +272,8 @@ pub fn marching_cubes<F: ImageFloat>(
             return idx;
         }
         let denom = v1 - v0;
-        let t = if denom.abs() <= 1e-12 {
-            0.5
-        } else {
-            ((level - v0) / denom).clamp(0.0, 1.0)
-        };
-        let pos = [
-            p0[0] + t * (p1[0] - p0[0]),
-            p0[1] + t * (p1[1] - p0[1]),
-            p0[2] + t * (p1[2] - p0[2]),
-        ];
+        let t = if denom.abs() <= 1e-12 { 0.5 } else { ((level - v0) / denom).clamp(0.0, 1.0) };
+        let pos = [p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1]), p0[2] + t * (p1[2] - p0[2])];
         let idx = vertices.len();
         vertices.push(pos);
         edge_map.insert(key, idx);
@@ -371,11 +334,7 @@ pub fn marching_cubes<F: ImageFloat>(
         let p2 = vertices[i2];
         let u = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
         let v = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
-        let n = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         for &vi in &[i0, i1, i2] {
             normals[vi][0] += n[0];
             normals[vi][1] += n[1];

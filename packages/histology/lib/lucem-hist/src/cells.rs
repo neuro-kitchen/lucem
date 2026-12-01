@@ -14,18 +14,18 @@
 //! A model's nucleus labels (a plugin of `plugins/ml`) become cells with [`cells_from_nuclei`]:
 //! the same filtering, expansion and measurements.
 
+use lucem_core::Shape;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
-use lucem_ops::core::distance::euclidean_distance;
 use lucem_ops::core::StructuringElement;
-use lucem_ops::feature::{local_peaks, LocalPeaks};
-use lucem_ops::filter::{gaussian_blur, median_filter, GaussianBlur, OrderFilter};
-use lucem_ops::restore::{rolling_ball, RollingBall};
-use lucem_ops::segment::{watershed, WatershedOptions};
+use lucem_ops::core::distance::euclidean_distance;
+use lucem_ops::feature::{LocalPeaks, local_peaks};
+use lucem_ops::filter::{GaussianBlur, OrderFilter, gaussian_blur, median_filter};
+use lucem_ops::restore::{RollingBall, rolling_ball};
+use lucem_ops::segment::{WatershedOptions, watershed};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{invalid, HistResult};
+use crate::error::{HistResult, invalid};
 use crate::objects::{HistObject, ObjectKind, Point, Polygon};
 use crate::{polygon, raster};
 
@@ -55,7 +55,17 @@ pub struct CellDetection {
 
 impl Default for CellDetection {
     fn default() -> Self {
-        Self { background_radius_um: 8.0, median_radius_um: 0.0, sigma_um: 1.5, min_area_um2: 10.0, max_area_um2: 400.0, threshold: 0.1, split_by_shape: true, split_by_intensity: true, cell_expansion_um: 5.0 }
+        Self {
+            background_radius_um: 8.0,
+            median_radius_um: 0.0,
+            sigma_um: 1.5,
+            min_area_um2: 10.0,
+            max_area_um2: 400.0,
+            threshold: 0.1,
+            split_by_shape: true,
+            split_by_intensity: true,
+            cell_expansion_um: 5.0,
+        }
     }
 }
 
@@ -111,7 +121,8 @@ pub fn detect_cells(client: &Client, img: &CellImage, s: &CellDetection) -> Hist
     let shape = Shape::new([h, w]);
     let mut dev = DeviceArray::from_host(client, shape.clone(), img.detection.to_vec())?;
     if s.background_radius_um > 0.0 {
-        let bg = rolling_ball(client, &dev, &RollingBall { radius: s.background_radius_um / px, ..RollingBall::default() })?;
+        let bg =
+            rolling_ball(client, &dev, &RollingBall { radius: s.background_radius_um / px, ..RollingBall::default() })?;
         let sub = DeviceArray::<f32>::empty(client, shape.clone())?;
         lucem_ops::core::elementwise::linear_combination_into(client, &dev, &bg, &sub, 1.0, -1.0, 0.0)?;
         dev = sub;
@@ -146,11 +157,29 @@ pub fn detect_cells(client: &Client, img: &CellImage, s: &CellDetection) -> Hist
 /// the mask (at least `0.6 ×` a typical radius apart, above the threshold) seed a watershed of the
 /// inverted image inside the mask.
 #[allow(clippy::too_many_arguments)]
-fn split_by_intensity(client: &Client, smooth_dev: &DeviceArray<f32>, smooth: &[f32], mask: &[u32], w: usize, h: usize, typical_radius_px: f64, threshold: f64) -> HistResult<Vec<u32>> {
+fn split_by_intensity(
+    client: &Client,
+    smooth_dev: &DeviceArray<f32>,
+    smooth: &[f32],
+    mask: &[u32],
+    w: usize,
+    h: usize,
+    typical_radius_px: f64,
+    threshold: f64,
+) -> HistResult<Vec<u32>> {
     let shape = Shape::new([h, w]);
     let inside: Vec<f32> = smooth.iter().zip(mask).map(|(&v, &m)| if m != 0 { v } else { f32::MIN }).collect();
     let dev = DeviceArray::from_host(client, shape.clone(), inside)?;
-    let peaks = local_peaks(client, &dev, &LocalPeaks { min_distance: (typical_radius_px * 0.6).round().max(1.0) as usize, threshold_abs: Some(threshold), exclude_border: Some(0), ..LocalPeaks::default() })?;
+    let peaks = local_peaks(
+        client,
+        &dev,
+        &LocalPeaks {
+            min_distance: (typical_radius_px * 0.6).round().max(1.0) as usize,
+            threshold_abs: Some(threshold),
+            exclude_border: Some(0),
+            ..LocalPeaks::default()
+        },
+    )?;
     let mut markers = vec![0u32; w * h];
     let mut n = 0u32;
     for p in &peaks {
@@ -168,7 +197,8 @@ fn split_by_intensity(client: &Client, smooth_dev: &DeviceArray<f32>, smooth: &[
     lucem_ops::core::elementwise::scale_offset_into(client, smooth_dev, &relief, -1.0, 0.0)?;
     let markers = DeviceArray::from_host(client, shape.clone(), markers)?;
     let mask_dev = DeviceArray::from_host(client, shape, mask.to_vec())?;
-    let mut labels = watershed(client, &relief, &markers, None, Some(&mask_dev), &WatershedOptions::default())?.to_host(client);
+    let mut labels =
+        watershed(client, &relief, &markers, None, Some(&mask_dev), &WatershedOptions::default())?.to_host(client);
     // Pieces of the mask without a seed keep their own label
     let m8: Vec<u8> = mask.iter().map(|&m| m as u8).collect();
     let (pieces, k) = raster::components(&m8, w, h);
@@ -201,7 +231,16 @@ fn split_by_shape(client: &Client, mask: &[u32], w: usize, h: usize, min_radius_
     let dist: DeviceArray<f32> = euclidean_distance::<u32, f32>(client, &mask_dev, None)?;
     // Keep distance map on the GPU: blur and invert on-device without host round-trips
     let dist_dev = gaussian_blur(client, &dist, &[1.0, 1.0], &GaussianBlur::default())?;
-    let peaks = local_peaks(client, &dist_dev, &LocalPeaks { min_distance: (min_radius_px * 0.8).round().max(1.0) as usize, threshold_abs: Some(0.5), exclude_border: Some(0), ..LocalPeaks::default() })?;
+    let peaks = local_peaks(
+        client,
+        &dist_dev,
+        &LocalPeaks {
+            min_distance: (min_radius_px * 0.8).round().max(1.0) as usize,
+            threshold_abs: Some(0.5),
+            exclude_border: Some(0),
+            ..LocalPeaks::default()
+        },
+    )?;
     let mut markers = vec![0u32; w * h];
     let mut n = 0u32;
     for p in &peaks {
@@ -244,7 +283,12 @@ fn split_by_shape(client: &Client, mask: &[u32], w: usize, h: usize, min_radius_
 
 /// Cells from nucleus labels (`0`: none; any ids), from [`detect_cells`] or from a model: out
 /// of the area range they go, the rest is relabelled `1..=n`, expanded into cells and measured.
-pub fn cells_from_nuclei(_client: &Client, img: &CellImage, nuclei: &[u32], s: &CellDetection) -> HistResult<DetectedCells> {
+pub fn cells_from_nuclei(
+    _client: &Client,
+    img: &CellImage,
+    nuclei: &[u32],
+    s: &CellDetection,
+) -> HistResult<DetectedCells> {
     img.check()?;
     let (w, h, px) = (img.width, img.height, img.um_per_px());
     if nuclei.len() != w * h {
@@ -282,7 +326,10 @@ pub fn cells_from_nuclei(_client: &Client, img: &CellImage, nuclei: &[u32], s: &
     let objects = measure(img, &nuclei, &cells, n, s.cell_expansion_um > 0.0);
     #[cfg(not(target_family = "wasm"))]
     if n >= 500 {
-        eprintln!("hist::cells: tile {w}×{h} ({n} cells): expand {expand_ms} ms, measure+trace {} ms", t1.elapsed().as_millis());
+        eprintln!(
+            "hist::cells: tile {w}×{h} ({n} cells): expand {expand_ms} ms, measure+trace {} ms",
+            t1.elapsed().as_millis()
+        );
     }
     Ok(DetectedCells { objects, nuclei, cells })
 }
@@ -328,7 +375,9 @@ fn smooth(p: &Polygon, ds: f64) -> Polygon {
         }
     }
     let m = unit.len();
-    let mids: Polygon = (0..m).map(|i| [(unit[i][0] + unit[(i + 1) % m][0]) / 2.0, (unit[i][1] + unit[(i + 1) % m][1]) / 2.0]).collect();
+    let mids: Polygon = (0..m)
+        .map(|i| [(unit[i][0] + unit[(i + 1) % m][0]) / 2.0, (unit[i][1] + unit[(i + 1) % m][1]) / 2.0])
+        .collect();
     let k = mids.len();
     (0..k)
         .filter(|&i| {
@@ -395,22 +444,33 @@ fn measure(img: &CellImage, nuclei: &[u32], cells: &[u32], n: u32, expanded: boo
         (trace_and_smooth(nuclei), Default::default())
     };
     #[cfg(target_family = "wasm")]
-    let (nucleus_polys, cell_polys) = (trace_and_smooth(nuclei), if expanded { trace_and_smooth(cells) } else { Default::default() });
+    let (nucleus_polys, cell_polys) =
+        (trace_and_smooth(nuclei), if expanded { trace_and_smooth(cells) } else { Default::default() });
     let um = img.pixel_um;
     let px_area = img.um_per_px().powi(2);
     let build_one = |l: u32| -> Option<HistObject> {
         let nuc = nucleus_polys.get(&l)?.clone();
         let li = l as usize;
         let m = mom[li];
-        let mut o = HistObject::new(l, if expanded { ObjectKind::Cell } else { ObjectKind::Detection }, cell_polys.get(&l).cloned().unwrap_or_else(|| nuc.clone()));
+        let mut o = HistObject::new(
+            l,
+            if expanded { ObjectKind::Cell } else { ObjectKind::Detection },
+            cell_polys.get(&l).cloned().unwrap_or_else(|| nuc.clone()),
+        );
         // The centroid is the nucleus'
-        o.centroid = [img.origin[0] + (m[1] / m[0] + 0.5) * img.downsample, img.origin[1] + (m[2] / m[0] + 0.5) * img.downsample];
+        o.centroid = [
+            img.origin[0] + (m[1] / m[0] + 0.5) * img.downsample,
+            img.origin[1] + (m[2] / m[0] + 0.5) * img.downsample,
+        ];
         let nuc_area = m[0] * px_area;
         let nuc_perim = polygon::perimeter(&nuc) * um;
         let mm = &mut o.measurements;
         mm.insert("Nucleus: Area µm^2".into(), nuc_area);
         mm.insert("Nucleus: Perimeter µm".into(), nuc_perim);
-        mm.insert("Nucleus: Circularity".into(), (4.0 * std::f64::consts::PI * nuc_area / (nuc_perim * nuc_perim)).min(1.0));
+        mm.insert(
+            "Nucleus: Circularity".into(),
+            (4.0 * std::f64::consts::PI * nuc_area / (nuc_perim * nuc_perim)).min(1.0),
+        );
         let (mx, my) = (m[1] / m[0], m[2] / m[0]);
         let (sxx, syy, sxy) = (m[3] / m[0] - mx * mx, m[4] / m[0] - my * my, m[5] / m[0] - mx * my);
         let tr = sxx + syy;
@@ -421,7 +481,10 @@ fn measure(img: &CellImage, nuclei: &[u32], cells: &[u32], n: u32, expanded: boo
             let cell_area = cell_px[li] * px_area;
             mm.insert("Cell: Area µm^2".into(), cell_area);
             mm.insert("Cell: Perimeter µm".into(), polygon::perimeter(&o.roi) * um);
-            mm.insert("Nucleus/Cell area ratio".into(), if cell_area > 0.0 { (nuc_area / cell_area).min(1.0) } else { 1.0 });
+            mm.insert(
+                "Nucleus/Cell area ratio".into(),
+                if cell_area > 0.0 { (nuc_area / cell_area).min(1.0) } else { 1.0 },
+            );
         }
         for (c, (name, _)) in img.channels.iter().enumerate() {
             for (k, comp) in COMPARTMENTS.iter().enumerate() {
@@ -476,10 +539,32 @@ mod tests {
 
     fn finds_and_measures_cells(client: &Client) {
         let (w, h, v) = image();
-        let img = CellImage { width: w, height: h, detection: &v, channels: vec![("DAPI".into(), &v)], origin: [100.0, 200.0], downsample: 1.0, pixel_um: 0.5 };
-        let s = CellDetection { background_radius_um: 0.0, sigma_um: 0.5, threshold: 0.5, min_area_um2: 5.0, max_area_um2: 100.0, cell_expansion_um: 2.0, ..CellDetection::default() };
+        let img = CellImage {
+            width: w,
+            height: h,
+            detection: &v,
+            channels: vec![("DAPI".into(), &v)],
+            origin: [100.0, 200.0],
+            downsample: 1.0,
+            pixel_um: 0.5,
+        };
+        let s = CellDetection {
+            background_radius_um: 0.0,
+            sigma_um: 0.5,
+            threshold: 0.5,
+            min_area_um2: 5.0,
+            max_area_um2: 100.0,
+            cell_expansion_um: 2.0,
+            ..CellDetection::default()
+        };
         let found = detect_cells(client, &img, &s).unwrap();
-        assert_eq!(found.objects.len(), 5, "{}: {:?}", client.name(), found.objects.iter().map(|o| o.get("Nucleus: Area µm^2")).collect::<Vec<_>>());
+        assert_eq!(
+            found.objects.len(),
+            5,
+            "{}: {:?}",
+            client.name(),
+            found.objects.iter().map(|o| o.get("Nucleus: Area µm^2")).collect::<Vec<_>>()
+        );
         for o in &found.objects {
             let a = o.get("Nucleus: Area µm^2").unwrap();
             assert!(a > 25.0 && a < 45.0, "{}: area {a}", client.name());
@@ -490,7 +575,8 @@ mod tests {
             assert!(o.centroid[0] > 100.0 && o.centroid[1] > 200.0);
         }
         // Cells from labels given (a model's)
-        let none = cells_from_nuclei(client, &img, &found.nuclei, &CellDetection { cell_expansion_um: 0.0, ..s }).unwrap();
+        let none =
+            cells_from_nuclei(client, &img, &found.nuclei, &CellDetection { cell_expansion_um: 0.0, ..s }).unwrap();
         assert_eq!(none.objects.len(), 5);
         assert!(none.objects.iter().all(|o| o.kind == ObjectKind::Detection && o.get("Cell: Area µm^2").is_none()));
     }

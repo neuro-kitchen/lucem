@@ -1,6 +1,5 @@
 //! Areas: of each class of a class map, and of positive staining, inside a region.
 
-
 pub use lucem::objects::ClassArea;
 
 /// The area of each class of `class_map` (0: none, `k`: `classes[k − 1]`), only where `within`
@@ -18,7 +17,11 @@ pub fn class_areas(class_map: &[u8], classes: &[String], within: Option<&[u8]>, 
         .enumerate()
         .map(|(k, name)| {
             let n = counts[k + 1];
-            ClassArea { class: name.clone(), area_um2: n as f64 * pixel_area_um2, percent: if total == 0 { 0.0 } else { 100.0 * n as f64 / total as f64 } }
+            ClassArea {
+                class: name.clone(),
+                area_um2: n as f64 * pixel_area_um2,
+                percent: if total == 0 { 0.0 } else { 100.0 * n as f64 / total as f64 },
+            }
         })
         .collect()
 }

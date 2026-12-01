@@ -1,9 +1,9 @@
 //! What can be put on the Pipeline canvas (the library, the menus, the search), and how a node
 //! reads on it: its title, its second line, its icon and colour.
 
-use gpui_kit::assets::IconName;
 use gpui_kit::Hsla;
-use lucem_operations::{catalog as op_catalog, Op, PortType};
+use gpui_kit::assets::IconName;
+use lucem_operations::{Op, PortType, catalog as op_catalog};
 
 use crate::domain::graph::NodeKind;
 use crate::domain::project::ProjectDoc;
@@ -13,9 +13,14 @@ use crate::domain::project::ProjectDoc;
 pub enum Template {
     Op(Op),
     /// A channel of an image.
-    Source { image: String, channel: usize },
+    Source {
+        image: String,
+        channel: usize,
+    },
     /// An image's annotations as a mask.
-    Annotations { image: String },
+    Annotations {
+        image: String,
+    },
     View,
 }
 
@@ -81,7 +86,11 @@ pub fn operations() -> Vec<Category> {
         .map(|f| Category {
             name: f,
             icon: family_icon(f),
-            items: ops.iter().filter(|o| o.family() == *f).map(|o| Item { label: o.title().into(), hint: signature(o), template: Template::Op(o.clone()) }).collect(),
+            items: ops
+                .iter()
+                .filter(|o| o.family() == *f)
+                .map(|o| Item { label: o.title().into(), hint: signature(o), template: Template::Op(o.clone()) })
+                .collect(),
         })
         .collect()
 }
@@ -92,9 +101,17 @@ pub fn sources(doc: &ProjectDoc) -> Category {
     let active: Vec<_> = doc.active().into_iter().collect();
     for img in active {
         for (c, ch) in img.channels.iter().enumerate() {
-            items.push(Item { label: format!("{} · {}", img.name, ch.label), hint: "image".into(), template: Template::Source { image: img.id.clone(), channel: c } });
+            items.push(Item {
+                label: format!("{} · {}", img.name, ch.label),
+                hint: "image".into(),
+                template: Template::Source { image: img.id.clone(), channel: c },
+            });
         }
-        items.push(Item { label: format!("{} · annotations", img.name), hint: "mask".into(), template: Template::Annotations { image: img.id.clone() } });
+        items.push(Item {
+            label: format!("{} · annotations", img.name),
+            hint: "mask".into(),
+            template: Template::Annotations { image: img.id.clone() },
+        });
     }
     Category { name: "Sources", icon: IconName::Image, items }
 }
@@ -104,7 +121,9 @@ pub fn describe(kind: &NodeKind, doc: &ProjectDoc) -> (String, String, IconName)
     match kind {
         NodeKind::Source { image, channel } => {
             let img = doc.image(image);
-            let ch = img.and_then(|i| i.channels.get(*channel)).map_or_else(|| format!("channel {channel}"), |c| c.label.clone());
+            let ch = img
+                .and_then(|i| i.channels.get(*channel))
+                .map_or_else(|| format!("channel {channel}"), |c| c.label.clone());
             (ch, format!("{} · image", img.map_or(image.as_str(), |i| i.name.as_str())), IconName::Image)
         }
         NodeKind::Annotations { image, class } => {
@@ -117,8 +136,15 @@ pub fn describe(kind: &NodeKind, doc: &ProjectDoc) -> (String, String, IconName)
             let p = std::path::Path::new(path);
             let name = p.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
             let lang = crate::data::script::Language::of(p).map_or("script", |l| l.title());
-            let nums: Vec<String> = params.iter().map(|q| format!("{} {}", q.name, crate::ui::param_editor::trim_number(q.value))).collect();
-            let sub = if nums.is_empty() { format!("{lang} → {}", output.name()) } else { format!("{lang} · {}", nums.join(" · ")) };
+            let nums: Vec<String> = params
+                .iter()
+                .map(|q| format!("{} {}", q.name, crate::ui::param_editor::trim_number(q.value)))
+                .collect();
+            let sub = if nums.is_empty() {
+                format!("{lang} → {}", output.name())
+            } else {
+                format!("{lang} · {}", nums.join(" · "))
+            };
             (name, sub, IconName::SquareTerminal)
         }
         NodeKind::Model { image, model, roi, prompts, .. } => {
@@ -145,7 +171,13 @@ pub fn summary(op: &Op) -> String {
         for (k, x) in m {
             if k != "op" {
                 let val = match x {
-                    serde_json::Value::Bool(b) => if *b { "on".to_string() } else { "off".to_string() },
+                    serde_json::Value::Bool(b) => {
+                        if *b {
+                            "on".to_string()
+                        } else {
+                            "off".to_string()
+                        }
+                    }
                     serde_json::Value::String(s) => s.clone(),
                     other => crate::ui::param_editor::trim_number(other.as_f64().unwrap_or(0.0)),
                 };

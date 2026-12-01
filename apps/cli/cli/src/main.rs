@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use lucem::io::Pyramid;
 use lucem_core::compute::ComputeTask;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
-use lucem::io::Pyramid;
 use lucem_operations::PipelineSpec;
 
 const USAGE: &str = "lucem — GPU image analysis
@@ -62,7 +62,10 @@ fn main() -> ExitCode {
     lucem_core::init();
     lucem_ml::legacy::adopt();
     // RUST_LOG when set; else warnings, and who connects to the runtime (kitchen_server's info)
-    let filter = std::env::var("RUST_LOG").ok().filter(|f| !f.trim().is_empty()).unwrap_or_else(|| "warn,kitchen_server=info".into());
+    let filter = std::env::var("RUST_LOG")
+        .ok()
+        .filter(|f| !f.trim().is_empty())
+        .unwrap_or_else(|| "warn,kitchen_server=info".into());
     let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -171,7 +174,10 @@ fn info(args: Args) -> Result<(), String> {
         println!("  channel {}", c.label);
     }
     for (i, l) in p.levels.iter().enumerate() {
-        println!("  level {i}: {} × {} × {}, tiles {} × {} × {}", l.depth, l.height, l.width, l.tile_d, l.tile_h, l.tile_w);
+        println!(
+            "  level {i}: {} × {} × {}, tiles {} × {} × {}",
+            l.depth, l.height, l.width, l.tile_d, l.tile_h, l.tile_w
+        );
     }
     Ok(())
 }
@@ -183,7 +189,8 @@ impl ComputeTask for Probe {
     type Output = bool;
     fn run(self, client: Client) -> bool {
         let Ok(a) = DeviceArray::<f32>::from_host(&client, Shape::new([4, 4]), vec![1.0; 16]) else { return false };
-        lucem_ops::filter::gaussian::gaussian_blur(&client, &a, &[1.0, 1.0], &Default::default()).is_ok_and(|b| b.to_host(&client).iter().all(|v| (v - 1.0).abs() < 1e-3))
+        lucem_ops::filter::gaussian::gaussian_blur(&client, &a, &[1.0, 1.0], &Default::default())
+            .is_ok_and(|b| b.to_host(&client).iter().all(|v| (v - 1.0).abs() < 1e-3))
     }
 }
 
@@ -230,7 +237,8 @@ fn run_pipeline(mut args: Args) -> Result<(), String> {
             eprintln!("{done} / {total} blocks");
         }
     });
-    let done = lucem_mcp::work::run_pipeline(&target, &spec, Path::new(&a[1]), Path::new(&a[2]), block, Some(progress))?;
+    let done =
+        lucem_mcp::work::run_pipeline(&target, &spec, Path::new(&a[1]), Path::new(&a[2]), block, Some(progress))?;
     for w in &done.warnings {
         eprintln!("warning: {w}");
     }
@@ -267,7 +275,14 @@ fn sample(mut args: Args) -> Result<(), String> {
     let py = lucem::io::sample_volume(size, depth.unwrap_or(8)).map_err(|e| e.to_string())?;
     let d = if depth.is_some() { py.depth() } else { 1 };
     let (h, w) = (py.height(), py.width());
-    let options = lucem::io::WriterOptions { name: py.name.clone(), channels: py.channels.iter().map(|c| c.label.clone()).collect(), shape: [d, h, w], chunks: [d.min(32), 128.min(h), 128.min(w)], pixel_size_um: py.pixel_size_um, z_spacing_um: py.z_spacing_um };
+    let options = lucem::io::WriterOptions {
+        name: py.name.clone(),
+        channels: py.channels.iter().map(|c| c.label.clone()).collect(),
+        shape: [d, h, w],
+        chunks: [d.min(32), 128.min(h), 128.min(w)],
+        pixel_size_um: py.pixel_size_um,
+        z_spacing_um: py.z_spacing_um,
+    };
     let chunks = options.chunks;
     let writer = lucem::io::ZarrWriter::create::<f32>(&a[0], options).map_err(|e| e.to_string())?;
     for b in lucem_core::tiling::schedule([d, h, w], chunks, [0; 3]) {
@@ -359,15 +374,30 @@ fn kitchen_network_minutes() -> u64 {
 /// Connect, gRPC and gRPC-Web on TCP; a pairing code for the first client.
 fn serve_runtime(mut args: Args) -> Result<(), String> {
     let data = PathBuf::from(args.take_value("--data")?.unwrap_or_else(|| ".".into()));
-    let bind: std::net::SocketAddr = args.take_value("--bind")?.unwrap_or_else(|| "127.0.0.1:4443".into()).parse().map_err(|e| format!("--bind: {e}"))?;
+    let bind: std::net::SocketAddr = args
+        .take_value("--bind")?
+        .unwrap_or_else(|| "127.0.0.1:4443".into())
+        .parse()
+        .map_err(|e| format!("--bind: {e}"))?;
     let names = args.take_values("--name")?;
     let web_root = args.take_value("--web")?.map(PathBuf::from);
-    let workers = args.take_value("--workers")?.map(|w| w.parse::<usize>().map_err(|e| format!("--workers: {e}"))).transpose()?.unwrap_or(1);
+    let workers = args
+        .take_value("--workers")?
+        .map(|w| w.parse::<usize>().map_err(|e| format!("--workers: {e}")))
+        .transpose()?
+        .unwrap_or(1);
     let target = match args.take_value("--runtime")? {
         Some(r) => ComputeTarget::parse(&r).and_then(ComputeTarget::checked).map_err(|e| e.to_string())?,
         None => ComputeTarget::from_env().map_err(|e| e.to_string())?,
     };
-    let options = lucem_runtime::serve::ServeOptions { folder: data.clone(), bind, names, server_name: computer_name(), web_root, workers };
+    let options = lucem_runtime::serve::ServeOptions {
+        folder: data.clone(),
+        bind,
+        names,
+        server_name: computer_name(),
+        web_root,
+        workers,
+    };
     runtime()?.block_on(async move {
         let (server, authority, problems) = lucem_runtime::serve::bind(&options, target)?;
         for p in problems {
@@ -379,7 +409,10 @@ fn serve_runtime(mut args: Args) -> Result<(), String> {
         if let Some(http) = server.http_url(&host).map_err(|e| e.to_string())? {
             eprintln!("  connect      {http}");
         }
-        eprintln!("  certificate  {}", server.serve_info().certificate_sha256.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        eprintln!(
+            "  certificate  {}",
+            server.serve_info().certificate_sha256.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
         // A code is a secret: on the terminal itself only, never in a log; it works once
         if std::io::IsTerminal::is_terminal(&std::io::stderr()) && terminal().is_ok() {
             let code = lucem_runtime::serve::pairing_code(&authority)?;
@@ -411,10 +444,14 @@ fn runtime() -> Result<tokio::runtime::Runtime, String> {
 /// token it gives back is kept in `~/.config/lucem/servers/`, readable by this user only.
 fn pair(mut args: Args) -> Result<(), String> {
     let name = args.take_value("--name")?.unwrap_or_else(computer_name);
-    let certificate = args.take_value("--certificate")?.ok_or("--certificate HEX is required (`lucem runtime` prints it)")?;
+    let certificate =
+        args.take_value("--certificate")?.ok_or("--certificate HEX is required (`lucem runtime` prints it)")?;
     let a = args.positional(2)?;
     let (server, _) = lucem_runtime::paired::pair(&a[0], &certificate, &a[1], &name)?;
-    eprintln!("paired as {name} with {} ({}); the app lists its images under lucem://{}/", server.name, server.url, server.addr);
+    eprintln!(
+        "paired as {name} with {} ({}); the app lists its images under lucem://{}/",
+        server.name, server.url, server.addr
+    );
     Ok(())
 }
 
@@ -427,6 +464,10 @@ fn computer_name() -> String {
         .or_else(|| std::env::var("COMPUTERNAME").ok())
         .or_else(|| std::env::var("HOSTNAME").ok())
         .unwrap_or_else(|| "computer".into());
-    let clean: String = raw.trim().chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' }).collect();
+    let clean: String = raw
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' })
+        .collect();
     if clean.is_empty() { "computer".into() } else { clean }
 }

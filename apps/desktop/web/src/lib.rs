@@ -19,8 +19,8 @@ use lucem_views::navigation::actions;
 use std::rc::Rc;
 
 use futures_util::StreamExt as _;
-use lucem_views::screens::sign_in::SignIn;
 use kitchen_web::page::{self as web_client, Hello};
+use lucem_views::screens::sign_in::SignIn;
 use wasm_bindgen::prelude::*;
 
 /// The font the page brings (a browser gives it none).
@@ -39,14 +39,18 @@ unsafe extern "C" {
 /// The value of `name` in the page's address (`?name=value`), decoded.
 fn link_parameter(name: &str) -> Option<String> {
     let search = web_sys::window()?.location().search().ok()?;
-    let value = search.trim_start_matches('?').split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))?;
+    let value =
+        search.trim_start_matches('?').split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))?;
     js_sys::decode_uri_component(value).ok().map(String::from).filter(|v| !v.is_empty())
 }
 
 /// What the loader chose to draw with (`window.lucemWeb.drawing`).
 fn backend() -> gpui_kit::web::WebBackendPreference {
     use gpui_kit::web::WebBackendPreference as B;
-    let chosen = web_sys::window().and_then(|w| js_sys::Reflect::get(&w, &"lucemWeb".into()).ok()).and_then(|web| js_sys::Reflect::get(&web, &"drawing".into()).ok()).and_then(|d| d.as_string());
+    let chosen = web_sys::window()
+        .and_then(|w| js_sys::Reflect::get(&w, &"lucemWeb".into()).ok())
+        .and_then(|web| js_sys::Reflect::get(&web, &"drawing".into()).ok())
+        .and_then(|d| d.as_string());
     match chosen.as_deref() {
         Some("webgpu") => B::WebGpu,
         Some("webgl") => B::WebGl,
@@ -65,7 +69,11 @@ fn link_code() -> Option<String> {
     let hash = window.location().hash().ok()?;
     let code = hash.trim_start_matches('#').split('&').find_map(|p| p.strip_prefix("pair="))?.to_string();
     if let Ok(history) = window.history() {
-        let clean = format!("{}{}", window.location().pathname().unwrap_or_default(), window.location().search().unwrap_or_default());
+        let clean = format!(
+            "{}{}",
+            window.location().pathname().unwrap_or_default(),
+            window.location().search().unwrap_or_default()
+        );
         let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&clean));
     }
     (!code.is_empty()).then_some(code)
@@ -89,13 +97,20 @@ fn page_host() -> String {
 }
 
 /// Connects with `hello`; the link (lucem's, named after the page's host) and a new token.
-async fn connect(info: &kitchen_network::pair::ServeInfo, hello: Hello) -> Result<(Arc<lucem_views::data::remote::PageLink>, Option<String>), String> {
+async fn connect(
+    info: &kitchen_network::pair::ServeInfo,
+    hello: Hello,
+) -> Result<(Arc<lucem_views::data::remote::PageLink>, Option<String>), String> {
     let link = web_client::connect(info, hello, true).await?;
     let token = link.new_token().map(str::to_string);
     Ok((lucem_views::data::remote::PageLink::new(link, page_host()), token))
 }
 
-async fn sign_in(info: &kitchen_network::pair::ServeInfo, (window, app): (gpui_kit::AnyWindowHandle, gpui_kit::Entity<LucemApp>), cx: &mut gpui_kit::AsyncApp) -> Result<Arc<lucem_views::data::remote::PageLink>, String> {
+async fn sign_in(
+    info: &kitchen_network::pair::ServeInfo,
+    (window, app): (gpui_kit::AnyWindowHandle, gpui_kit::Entity<LucemApp>),
+    cx: &mut gpui_kit::AsyncApp,
+) -> Result<Arc<lucem_views::data::remote::PageLink>, String> {
     // The link `lucem runtime` printed (`…/#pair=<code>`): signs in with nothing to type. The code
     // leaves the address bar at once (it is spent anyway)
     if let Some(code) = link_code() {
@@ -141,7 +156,8 @@ async fn sign_in(info: &kitchen_network::pair::ServeInfo, (window, app): (gpui_k
                 if let (Some(token), Some(s)) = (token, storage()) {
                     let _ = s.set_item(TOKEN_KEY, &token);
                 }
-                let _ = cx.update_window(window, |_, window, cx| shell.update(cx, |s, cx| s.set_overlay(None, window, cx)));
+                let _ =
+                    cx.update_window(window, |_, window, cx| shell.update(cx, |s, cx| s.set_overlay(None, window, cx)));
                 return Ok(link);
             }
             Err(e) => {

@@ -181,11 +181,7 @@ pub fn pan_panel_region(panel: &mut FigurePanel, dx_frac: f64, dy_frac: f64, iw:
 }
 
 pub fn panel_letter(idx: usize) -> String {
-    if idx < 26 {
-        ((b'A' + idx as u8) as char).to_string()
-    } else {
-        format!("P{}", idx + 1)
-    }
+    if idx < 26 { ((b'A' + idx as u8) as char).to_string() } else { format!("P{}", idx + 1) }
 }
 
 pub fn panel_render_key(p: &FigurePanel, channels: &[ChannelDoc], z: usize) -> String {
@@ -195,7 +191,12 @@ pub fn panel_render_key(p: &FigurePanel, channels: &[ChannelDoc], z: usize) -> S
     };
     let ch_sig: String = channels
         .iter()
-        .map(|c| format!("{}:{:.2}:{:.2}:{:02x}{:02x}{:02x}", c.visible as u8, c.min, c.max, c.color[0], c.color[1], c.color[2]))
+        .map(|c| {
+            format!(
+                "{}:{:.2}:{:.2}:{:02x}{:02x}{:02x}",
+                c.visible as u8, c.min, c.max, c.color[0], c.color[1], c.color[2]
+            )
+        })
         .collect::<Vec<_>>()
         .join("|");
     format!("{:?}|{reg}|z{z}|{ch_sig}", p.source)
@@ -227,13 +228,16 @@ pub fn node_stage_label(kind: &NodeKind) -> String {
         NodeKind::Annotations { class, .. } => class.clone().unwrap_or_else(|| "Annotations".into()),
         NodeKind::Op { op, .. } => format!("{op:?}").split('{').next().unwrap_or("Op").trim().to_string(),
         NodeKind::View { name, .. } => name.clone(),
-        NodeKind::Script { path, .. } => std::path::Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or("Script").to_string(),
+        NodeKind::Script { path, .. } => {
+            std::path::Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or("Script").to_string()
+        }
         NodeKind::Model { model, .. } => model.clone(),
     }
 }
 
 pub fn sanitize_filename(title: &str, ext: &str) -> String {
-    let stem: String = title.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    let stem: String =
+        title.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     let stem = stem.trim_matches('_');
     let stem = if stem.is_empty() { "figure" } else { stem };
     format!("{stem}.{ext}")

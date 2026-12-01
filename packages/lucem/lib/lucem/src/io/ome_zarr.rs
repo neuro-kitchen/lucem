@@ -65,12 +65,13 @@ impl OmeZarrContainerInfo {
         // Hysteresis: if currently on a finer level `curr_idx > target_idx`, only step down if
         // `displayed_width < sorted[target_idx].width * 0.90`.
         if let Some(curr_idx) = sorted.iter().position(|(l, _, _)| *l == self.active_level)
-            && curr_idx > target_idx {
-                let step_down_w = sorted[curr_idx - 1].1 as f32;
-                if displayed_width >= step_down_w * 0.90 {
-                    return self.active_level.clone();
-                }
+            && curr_idx > target_idx
+        {
+            let step_down_w = sorted[curr_idx - 1].1 as f32;
+            if displayed_width >= step_down_w * 0.90 {
+                return self.active_level.clone();
             }
+        }
 
         sorted[target_idx].0.clone()
     }
@@ -281,12 +282,7 @@ pub(crate) fn blosc_decompress(bytes: &[u8]) -> IoResult<Vec<u8>> {
 
         let next_block_off = if b_idx + 1 < num_blocks {
             let nb_off = 16 + 4 * (b_idx + 1);
-            u32::from_le_bytes([
-                bytes[nb_off],
-                bytes[nb_off + 1],
-                bytes[nb_off + 2],
-                bytes[nb_off + 3],
-            ]) as usize
+            u32::from_le_bytes([bytes[nb_off], bytes[nb_off + 1], bytes[nb_off + 2], bytes[nb_off + 3]]) as usize
         } else {
             cbytes
         };
@@ -297,14 +293,9 @@ pub(crate) fn blosc_decompress(bytes: &[u8]) -> IoResult<Vec<u8>> {
         if off + 4 > bytes.len() {
             return Err(IoError::OmeZarr("Blosc stream length header truncated".to_string()));
         }
-        let first_csize =
-            u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]) as usize;
+        let first_csize = u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]) as usize;
         let single_stream_end = off + 4 + first_csize;
-        let num_streams = if typesize <= 1 || single_stream_end == next_block_off {
-            1
-        } else {
-            typesize
-        };
+        let num_streams = if typesize <= 1 || single_stream_end == next_block_off { 1 } else { typesize };
         let stream_uncomp_len = bsize / num_streams;
         let mut block_raw = Vec::with_capacity(bsize);
 
@@ -350,13 +341,16 @@ pub fn find_ome_zarr_root(path: &Path) -> Option<PathBuf> {
     // The nearest multiscale image first: a label image inside an image (`<image>.ome.zarr/
     // labels/cells`) is its own image, not its parent
     for ancestor in path.ancestors() {
-        if ancestor.is_dir() && ancestor.join(".zattrs").is_file() && ancestor.join(".zgroup").is_file()
+        if ancestor.is_dir()
+            && ancestor.join(".zattrs").is_file()
+            && ancestor.join(".zgroup").is_file()
             && let Ok(txt) = fs::read_to_string(ancestor.join(".zattrs"))
             && txt.contains("multiscales")
         {
             return Some(ancestor.to_path_buf());
         }
-        if ancestor.is_dir() && ancestor.join("zarr.json").is_file()
+        if ancestor.is_dir()
+            && ancestor.join("zarr.json").is_file()
             && let Ok(txt) = fs::read_to_string(ancestor.join("zarr.json"))
             && txt.contains("multiscales")
         {
@@ -365,9 +359,11 @@ pub fn find_ome_zarr_root(path: &Path) -> Option<PathBuf> {
     }
     for ancestor in path.ancestors() {
         if let Some(name) = ancestor.file_name().and_then(|n| n.to_str())
-            && name.ends_with(".ome.zarr") && ancestor.is_dir() {
-                return Some(ancestor.to_path_buf());
-            }
+            && name.ends_with(".ome.zarr")
+            && ancestor.is_dir()
+        {
+            return Some(ancestor.to_path_buf());
+        }
     }
     None
 }
@@ -382,38 +378,36 @@ pub fn is_ome_zarr_path(path: &Path) -> bool {
 
 /// Parses `.zattrs` and `labels/.zattrs` from the `.ome.zarr` container root.
 pub fn inspect_ome_zarr_container(root_dir: &Path) -> IoResult<OmeZarrContainerInfo> {
-    let mut container_name = root_dir
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("dataset.ome.zarr")
-        .to_string();
+    let mut container_name = root_dir.file_name().and_then(|s| s.to_str()).unwrap_or("dataset.ome.zarr").to_string();
 
     let mut pyramid_levels = Vec::new();
     let mut channel_labels = Vec::new();
 
     if let Ok(zattrs_str) = fs::read_to_string(root_dir.join(".zattrs"))
-        && let Ok(parsed) = serde_json::from_str::<RootZAttrs>(&zattrs_str) {
-            if let Some(ms) = parsed.multiscales.first() {
-                if let Some(ref n) = ms.name
-                    && !n.is_empty() {
-                        container_name = n.clone();
-                    }
-                for ds in ms.datasets.iter().filter(|d| is_safe_relative_path(&d.path)) {
-                    if root_dir.join(&ds.path).join(".zarray").is_file() {
-                        pyramid_levels.push(ds.path.clone());
-                    }
-                }
+        && let Ok(parsed) = serde_json::from_str::<RootZAttrs>(&zattrs_str)
+    {
+        if let Some(ms) = parsed.multiscales.first() {
+            if let Some(ref n) = ms.name
+                && !n.is_empty()
+            {
+                container_name = n.clone();
             }
-            if let Some(omero) = parsed.omero {
-                for (i, ch) in omero.channels.into_iter().enumerate() {
-                    if ch.label.is_empty() {
-                        channel_labels.push(format!("Channel {i}"));
-                    } else {
-                        channel_labels.push(ch.label);
-                    }
+            for ds in ms.datasets.iter().filter(|d| is_safe_relative_path(&d.path)) {
+                if root_dir.join(&ds.path).join(".zarray").is_file() {
+                    pyramid_levels.push(ds.path.clone());
                 }
             }
         }
+        if let Some(omero) = parsed.omero {
+            for (i, ch) in omero.channels.into_iter().enumerate() {
+                if ch.label.is_empty() {
+                    channel_labels.push(format!("Channel {i}"));
+                } else {
+                    channel_labels.push(ch.label);
+                }
+            }
+        }
+    }
 
     if pyramid_levels.is_empty() {
         for cand in ["s0", "s1", "s2", "s3", "0", "1", "2"] {
@@ -424,26 +418,24 @@ pub fn inspect_ome_zarr_container(root_dir: &Path) -> IoResult<OmeZarrContainerI
     }
 
     if pyramid_levels.is_empty() {
-        return Err(IoError::OmeZarr(format!(
-            "No multiscale pyramid levels found in '{}'",
-            root_dir.display()
-        )));
+        return Err(IoError::OmeZarr(format!("No multiscale pyramid levels found in '{}'", root_dir.display())));
     }
 
     let mut level_dimensions = Vec::new();
     for lvl in &pyramid_levels {
         if let Ok(zstr) = fs::read_to_string(root_dir.join(lvl).join(".zarray"))
-            && let Ok(zmeta) = serde_json::from_str::<ZArrayMeta>(&zstr) {
-                let (h, w) = match *zmeta.shape.as_slice() {
-                    [h, w] => (h, w),
-                    [_, h, w] => (h, w),
-                    [_, _, h, w] => (h, w),
-                    _ => (0, 0),
-                };
-                if w > 0 && h > 0 {
-                    level_dimensions.push((lvl.clone(), w, h));
-                }
+            && let Ok(zmeta) = serde_json::from_str::<ZArrayMeta>(&zstr)
+        {
+            let (h, w) = match *zmeta.shape.as_slice() {
+                [h, w] => (h, w),
+                [_, h, w] => (h, w),
+                [_, _, h, w] => (h, w),
+                _ => (0, 0),
+            };
+            if w > 0 && h > 0 {
+                level_dimensions.push((lvl.clone(), w, h));
             }
+        }
     }
 
     // Default to `s2` (or `s1`) when available for instantaneous startup, while allowing automatic
@@ -459,13 +451,14 @@ pub fn inspect_ome_zarr_container(root_dir: &Path) -> IoResult<OmeZarrContainerI
     let mut label_groups = Vec::new();
     let labels_dir = root_dir.join("labels");
     if let Ok(lbl_str) = fs::read_to_string(labels_dir.join(".zattrs"))
-        && let Ok(parsed_lbl) = serde_json::from_str::<LabelsZAttrs>(&lbl_str) {
-            for g in parsed_lbl.labels.into_iter().filter(|g| is_safe_relative_path(g)) {
-                if labels_dir.join(&g).is_dir() {
-                    label_groups.push(g);
-                }
+        && let Ok(parsed_lbl) = serde_json::from_str::<LabelsZAttrs>(&lbl_str)
+    {
+        for g in parsed_lbl.labels.into_iter().filter(|g| is_safe_relative_path(g)) {
+            if labels_dir.join(&g).is_dir() {
+                label_groups.push(g);
             }
         }
+    }
 
     Ok(OmeZarrContainerInfo {
         root_path: root_dir.to_path_buf(),
@@ -549,9 +542,10 @@ pub fn load_ome_zarr_with_options(info: &OmeZarrContainerInfo) -> IoResult<Loade
 
     // This whole-level reader is 2D: never take planes along z for channels
     if let Ok(text) = fs::read_to_string(info.root_path.join(".zattrs"))
-        && text.contains("\"z\"") {
-            return Err(IoError::OmeZarr("this image has a z axis: open it through Pyramid, which reads 3D".to_string()));
-        }
+        && text.contains("\"z\"")
+    {
+        return Err(IoError::OmeZarr("this image has a z axis: open it through Pyramid, which reads 3D".to_string()));
+    }
     if meta.chunks.contains(&0) {
         return Err(IoError::OmeZarr(format!("Zarr chunks {:?} have an empty axis", meta.chunks)));
     }
@@ -563,11 +557,14 @@ pub fn load_ome_zarr_with_options(info: &OmeZarrContainerInfo) -> IoResult<Loade
             return Err(IoError::OmeZarr(format!(
                 "Unsupported Zarr shape {:?} / chunks {:?}",
                 meta.shape, meta.chunks
-            )))
+            )));
         }
     };
 
-    let n_pixels = height.checked_mul(width).filter(|n| *n as u64 <= (1u64 << 32)).ok_or_else(|| IoError::OmeZarr(format!("Zarr level {height} × {width} is too large to load whole")))?;
+    let n_pixels = height
+        .checked_mul(width)
+        .filter(|n| *n as u64 <= (1u64 << 32))
+        .ok_or_else(|| IoError::OmeZarr(format!("Zarr level {height} × {width} is too large to load whole")))?;
     let num_c_load = channels.min(3);
     let mut channel_planes = vec![vec![0.0f32; n_pixels]; num_c_load];
 
@@ -580,9 +577,11 @@ pub fn load_ome_zarr_with_options(info: &OmeZarrContainerInfo) -> IoResult<Loade
     let mut chunk_jobs: Vec<(usize, usize, usize, PathBuf)> = Vec::new();
     for c_idx in 0..num_c_load {
         if let Some(only_c) = info.active_channel
-            && c_idx != only_c && num_c_load > 1 {
-                continue;
-            }
+            && c_idx != only_c
+            && num_c_load > 1
+        {
+            continue;
+        }
         let c_chunk = c_idx / chunk_c;
         for cy_idx in 0..chunks_y {
             for cx_idx in 0..chunks_x {
@@ -601,47 +600,36 @@ pub fn load_ome_zarr_with_options(info: &OmeZarrContainerInfo) -> IoResult<Loade
 
     let comp_id = meta.compressor.as_ref().map(|c| c.id.as_str()).unwrap_or("");
     let dtype_str = meta.dtype.as_str();
-    let num_threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
-        .clamp(1, 16);
+    let num_threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 16);
     let jobs_per_thread = (chunk_jobs.len() + num_threads - 1).max(1) / num_threads;
 
-    let decoded_batches: Vec<IoResult<Vec<DecodedChunk>>> =
-        std::thread::scope(|s| {
-            let handles: Vec<_> = chunk_jobs
-                .chunks(jobs_per_thread.max(1))
-                .map(|job_slice| {
-                    s.spawn(move || {
-                        let mut out_batch = Vec::with_capacity(job_slice.len());
-                        for (c_idx, cy_idx, cx_idx, chunk_file) in job_slice {
-                            let raw_file = fs::read(chunk_file)?;
-                            let decompressed = match comp_id {
-                                "blosc" => blosc_decompress(&raw_file)?,
-                                "zstd" => zstd_decompress(&raw_file)?,
-                                "" => raw_file,
-                                other => {
-                                    return Err(IoError::OmeZarr(format!(
-                                        "Unsupported Zarr compressor '{other}'"
-                                    )))
-                                }
-                            };
-                            let vals = decode_elements_to_f32(&decompressed, dtype_str)?;
-                            out_batch.push((*c_idx, *cy_idx, *cx_idx, vals));
-                        }
-                        Ok(out_batch)
-                    })
+    let decoded_batches: Vec<IoResult<Vec<DecodedChunk>>> = std::thread::scope(|s| {
+        let handles: Vec<_> = chunk_jobs
+            .chunks(jobs_per_thread.max(1))
+            .map(|job_slice| {
+                s.spawn(move || {
+                    let mut out_batch = Vec::with_capacity(job_slice.len());
+                    for (c_idx, cy_idx, cx_idx, chunk_file) in job_slice {
+                        let raw_file = fs::read(chunk_file)?;
+                        let decompressed = match comp_id {
+                            "blosc" => blosc_decompress(&raw_file)?,
+                            "zstd" => zstd_decompress(&raw_file)?,
+                            "" => raw_file,
+                            other => return Err(IoError::OmeZarr(format!("Unsupported Zarr compressor '{other}'"))),
+                        };
+                        let vals = decode_elements_to_f32(&decompressed, dtype_str)?;
+                        out_batch.push((*c_idx, *cy_idx, *cx_idx, vals));
+                    }
+                    Ok(out_batch)
                 })
-                .collect();
+            })
+            .collect();
 
-            handles
-                .into_iter()
-                .map(|h| {
-                    h.join()
-                        .unwrap_or_else(|_| Err(IoError::OmeZarr("Chunk worker panicked".into())))
-                })
-                .collect()
-        });
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or_else(|_| Err(IoError::OmeZarr("Chunk worker panicked".into()))))
+            .collect()
+    });
 
     for batch_res in decoded_batches {
         for (c_idx, cy_idx, cx_idx, vals) in batch_res? {
@@ -655,8 +643,7 @@ pub fn load_ome_zarr_with_options(info: &OmeZarrContainerInfo) -> IoResult<Loade
                 let src_row = ly * chunk_x;
                 let dst_row = (y0 + ly) * width + x0;
                 if src_row + valid_w <= vals.len() {
-                    plane[dst_row..dst_row + valid_w]
-                        .copy_from_slice(&vals[src_row..src_row + valid_w]);
+                    plane[dst_row..dst_row + valid_w].copy_from_slice(&vals[src_row..src_row + valid_w]);
                 }
             }
         }
@@ -736,11 +723,7 @@ pub fn load_ome_zarr_with_options(info: &OmeZarrContainerInfo) -> IoResult<Loade
     let mode_suffix = if let Some(ref lbl) = updated_info.active_label_group {
         format!("labels/{lbl}/{}", updated_info.active_level)
     } else if let Some(ch) = updated_info.active_channel {
-        let ch_name = updated_info
-            .channel_labels
-            .get(ch)
-            .cloned()
-            .unwrap_or_else(|| format!("c{ch}"));
+        let ch_name = updated_info.channel_labels.get(ch).cloned().unwrap_or_else(|| format!("c{ch}"));
         format!("{} · {ch_name}", updated_info.active_level)
     } else {
         format!("{} · Composite", updated_info.active_level)
@@ -790,15 +773,18 @@ pub fn discover_workspace_data_paths(workspace_dir: &Path) -> Vec<PathBuf> {
                     found.push(p);
                 }
             } else if p.is_dir()
-                && let Ok(sub_entries) = fs::read_dir(&p) {
-                    let mut sub_paths: Vec<PathBuf> = sub_entries.flatten().map(|e| e.path()).collect();
-                    sub_paths.sort();
-                    for sp in sub_paths {
-                        if (sp.is_file() && is_openable_image(&sp)) || (sp.is_dir() && sp.to_string_lossy().ends_with(".ome.zarr")) {
-                            found.push(sp);
-                        }
+                && let Ok(sub_entries) = fs::read_dir(&p)
+            {
+                let mut sub_paths: Vec<PathBuf> = sub_entries.flatten().map(|e| e.path()).collect();
+                sub_paths.sort();
+                for sp in sub_paths {
+                    if (sp.is_file() && is_openable_image(&sp))
+                        || (sp.is_dir() && sp.to_string_lossy().ends_with(".ome.zarr"))
+                    {
+                        found.push(sp);
                     }
                 }
+            }
         }
     }
     found
@@ -814,10 +800,21 @@ mod tests {
         let d = ws.join(".data");
         fs::create_dir_all(d.join("akoya/HandE.ome.zarr")).unwrap();
         fs::create_dir_all(d.join("akoya/source")).unwrap();
-        for f in ["top.tif", "README.txt", "akoya/COPYING", "akoya/scan.qptiff", "akoya/slide.png", "akoya/data.zip", "akoya/source/deep.tif"] {
+        for f in [
+            "top.tif",
+            "README.txt",
+            "akoya/COPYING",
+            "akoya/scan.qptiff",
+            "akoya/slide.png",
+            "akoya/data.zip",
+            "akoya/source/deep.tif",
+        ] {
             fs::write(d.join(f), b"").unwrap();
         }
-        let names: Vec<String> = discover_workspace_data_paths(&ws).iter().map(|p| p.strip_prefix(&d).unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = discover_workspace_data_paths(&ws)
+            .iter()
+            .map(|p| p.strip_prefix(&d).unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(names, ["akoya/HandE.ome.zarr", "akoya/slide.png", "top.tif"]);
         fs::remove_dir_all(&ws).unwrap();
     }

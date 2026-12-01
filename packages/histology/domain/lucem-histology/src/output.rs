@@ -20,17 +20,21 @@ use arrow::array::{ArrayRef, BinaryArray, StringArray};
 use kitchen_table::{ColumnData, Compression, Table};
 use lucem::objects::parquet::{wkb, write_geo};
 
-use lucem_hist::error::{invalid, HistResult};
+use lucem_hist::error::{HistResult, invalid};
 use lucem_hist::objects::{HistObject, Polygon};
 
 /// The store of an image: its own OME-Zarr when writable, else under `fallback`.
 pub fn store_for(image: &Path, name: &str, fallback: &Path) -> PathBuf {
     let ome = image.is_dir() && (image.join(".zgroup").is_file() || image.join("zarr.json").is_file());
-    if ome && std::fs::create_dir_all(image.join("lucem")).is_ok() && std::fs::write(image.join("lucem").join(".probe"), b"").is_ok() {
+    if ome
+        && std::fs::create_dir_all(image.join("lucem")).is_ok()
+        && std::fs::write(image.join("lucem").join(".probe"), b"").is_ok()
+    {
         let _ = std::fs::remove_file(image.join("lucem").join(".probe"));
         return image.to_path_buf();
     }
-    let safe: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
+    let safe: String =
+        name.chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect();
     fallback.join(format!("{safe}.lucem.zarr"))
 }
 
@@ -47,16 +51,26 @@ pub struct RegionShape<'a> {
 
 /// Writes `lucem/<name>.parquet`: the objects and their measurements (`region`: each object's
 /// region, `None` the image).
-pub fn write_objects(store: &Path, name: &str, objects: &[HistObject], region: &[Option<String>], pixel_um: f64) -> HistResult<PathBuf> {
+pub fn write_objects(
+    store: &Path,
+    name: &str,
+    objects: &[HistObject],
+    region: &[Option<String>],
+    pixel_um: f64,
+) -> HistResult<PathBuf> {
     let dir = store.join("lucem");
     std::fs::create_dir_all(&dir).map_err(io)?;
     let n = objects.len();
-    let keys: Vec<String> = objects.iter().flat_map(|o| o.measurements.keys().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let keys: Vec<String> =
+        objects.iter().flat_map(|o| o.measurements.keys().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
     let mut cols: Vec<(String, ColumnData)> = vec![
         ("id".into(), ColumnData::U32(objects.iter().map(|o| o.id).collect())),
         ("kind".into(), ColumnData::Text(objects.iter().map(|o| format!("{:?}", o.kind).to_lowercase()).collect())),
         ("class".into(), ColumnData::OptText(objects.iter().map(|o| o.class.clone()).collect())),
-        ("intensity".into(), ColumnData::OptText(objects.iter().map(|o| o.intensity.map(|i| i.name().to_string())).collect())),
+        (
+            "intensity".into(),
+            ColumnData::OptText(objects.iter().map(|o| o.intensity.map(|i| i.name().to_string())).collect()),
+        ),
         ("region".into(), ColumnData::OptText((0..n).map(|i| region.get(i).cloned().flatten()).collect())),
         ("x_px".into(), ColumnData::F64(objects.iter().map(|o| o.centroid[0]).collect())),
         ("y_px".into(), ColumnData::F64(objects.iter().map(|o| o.centroid[1]).collect())),
@@ -77,7 +91,8 @@ pub fn write_objects(store: &Path, name: &str, objects: &[HistObject], region: &
 pub fn write_shapes(store: &Path, objects: &[HistObject], regions: &[RegionShape]) -> HistResult<PathBuf> {
     let dir = store.join("lucem");
     std::fs::create_dir_all(&dir).map_err(io)?;
-    let (mut id, mut kind, mut class, mut geom): (Vec<String>, Vec<String>, Vec<Option<String>>, Vec<Vec<u8>>) = (vec![], vec![], vec![], vec![]);
+    let (mut id, mut kind, mut class, mut geom): (Vec<String>, Vec<String>, Vec<Option<String>>, Vec<Vec<u8>>) =
+        (vec![], vec![], vec![], vec![]);
     for o in objects {
         let k = format!("{:?}", o.kind).to_lowercase();
         id.push(format!("{}{}", &k[..1], o.id));
@@ -110,7 +125,14 @@ pub fn write_shapes(store: &Path, objects: &[HistObject], regions: &[RegionShape
 
 /// Writes `labels/<name>`: an OME-Zarr label image of the objects (`nucleus`: their nuclei,
 /// else their outlines), `width × height` level-0 pixels, chunks of 1024 rasterised in parallel.
-pub fn write_labels(store: &Path, name: &str, objects: &[HistObject], nucleus: bool, (width, height): (usize, usize), pixel_um: Option<f64>) -> HistResult<PathBuf> {
+pub fn write_labels(
+    store: &Path,
+    name: &str,
+    objects: &[HistObject],
+    nucleus: bool,
+    (width, height): (usize, usize),
+    pixel_um: Option<f64>,
+) -> HistResult<PathBuf> {
     let labels = store.join("labels");
     std::fs::create_dir_all(&labels).map_err(io)?;
     let root = labels.join(name);
@@ -118,7 +140,14 @@ pub fn write_labels(store: &Path, name: &str, objects: &[HistObject], nucleus: b
         std::fs::remove_dir_all(&root).map_err(io)?;
     }
     const CHUNK: usize = 1024;
-    let options = lucem::io::WriterOptions { name: name.to_string(), channels: vec![name.to_string()], shape: [1, height, width], chunks: [1, CHUNK, CHUNK], pixel_size_um: pixel_um, z_spacing_um: None };
+    let options = lucem::io::WriterOptions {
+        name: name.to_string(),
+        channels: vec![name.to_string()],
+        shape: [1, height, width],
+        chunks: [1, CHUNK, CHUNK],
+        pixel_size_um: pixel_um,
+        z_spacing_um: None,
+    };
     let writer = lucem::io::ZarrWriter::create::<u32>(&root, options).map_err(io)?;
     // Each object once: its outline's box, for the chunks it touches
     let shapes: Vec<(u32, &Polygon, (f64, f64, f64, f64))> = objects
@@ -156,11 +185,17 @@ pub fn write_labels(store: &Path, name: &str, objects: &[HistObject], nucleus: b
     let root = writer.finish::<u32>().map_err(io)?;
     // An image-label (OME-Zarr), listed in `labels/`
     let attrs_path = root.join(".zattrs");
-    let mut attrs: serde_json::Value = std::fs::read_to_string(&attrs_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::json!({}));
+    let mut attrs: serde_json::Value = std::fs::read_to_string(&attrs_path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(serde_json::json!({}));
     attrs["image-label"] = serde_json::json!({"version": "0.4", "source": {"image": "../../"}});
     std::fs::write(&attrs_path, serde_json::to_string_pretty(&attrs).map_err(io)?).map_err(io)?;
     let list_path = labels.join(".zattrs");
-    let mut list: serde_json::Value = std::fs::read_to_string(&list_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::json!({"labels": []}));
+    let mut list: serde_json::Value = std::fs::read_to_string(&list_path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(serde_json::json!({"labels": []}));
     let names = list["labels"].as_array_mut().map(|a| {
         if !a.iter().any(|v| v == name) {
             a.push(serde_json::json!(name));
@@ -201,7 +236,9 @@ const MAX_UP: usize = 2;
 pub fn image_ref(image: &Path, store: &Path) -> serde_json::Value {
     let abs = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let (image_abs, store_abs) = (abs(image), abs(store));
-    if let Some(rel) = relative(&image_abs, &store_abs).filter(|r| r.components().filter(|c| matches!(c, std::path::Component::ParentDir)).count() <= MAX_UP) {
+    if let Some(rel) = relative(&image_abs, &store_abs)
+        .filter(|r| r.components().filter(|c| matches!(c, std::path::Component::ParentDir)).count() <= MAX_UP)
+    {
         let rel = if rel.as_os_str().is_empty() { ".".to_string() } else { rel.to_string_lossy().replace('\\', "/") };
         return serde_json::json!({ "path": rel });
     }
@@ -293,11 +330,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lucem-output-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         ensure_group(&dir).unwrap();
-        let mut a = HistObject::new(1, lucem_hist::ObjectKind::Cell, vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]]);
+        let mut a = HistObject::new(
+            1,
+            lucem_hist::ObjectKind::Cell,
+            vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]],
+        );
         a.nucleus = Some(vec![[15.0, 15.0], [25.0, 15.0], [25.0, 25.0], [15.0, 25.0]]);
         a.class = Some("Tumor".into());
         a.measurements.insert("Nucleus: Area µm^2".into(), 100.0);
-        let b = HistObject::new(2, lucem_hist::ObjectKind::Cell, vec![[1500.0, 1500.0], [1520.0, 1500.0], [1520.0, 1520.0], [1500.0, 1520.0]]);
+        let b = HistObject::new(
+            2,
+            lucem_hist::ObjectKind::Cell,
+            vec![[1500.0, 1500.0], [1520.0, 1500.0], [1520.0, 1520.0], [1500.0, 1520.0]],
+        );
         let p = write_objects(&dir, "cells", &[a.clone(), b.clone()], &[Some("r1".into()), None], 0.5).unwrap();
         let df = kitchen_table::parquet::read_parquet_file(&p).unwrap();
         assert_eq!(df.height(), 2);

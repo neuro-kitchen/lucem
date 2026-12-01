@@ -1,8 +1,8 @@
 //! GPU kernels for stochastic image noise synthesis (Gaussian, Poisson, Salt & Pepper, Speckle).
 
+use crate::core::kernels::random::pcg_hash;
 use cubecl::prelude::*;
 use lucem_core::compute::element_position;
-use crate::core::kernels::random::pcg_hash;
 
 #[cube]
 fn uniform_f32(seed: u32, idx: u32) -> f32 {
@@ -121,10 +121,7 @@ pub(crate) fn add_poisson_noise_kernel<F: lucem_core::element::ImageFloat>(
             F::cast_from(k - 1u32) / scale
         } else {
             let z = normal_f32(seed, idx);
-            let sample = F::max(
-                F::floor(lambda + F::sqrt(lambda) * F::cast_from(z) + F::new(0.5)),
-                F::new(0.0),
-            );
+            let sample = F::max(F::floor(lambda + F::sqrt(lambda) * F::cast_from(z) + F::new(0.5)), F::new(0.0));
             sample / scale
         };
         if clip != 0u32 {

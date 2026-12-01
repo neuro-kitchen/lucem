@@ -12,4 +12,4 @@
 pub mod server;
 pub mod work;
 
-pub use server::{serve_stdio, LucemTools};
+pub use server::{LucemTools, serve_stdio};

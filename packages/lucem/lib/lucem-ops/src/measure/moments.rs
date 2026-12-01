@@ -2,7 +2,7 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::moment_monomial_2d_kernel;
@@ -72,11 +72,7 @@ pub fn central_moments<F: ImageFloat>(
     let mut ws = Workspace::new(client);
     let raw1 = moments_about_center(client, input, (0.0, 0.0), 1, &mut ws)?;
     let m00 = raw1[0][0];
-    let center = if m00.abs() > f64::EPSILON {
-        (raw1[1][0] / m00, raw1[0][1] / m00)
-    } else {
-        (0.0, 0.0)
-    };
+    let center = if m00.abs() > f64::EPSILON { (raw1[1][0] / m00, raw1[0][1] / m00) } else { (0.0, 0.0) };
     moments_about_center(client, input, center, order, &mut ws)
 }
 
@@ -139,10 +135,7 @@ pub fn hu_moments<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> Ops
 
 /// Computes the 2-D central inertia tensor `[[I_yy, I_yx], [I_xy, I_xx]]` normalized by total mass:
 /// `[[mu02 / mu00, -mu11 / mu00], [-mu11 / mu00, mu20 / mu00]]`.
-pub fn inertia_tensor<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-) -> OpsResult<[[f64; 2]; 2]> {
+pub fn inertia_tensor<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> OpsResult<[[f64; 2]; 2]> {
     let mu = central_moments(client, input, 2)?;
     let m00 = mu[0][0];
     if m00.abs() <= f64::EPSILON {
@@ -155,10 +148,7 @@ pub fn inertia_tensor<F: ImageFloat>(
 }
 
 /// Computes the eigenvalues `[lambda_1, lambda_2]` (`lambda_1 >= lambda_2`) of the 2-D inertia tensor.
-pub fn inertia_tensor_eigvals<F: ImageFloat>(
-    client: &Client,
-    input: &DeviceArray<F>,
-) -> OpsResult<[f64; 2]> {
+pub fn inertia_tensor_eigvals<F: ImageFloat>(client: &Client, input: &DeviceArray<F>) -> OpsResult<[f64; 2]> {
     let t = inertia_tensor(client, input)?;
     let a = t[0][0];
     let b = t[0][1];

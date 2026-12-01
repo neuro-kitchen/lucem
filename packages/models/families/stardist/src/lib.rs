@@ -28,7 +28,7 @@ use std::time::Instant;
 use burn::tensor::{Device, DeviceKind};
 use lucem_ml::{ModelInfo, Task, Weight};
 
-pub use predict::{Nucleus, Thresholds, Tiling, HE_THRESHOLDS};
+pub use predict::{HE_THRESHOLDS, Nucleus, Thresholds, Tiling};
 
 /// The pixel size the H&E model works at (µm; StarDist's examples for it use 0.5).
 pub const MODEL_PIXEL_UM: f64 = 0.5;
@@ -61,7 +61,12 @@ pub static MODELS: [Spec; 2] = [
         id: "stardist-he",
         name: "StarDist · H&E nuclei",
         description: "Nuclei of H&E (brightfield) slides, trained on 40× tissue (~6 MB)",
-        keras: ("stardist_he_weights.h5", "https://zenodo.org/api/records/6338615/files/stardist_weights.h5/content", "495ff069b1d3eb672ebf05046550a099d33cb00d5bdcd7d6bcc8abb59d795f7a", 5_774_704),
+        keras: (
+            "stardist_he_weights.h5",
+            "https://zenodo.org/api/records/6338615/files/stardist_weights.h5/content",
+            "495ff069b1d3eb672ebf05046550a099d33cb00d5bdcd7d6bcc8abb59d795f7a",
+            5_774_704,
+        ),
         safetensors: "stardist_he.safetensors",
         thresholds: HE_THRESHOLDS,
         default: true,
@@ -73,7 +78,12 @@ pub static MODELS: [Spec; 2] = [
         id: "stardist-fluo",
         name: "StarDist · fluorescence nuclei",
         description: "Nuclei of one fluorescence channel (DAPI, Hoechst; 2D_versatile_fluo, ~6 MB)",
-        keras: ("stardist_fluo_weights.h5", "https://zenodo.org/api/records/6348085/files/stardist_weights.h5/content", "ff47d46e9aa23e52fd0c05dda624c13094664a3b6d2e715a629eb6d25e6c0184", 5_771_480),
+        keras: (
+            "stardist_fluo_weights.h5",
+            "https://zenodo.org/api/records/6348085/files/stardist_weights.h5/content",
+            "ff47d46e9aa23e52fd0c05dda624c13094664a3b6d2e715a629eb6d25e6c0184",
+            5_771_480,
+        ),
         safetensors: "stardist_fluo.safetensors",
         thresholds: FLUO_THRESHOLDS,
         default: true,
@@ -147,7 +157,9 @@ fn configure_runtime() {
         config.compilation.cache = std::env::var("LUCEM_KERNEL_CACHE").map_or(true, |v| v.trim() != "0");
         match std::env::var_os("LUCEM_CACHE_DIR") {
             Some(dir) if !dir.is_empty() => config.environment.path = CacheConfig::Directory(dir.into()),
-            _ if matches!(config.environment.path, CacheConfig::Target) => config.environment.path = CacheConfig::Global,
+            _ if matches!(config.environment.path, CacheConfig::Target) => {
+                config.environment.path = CacheConfig::Global
+            }
             _ => {}
         }
         let _ = CubeClRuntimeConfig::try_set(config);
@@ -163,17 +175,22 @@ pub(crate) fn timing() -> bool {
 /// The Burn device: `LUCEM_BACKEND` (`cuda`, `wgpu`, `cpu`), else wgpu's default adapter.
 pub fn device() -> Result<Device, String> {
     configure_runtime();
-    let want = std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).unwrap_or_default().to_lowercase();
+    let want =
+        std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).unwrap_or_default().to_lowercase();
     match want.as_str() {
         #[cfg(feature = "cuda")]
         // Opening CUDA without its driver panics on the device thread: ask the system first
-        "cuda" if cfg!(target_os = "linux") && !std::path::Path::new("/proc/driver/nvidia/version").exists() => Err("LUCEM_BACKEND=cuda: the NVIDIA driver is not loaded".into()),
+        "cuda" if cfg!(target_os = "linux") && !std::path::Path::new("/proc/driver/nvidia/version").exists() => {
+            Err("LUCEM_BACKEND=cuda: the NVIDIA driver is not loaded".into())
+        }
         #[cfg(feature = "cuda")]
         "cuda" => Ok(Device::cuda(0)),
         #[cfg(feature = "cpu")]
         "cpu" => Ok(Device::cpu()),
         #[cfg(feature = "cuda")]
-        "" | "auto" if !cfg!(target_os = "linux") || std::path::Path::new("/proc/driver/nvidia/version").exists() => Ok(Device::cuda(0)),
+        "" | "auto" if !cfg!(target_os = "linux") || std::path::Path::new("/proc/driver/nvidia/version").exists() => {
+            Ok(Device::cuda(0))
+        }
         #[cfg(feature = "wgpu")]
         "" | "auto" | "wgpu" | "vulkan" => Ok(Device::wgpu(DeviceKind::DefaultDevice)),
         other => Err(format!("LUCEM_BACKEND={other:?}: this build runs on {}", runtimes().join(", "))),
@@ -224,7 +241,14 @@ impl StarDist {
 
     /// The network's output on the grid for an image (the model's channels, interleaved) at the
     /// model's own scale.
-    pub fn grid(&self, pixels: &[u8], w: usize, h: usize, tiling: Tiling, progress: &mut dyn FnMut(usize, usize)) -> Result<predict::GridOutput, String> {
+    pub fn grid(
+        &self,
+        pixels: &[u8],
+        w: usize,
+        h: usize,
+        tiling: Tiling,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<predict::GridOutput, String> {
         let c = self.spec.channels;
         if pixels.len() != w * h * c {
             return Err(format!("{} bytes, not {w} × {h} × {c}", pixels.len()));
@@ -235,14 +259,25 @@ impl StarDist {
 
     /// The nuclei of an image (the model's channels, interleaved; `pixel_um`: its pixel size,
     /// when known — resampled to the model's when it has one).
-    pub fn instances(&self, rgb: &[u8], w: usize, h: usize, pixel_um: Option<f64>, progress: &mut dyn FnMut(usize, usize)) -> Result<Instances, String> {
+    pub fn instances(
+        &self,
+        rgb: &[u8],
+        w: usize,
+        h: usize,
+        pixel_um: Option<f64>,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<Instances, String> {
         let t0 = Instant::now();
         let scale = match (pixel_um.filter(|p| *p > 0.0), self.spec.pixel_um) {
             (Some(p), Some(m)) => p / m,
             _ => 1.0,
         };
         let resample = (scale - 1.0).abs() > 0.1;
-        let (sw, sh) = if resample { (((w as f64) * scale).round().max(16.0) as usize, ((h as f64) * scale).round().max(16.0) as usize) } else { (w, h) };
+        let (sw, sh) = if resample {
+            (((w as f64) * scale).round().max(16.0) as usize, ((h as f64) * scale).round().max(16.0) as usize)
+        } else {
+            (w, h)
+        };
         let scaled;
         let input = if resample {
             scaled = resize_pixels(rgb, w, h, sw, sh, self.spec.channels);
@@ -255,7 +290,13 @@ impl StarDist {
         let t2 = Instant::now();
         let (labels, mut nuclei) = predict::instances(&out, sw, sh, self.spec.thresholds);
         if timing() {
-            eprintln!("stardist: resample {:.0} ms, network {:.0} ms, NMS {:.0} ms ({} nuclei)", (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3, nuclei.len());
+            eprintln!(
+                "stardist: resample {:.0} ms, network {:.0} ms, NMS {:.0} ms ({} nuclei)",
+                (t1 - t0).as_secs_f64() * 1e3,
+                (t2 - t1).as_secs_f64() * 1e3,
+                t2.elapsed().as_secs_f64() * 1e3,
+                nuclei.len()
+            );
         }
         let labels = if resample {
             for n in &mut nuclei {
@@ -344,7 +385,9 @@ pub(crate) fn gemm_cannot_launch(e: &str) -> bool {
 /// A run's failure in words a user can act on.
 pub(crate) fn explain(e: String) -> String {
     if e.contains("Out of Memory") || e.contains("out of memory") || e.contains("OutOfMemory") {
-        format!("the GPU ran out of memory (another program, or another runtime of the same GPU, holds much of it): close it, choose a smaller region, or set LUCEM_BACKEND=cpu ({e})")
+        format!(
+            "the GPU ran out of memory (another program, or another runtime of the same GPU, holds much of it): close it, choose a smaller region, or set LUCEM_BACKEND=cpu ({e})"
+        )
     } else {
         e
     }
@@ -356,7 +399,9 @@ mod tests {
 
     #[test]
     fn only_launch_limits_switch_the_convolutions_and_out_of_memory_is_explained() {
-        assert!(gemm_cannot_launch("Unable to launch matmul because a required feature is unavailable: Cube count too big (1, 131072, 1)"));
+        assert!(gemm_cannot_launch(
+            "Unable to launch matmul because a required feature is unavailable: Cube count too big (1, 131072, 1)"
+        ));
         assert!(!gemm_cannot_launch("wgpu error: Out of Memory"));
         assert!(explain("wgpu error: Out of Memory".into()).starts_with("the GPU ran out of memory"));
         assert_eq!(explain("something else".into()), "something else");
@@ -368,7 +413,16 @@ mod tests {
         let hl = u16::from_le_bytes([b[8], b[9]]) as usize;
         let header = std::str::from_utf8(&b[10..10 + hl]).unwrap();
         assert!(header.contains("'<f4'") && header.contains("'fortran_order': False"), "{header}");
-        let shape: Vec<usize> = header.split("'shape': (").nth(1).unwrap().split(')').next().unwrap().split(',').filter_map(|s| s.trim().parse().ok()).collect();
+        let shape: Vec<usize> = header
+            .split("'shape': (")
+            .nth(1)
+            .unwrap()
+            .split(')')
+            .next()
+            .unwrap()
+            .split(',')
+            .filter_map(|s| s.trim().parse().ok())
+            .collect();
         (shape, b[10 + hl..].as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect())
     }
 
@@ -459,7 +513,17 @@ mod tests {
         eprintln!("probability: worst {worst_p:.2e}; distances: worst {worst_d:.2e} px, mean {mean_d:.2e} px");
         let i = (out.gh / 2) * out.gw + out.gw / 2;
         let e = &expected[((out.gh / 2) * net::GRID * w + (out.gw / 2) * net::GRID) * 33..][..4];
-        eprintln!("centre: ours prob {:.5} dist {:.4} {:.4} {:.4}; published {:.5} {:.4} {:.4} {:.4}", out.prob[i], out.dist[i * 32], out.dist[i * 32 + 1], out.dist[i * 32 + 2], e[0], e[1], e[2], e[3]);
+        eprintln!(
+            "centre: ours prob {:.5} dist {:.4} {:.4} {:.4}; published {:.5} {:.4} {:.4} {:.4}",
+            out.prob[i],
+            out.dist[i * 32],
+            out.dist[i * 32 + 1],
+            out.dist[i * 32 + 2],
+            e[0],
+            e[1],
+            e[2],
+            e[3]
+        );
         let positive = out.prob.iter().filter(|&&p| p > 0.5).count();
         assert!(positive > 100, "only {positive} grid points over 0.5");
         assert!(worst_p < 0.02, "probability off by {worst_p}");

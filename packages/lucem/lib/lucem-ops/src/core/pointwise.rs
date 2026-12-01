@@ -6,12 +6,13 @@
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use lucem_core::compute::{
-    apply_pointwise, element_position, LaunchGeometry, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_GAMMA, POINTWISE_RESCALE,
-};
-use lucem_core::element::{cast as scalar_cast, ImageFloat};
-use lucem_core::memory::{buffer, DeviceArray};
 use lucem_core::Shape;
+use lucem_core::compute::{
+    LaunchGeometry, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_GAMMA, POINTWISE_RESCALE, apply_pointwise,
+    element_position,
+};
+use lucem_core::element::{ImageFloat, cast as scalar_cast};
+use lucem_core::memory::{DeviceArray, buffer};
 
 use super::check;
 use crate::error::{OpsError, OpsResult};
@@ -74,7 +75,12 @@ impl PointwiseRun {
     }
 
     /// Applies the run from `input` into `output` (same shape, not aliased).
-    pub fn apply_into<F: ImageFloat>(&self, client: &Client, input: &DeviceArray<F>, output: &DeviceArray<F>) -> OpsResult<()> {
+    pub fn apply_into<F: ImageFloat>(
+        &self,
+        client: &Client,
+        input: &DeviceArray<F>,
+        output: &DeviceArray<F>,
+    ) -> OpsResult<()> {
         check::same_shape("input", input, "output", output)?;
         check::not_aliased(input, output)?;
         if input.is_empty() {
@@ -244,7 +250,8 @@ mod tests {
 
             let full = run.apply::<f32>(&client, &input).unwrap();
             let expected = crop(&client, &full, &[(11, 13), (7, 19)]).unwrap().to_host(&client);
-            let got = run.apply_cropped_2d::<f32>(&client, &input, 7, 11, w - 7 - 19, h - 11 - 13).unwrap().to_host(&client);
+            let got =
+                run.apply_cropped_2d::<f32>(&client, &input, 7, 11, w - 7 - 19, h - 11 - 13).unwrap().to_host(&client);
             assert_eq!(got, expected, "{} fused crop must be bit-exact with separate apply + crop", client.name());
         }
     }

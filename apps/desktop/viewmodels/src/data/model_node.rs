@@ -45,7 +45,6 @@ fn stored() -> &'static Mutex<HashMap<String, Stored>> {
     S.get_or_init(Default::default)
 }
 
-
 /// Asks node `id` to run on its next evaluation.
 pub fn arm(id: &str) {
     crate::platform::lock(armed()).insert(id.to_string());
@@ -98,7 +97,8 @@ fn cache() -> &'static Mutex<Cache> {
 pub fn channels_of(chosen: &[usize], labels: &[String]) -> Vec<usize> {
     let available = labels.len();
     let ok: Vec<usize> = chosen.iter().copied().filter(|&c| c < available).take(3).collect();
-    let nuclear = labels.iter().position(|l| ["dapi", "hoechst", "nuc", "dna"].iter().any(|k| l.to_lowercase().contains(k)));
+    let nuclear =
+        labels.iter().position(|l| ["dapi", "hoechst", "nuc", "dna"].iter().any(|k| l.to_lowercase().contains(k)));
     if !ok.is_empty() {
         ok
     } else if available == 3 && nuclear.is_none() {
@@ -122,7 +122,14 @@ fn stretch(v: &[f32]) -> Vec<u8> {
 
 /// The prompts of class `class` on `image`, plane `z`, inside the region (`x0, y0` level px at
 /// `ds` level-0 px per pixel, `w × h`), in region pixels.
-fn prompts(doc: &ProjectDoc, image: &str, class: &str, z: usize, (x0, y0, w, h): (usize, usize, usize, usize), ds: f64) -> Vec<Prompt> {
+fn prompts(
+    doc: &ProjectDoc,
+    image: &str,
+    class: &str,
+    z: usize,
+    (x0, y0, w, h): (usize, usize, usize, usize),
+    ds: f64,
+) -> Vec<Prompt> {
     let to = |x: f64, y: f64| ((x / ds - x0 as f64) as f32, (y / ds - y0 as f64) as f32);
     let inside = |x: f32, y: f32| x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32;
     doc.annotations_of(image)
@@ -134,10 +141,17 @@ fn prompts(doc: &ProjectDoc, image: &str, class: &str, z: usize, (x0, y0, w, h):
             }
             s if s.is_region() => {
                 let o = s.outline();
-                let (bx0, by0, bx1, by1) = o.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1])));
+                let (bx0, by0, bx1, by1) = o.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
+                    (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1]))
+                });
                 let (ax, ay) = to(bx0, by0);
                 let (bx, by) = to(bx1, by1);
-                (inside(ax.max(0.0), ay.max(0.0)) && bx > 0.0 && by > 0.0).then_some(Prompt::Box { x0: ax.max(0.0), y0: ay.max(0.0), x1: bx.min(w as f32 - 1.0), y1: by.min(h as f32 - 1.0) })
+                (inside(ax.max(0.0), ay.max(0.0)) && bx > 0.0 && by > 0.0).then_some(Prompt::Box {
+                    x0: ax.max(0.0),
+                    y0: ay.max(0.0),
+                    x1: bx.min(w as f32 - 1.0),
+                    y1: by.min(h as f32 - 1.0),
+                })
             }
             _ => None,
         })
@@ -147,8 +161,21 @@ fn prompts(doc: &ProjectDoc, image: &str, class: &str, z: usize, (x0, y0, w, h):
 /// Runs model `model` on `channels` (0–1 values, `w × h` each, one to three) of the region;
 /// `pixel_um`: µm per region pixel.
 #[allow(clippy::too_many_arguments)]
-pub fn run(doc: &ProjectDoc, image: &str, model: &str, prompt_class: Option<&str>, channels: &[Vec<f32>], w: usize, h: usize, z: usize, region: (usize, usize, usize, usize), ds: f64, pixel_um: Option<f64>) -> Result<Vec<u32>, String> {
-    let (program, info) = super::ml::find_model(model).ok_or_else(|| format!("no plugin offers the model {model:?} (Settings → Models)"))?;
+pub fn run(
+    doc: &ProjectDoc,
+    image: &str,
+    model: &str,
+    prompt_class: Option<&str>,
+    channels: &[Vec<f32>],
+    w: usize,
+    h: usize,
+    z: usize,
+    region: (usize, usize, usize, usize),
+    ds: f64,
+    pixel_um: Option<f64>,
+) -> Result<Vec<u32>, String> {
+    let (program, info) = super::ml::find_model(model)
+        .ok_or_else(|| format!("no plugin offers the model {model:?} (Settings → Models)"))?;
     if !info.installed {
         return Err(format!("{} is not installed: Settings → Models → Install", info.name));
     }
@@ -156,7 +183,11 @@ pub fn run(doc: &ProjectDoc, image: &str, model: &str, prompt_class: Option<&str
     let pick = |c: usize| &planes[c.min(planes.len() - 1)];
     // A one-channel model (fluorescence) gets the first channel chosen; others RGB
     let n_in = if info.channels == 1 { 1 } else { 3 };
-    let rgb: Vec<u8> = if n_in == 1 { pick(0).clone() } else { (0..w * h).flat_map(|i| [pick(0)[i], pick(1)[i], pick(2)[i]]).collect() };
+    let rgb: Vec<u8> = if n_in == 1 {
+        pick(0).clone()
+    } else {
+        (0..w * h).flat_map(|i| [pick(0)[i], pick(1)[i], pick(2)[i]]).collect()
+    };
     let ps = match info.task {
         Task::InteractiveSegmentation => {
             let class = prompt_class.ok_or("choose the class whose boxes and points prompt the model (Inspector)")?;
@@ -176,7 +207,9 @@ pub fn run(doc: &ProjectDoc, image: &str, model: &str, prompt_class: Option<&str
         return Ok(l);
     }
     // A folder per request: model nodes may run at the same time
-    let dir = std::env::temp_dir().join(format!("lucem-model-node-{}", std::process::id())).join(format!("{key:016x}-{:?}", std::thread::current().id()).replace(['(', ')'], ""));
+    let dir = std::env::temp_dir()
+        .join(format!("lucem-model-node-{}", std::process::id()))
+        .join(format!("{key:016x}-{:?}", std::thread::current().id()).replace(['(', ')'], ""));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     struct Cleanup(std::path::PathBuf);
     impl Drop for Cleanup {
@@ -187,21 +220,28 @@ pub fn run(doc: &ProjectDoc, image: &str, model: &str, prompt_class: Option<&str
     let _cleanup = Cleanup(dir.clone());
     let path = dir.join("region.rgb");
     std::fs::write(&path, &rgb).map_err(|e| e.to_string())?;
-    let raster = RasterRef { path: path.to_string_lossy().into_owned(), width: w as u32, height: h as u32, channels: n_in };
+    let raster =
+        RasterRef { path: path.to_string_lossy().into_owned(), width: w as u32, height: h as u32, channels: n_in };
     let server = super::ml::shared_server(&program);
     let out_dir = dir.to_string_lossy().into_owned();
     let labels = if ps.is_empty() {
         // A job the status bar shows (the plugin runs its own runtime: not a GPU job of lucem's)
         let job = super::jobs::start("model", &format!("{}: starting", info.name), false).ok();
         let name = info.name.clone();
-        let v = super::ml::request(&server, &program, &Request::Instances { model: model.into(), image: raster, pixel_um, out_dir }, &mut |stage, f| {
-            if let Some(j) = &job {
-                j.set(&format!("{name}: {stage}"), f);
-            }
-        });
+        let v = super::ml::request(
+            &server,
+            &program,
+            &Request::Instances { model: model.into(), image: raster, pixel_um, out_dir },
+            &mut |stage, f| {
+                if let Some(j) = &job {
+                    j.set(&format!("{name}: {stage}"), f);
+                }
+            },
+        );
         drop(job);
         let v = v?;
-        let r: InstancesResult = serde_json::from_value(v).map_err(|e| format!("the plugin's answer does not read: {e}"))?;
+        let r: InstancesResult =
+            serde_json::from_value(v).map_err(|e| format!("the plugin's answer does not read: {e}"))?;
         if r.classes.is_empty() {
             vec![0; w * h]
         } else {
@@ -214,9 +254,17 @@ pub fn run(doc: &ProjectDoc, image: &str, model: &str, prompt_class: Option<&str
     } else {
         let mut labels = vec![0u32; w * h];
         for (k, p) in ps.iter().enumerate() {
-            let req = Request::Segment { model: model.into(), image: raster.clone(), image_key: format!("{key:x}"), prompts: vec![*p], multimask: false, out_dir: out_dir.clone() };
+            let req = Request::Segment {
+                model: model.into(),
+                image: raster.clone(),
+                image_key: format!("{key:x}"),
+                prompts: vec![*p],
+                multimask: false,
+                out_dir: out_dir.clone(),
+            };
             let v = super::ml::request(&server, &program, &req, &mut |_, _| {})?;
-            let r: SegmentResult = serde_json::from_value(v).map_err(|e| format!("the plugin's answer does not read: {e}"))?;
+            let r: SegmentResult =
+                serde_json::from_value(v).map_err(|e| format!("the plugin's answer does not read: {e}"))?;
             let Some(best) = r.masks.first() else { continue };
             let m = std::fs::read(&best.raster.path).map_err(|e| e.to_string())?;
             if m.len() != w * h {
@@ -259,26 +307,55 @@ mod tests {
         let found: Vec<_> = lucem_ml::discover().into_iter().filter_map(Result::ok).collect();
         let mut ml = crate::data::ml::MlState::default();
         ml.set_plugins(found);
-        assert!(crate::data::ml::find_model("stardist-he").is_some_and(|(_, m)| m.installed), "stardist-he not installed");
+        assert!(
+            crate::data::ml::find_model("stardist-he").is_some_and(|(_, m)| m.installed),
+            "stardist-he not installed"
+        );
         let py = crate::data::store::open_pyramid(&path).unwrap();
         let mut doc = ProjectDoc::default();
         doc.images.push(ImageRef { id: "img1".into(), path: path.clone(), name: "he".into(), channels: Vec::new() });
         let node = |id: &str, kind: NodeKind| GraphNode { id: id.into(), x: 0.0, y: 0.0, kind };
-        let nodes = vec![node("model", NodeKind::Model { image: "img1".into(), channels: Vec::new(), model: "stardist-he".into(), roi: None, prompts: None, enabled: true }), node("view", NodeKind::View { name: "Nuclei".into(), style: ViewStyle::default() })];
+        let nodes = vec![
+            node(
+                "model",
+                NodeKind::Model {
+                    image: "img1".into(),
+                    channels: Vec::new(),
+                    model: "stardist-he".into(),
+                    roi: None,
+                    prompts: None,
+                    enabled: true,
+                },
+            ),
+            node("view", NodeKind::View { name: "Nuclei".into(), style: ViewStyle::default() }),
+        ];
         let edges = vec![EdgeDoc { from: "model".into(), to: "view".into(), port: 0 }];
         doc.graph = GraphDoc { nodes, edges };
         let device = crate::data::device::Device::discover(None).unwrap();
         let analysis = crate::data::results::analyze(&device.client, &doc, &py, "img1", 0);
-        let req = crate::data::results::ResultRequest { image: "img1".into(), rect: [0.0, 0.0, py.width() as f64, py.height() as f64], zoom: 0.5, z: 0 };
+        let req = crate::data::results::ResultRequest {
+            image: "img1".into(),
+            rect: [0.0, 0.0, py.width() as f64, py.height() as f64],
+            zoom: 0.5,
+            z: 0,
+        };
         // Not run yet: it says so, and runs nothing
         let none = crate::data::results::compute(&device.client, &doc, &py, &req, &analysis);
-        assert!(none.iter().any(|r| r.error.as_deref().is_some_and(|e| e.contains("press Run"))), "{:?}", none.iter().map(|r| r.error.clone()).collect::<Vec<_>>());
+        assert!(
+            none.iter().any(|r| r.error.as_deref().is_some_and(|e| e.contains("press Run"))),
+            "{:?}",
+            none.iter().map(|r| r.error.clone()).collect::<Vec<_>>()
+        );
         // Run: labels; afterwards drawn from that run, without running again
         super::arm("model");
         let t0 = web_time::Instant::now();
         let first = crate::data::results::compute(&device.client, &doc, &py, &req, &analysis);
         let t_first = t0.elapsed();
-        assert!(first.iter().all(|r| r.error.is_none()) && first.iter().any(|r| r.layer.is_some()), "{:?}", first.iter().map(|r| r.error.clone()).collect::<Vec<_>>());
+        assert!(
+            first.iter().all(|r| r.error.is_none()) && first.iter().any(|r| r.layer.is_some()),
+            "{:?}",
+            first.iter().map(|r| r.error.clone()).collect::<Vec<_>>()
+        );
         let t1 = web_time::Instant::now();
         let again = crate::data::results::compute(&device.client, &doc, &py, &req, &analysis);
         let t_again = t1.elapsed();
@@ -301,14 +378,48 @@ mod tests {
         doc.images.push(ImageRef { id: "img1".into(), path: path.clone(), name: "he".into(), channels: Vec::new() });
         doc.classes.push(ClassDoc { name: "Prompt".into(), color: [255, 0, 0], visible: true, opacity: 1.0 });
         for (i, (x, y)) in [(300.0, 300.0), (1500.0, 800.0)].into_iter().enumerate() {
-            doc.annotations.push(Annotation { id: format!("a{i}"), image: "img1".into(), shape: Shape::Rect { x, y, w: 60.0, h: 60.0 }, class: "Prompt".into(), note: String::new(), z: None });
+            doc.annotations.push(Annotation {
+                id: format!("a{i}"),
+                image: "img1".into(),
+                shape: Shape::Rect { x, y, w: 60.0, h: 60.0 },
+                class: "Prompt".into(),
+                note: String::new(),
+                z: None,
+            });
         }
         let node = |id: &str, kind: NodeKind| GraphNode { id: id.into(), x: 0.0, y: 0.0, kind };
-        doc.graph = GraphDoc { nodes: vec![node("model", NodeKind::Model { image: "img1".into(), channels: Vec::new(), model: "sam2-hiera-tiny".into(), roi: None, prompts: Some("Prompt".into()), enabled: true })], edges: Vec::new() };
+        doc.graph = GraphDoc {
+            nodes: vec![node(
+                "model",
+                NodeKind::Model {
+                    image: "img1".into(),
+                    channels: Vec::new(),
+                    model: "sam2-hiera-tiny".into(),
+                    roi: None,
+                    prompts: Some("Prompt".into()),
+                    enabled: true,
+                },
+            )],
+            edges: Vec::new(),
+        };
         let level = 1;
         let l = py.levels[level].clone();
-        let channels: Vec<Vec<f32>> = (0..3).map(|c| py.read_region_at(level, c, 0, 0, 0, l.width, l.height).unwrap()).collect();
-        let labels = super::run(&doc, "img1", "sam2-hiera-tiny", Some("Prompt"), &channels, l.width, l.height, 0, (0, 0, l.width, l.height), l.downsample, py.pixel_size_um).unwrap();
+        let channels: Vec<Vec<f32>> =
+            (0..3).map(|c| py.read_region_at(level, c, 0, 0, 0, l.width, l.height).unwrap()).collect();
+        let labels = super::run(
+            &doc,
+            "img1",
+            "sam2-hiera-tiny",
+            Some("Prompt"),
+            &channels,
+            l.width,
+            l.height,
+            0,
+            (0, 0, l.width, l.height),
+            l.downsample,
+            py.pixel_size_um,
+        )
+        .unwrap();
         let count = |k: u32| labels.iter().filter(|&&v| v == k).count();
         eprintln!("object 1: {} px, object 2: {} px", count(1), count(2));
         assert!(count(1) > 20 && count(2) > 20);

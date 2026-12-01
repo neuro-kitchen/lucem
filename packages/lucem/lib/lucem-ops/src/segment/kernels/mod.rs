@@ -10,8 +10,8 @@ pub use active_contour::{
     morph_contour_force_2d_kernel, morph_smooth_curv_2d_kernel,
 };
 pub use labels::{
-    expand_labels_gather_kernel, find_boundaries_2d_kernel, join_pair_key_kernel,
-    mark_boundaries_gray_kernel, mark_boundaries_rgb_kernel,
+    expand_labels_gather_kernel, find_boundaries_2d_kernel, join_pair_key_kernel, mark_boundaries_gray_kernel,
+    mark_boundaries_rgb_kernel,
 };
 pub use superpixel::slic_assign_2d_kernel;
 pub use watershed::watershed_steepest_init_2d_kernel;

@@ -6,9 +6,7 @@ pub(crate) mod denoise;
 pub(crate) mod inpaint;
 
 pub use background::{rolling_ball_2d_dilate_kernel, rolling_ball_2d_erode_kernel};
-pub use deconvolve::{
-    fft_shift_2d_kernel, rl_div_clamp_kernel, rl_mul_clamp_kernel, wiener_freq_filter_kernel,
-};
+pub use deconvolve::{fft_shift_2d_kernel, rl_div_clamp_kernel, rl_mul_clamp_kernel, wiener_freq_filter_kernel};
 pub use denoise::{
     bilateral_2d_kernel, immerkaer_laplacian_2d_kernel, nlm_2d_kernel, tv_bregman_2d_dual_kernel,
     tv_bregman_2d_gauss_seidel_kernel, tv_chambolle_2d_div_kernel, tv_chambolle_2d_dual_kernel,

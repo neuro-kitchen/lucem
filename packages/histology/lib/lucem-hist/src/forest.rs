@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{invalid, HistResult};
+use crate::error::{HistResult, invalid};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ForestSettings {
@@ -40,7 +40,9 @@ impl Tree {
         loop {
             match &self.nodes[i] {
                 Node::Leaf { fractions } => return fractions,
-                Node::Split { feature, threshold, left, right } => i = if row[*feature] <= *threshold { *left } else { *right },
+                Node::Split { feature, threshold, left, right } => {
+                    i = if row[*feature] <= *threshold { *left } else { *right }
+                }
             }
         }
     }
@@ -157,7 +159,8 @@ impl RandomForest {
         if y.iter().any(|&c| c >= n_classes) || n_classes < 2 {
             return Err(invalid("training needs examples of at least two classes"));
         }
-        let per_split = s.features_per_split.unwrap_or(((n_features as f64).sqrt().round() as usize).max(1)).clamp(1, n_features);
+        let per_split =
+            s.features_per_split.unwrap_or(((n_features as f64).sqrt().round() as usize).max(1)).clamp(1, n_features);
         let mut g = Grower { x, y, n_classes, s, per_split, rng: Rng(s.seed) };
         let mut trees = Vec::with_capacity(s.trees.max(1));
         for _ in 0..s.trees.max(1) {
@@ -183,7 +186,10 @@ impl RandomForest {
 
     /// The most likely class and its probability.
     pub fn predict(&self, row: &[f64]) -> (usize, f64) {
-        self.predict_proba(row).into_iter().enumerate().fold((0, f64::MIN), |b, (i, p)| if p > b.1 { (i, p) } else { b })
+        self.predict_proba(row)
+            .into_iter()
+            .enumerate()
+            .fold((0, f64::MIN), |b, (i, p)| if p > b.1 { (i, p) } else { b })
     }
 }
 

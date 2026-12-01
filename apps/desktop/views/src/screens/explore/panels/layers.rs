@@ -17,9 +17,12 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Sizable as _};
+use gpui_kit::component::{Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{canvas, div, img, point, px, AnyElement, App, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, SharedString, StatefulInteractiveElement as _, Styled as _, Window};
+use gpui_kit::{
+    AnyElement, App, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    PathBuilder, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, img, point, px,
+};
 use lucem_operations::{Op, PortType};
 
 use crate::data::store::{MaskOperation, Store};
@@ -27,7 +30,7 @@ use crate::domain::annotation::{Annotation, ClassDoc, Shape};
 use crate::domain::command::{Command, MEASUREMENT};
 use crate::domain::graph::{NodeKind, ViewStyle};
 use crate::screens::explore::canvas::ImageCanvas;
-use crate::screens::pipeline::catalog::{operations, Template};
+use crate::screens::pipeline::catalog::{Template, operations};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::group_digits;
 
@@ -135,7 +138,7 @@ const MARK: f32 = 16.;
 const INDENT: f32 = 14.;
 /// Annotation rows listed per class before "… more".
 const MAX_ROWS: usize = 200;
-use super::display::{chain_of, CLASS_COLORS};
+use super::display::{CLASS_COLORS, chain_of};
 
 type OnEye = Box<dyn Fn(&mut App)>;
 type OnRowClick = Box<dyn Fn(&ClickEvent, &mut App)>;
@@ -175,7 +178,9 @@ fn row(store: &Entity<Store>, r: Row) -> AnyElement {
             .flex_1()
             .min_w_0()
             .gap(px(theme::SM))
-            .child(div().flex_1().min_w_0().truncate().text_sm().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(r.name))
+            .child(
+                div().flex_1().min_w_0().truncate().text_sm().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(r.name),
+            )
             .child(div().flex_none().text_xs().text_color(color::text_muted()).child(r.kind))
             .into_any_element()
     } else {
@@ -183,7 +188,15 @@ fn row(store: &Entity<Store>, r: Row) -> AnyElement {
             .flex_1()
             .min_w_0()
             .gap(px(theme::SM))
-            .child(div().flex_shrink(1.0).min_w_0().truncate().text_sm().when(dim, |d| d.text_color(color::text_muted())).child(r.name))
+            .child(
+                div()
+                    .flex_shrink(1.0)
+                    .min_w_0()
+                    .truncate()
+                    .text_sm()
+                    .when(dim, |d| d.text_color(color::text_muted()))
+                    .child(r.name),
+            )
             .child(div().flex_none().text_xs().text_color(color::text_muted()).child(r.kind))
             .into_any_element()
     };
@@ -214,10 +227,14 @@ fn row(store: &Entity<Store>, r: Row) -> AnyElement {
         .child(r.mark)
         .child(label)
         .children(r.visible.zip(r.on_eye).map(|(shown, on_eye)| {
-            Button::new(SharedString::from(format!("layer-eye-{eye_key}"))).ghost().xsmall().icon(Icon::new(if shown { IconName::Eye } else { IconName::EyeOff })).on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                on_eye(cx);
-            })
+            Button::new(SharedString::from(format!("layer-eye-{eye_key}")))
+                .ghost()
+                .xsmall()
+                .icon(Icon::new(if shown { IconName::Eye } else { IconName::EyeOff }))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    on_eye(cx);
+                })
         }))
         .on_click(move |e, _, cx| (r.on_click)(e, cx));
     match r.menu {
@@ -228,15 +245,29 @@ fn row(store: &Entity<Store>, r: Row) -> AnyElement {
 
 /// A colour dot.
 fn dot(c: [u8; 3]) -> AnyElement {
-    div().flex_none().size(px(MARK)).flex().items_center().justify_center().child(div().size(px(10.)).rounded_full().bg(theme::rgb8(c))).into_any_element()
+    div()
+        .flex_none()
+        .size(px(MARK))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(div().size(px(10.)).rounded_full().bg(theme::rgb8(c)))
+        .into_any_element()
 }
 
 fn icon_mark(icon: IconName, tint: Option<[u8; 3]>) -> AnyElement {
     let i = Icon::new(icon).small();
-    div().flex_none().size(px(MARK)).flex().items_center().justify_center().child(match tint {
-        Some(c) => i.text_color(theme::rgb8(c)),
-        None => i.text_color(color::text_muted()),
-    }).into_any_element()
+    div()
+        .flex_none()
+        .size(px(MARK))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(match tint {
+            Some(c) => i.text_color(theme::rgb8(c)),
+            None => i.text_color(color::text_muted()),
+        })
+        .into_any_element()
 }
 
 /// A shape's name and icon in the tree.
@@ -274,7 +305,8 @@ fn reveal(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, a: &Annotation, a
 /// An annotation's right-click menu: it acts on the whole selection when the annotation is in it,
 /// else on the annotation alone.
 fn annotation_menu(store: &Entity<Store>, a: &Annotation, s: &Store) -> MenuFn {
-    let ids: Vec<String> = if s.sel.shapes.contains(&a.id) { s.sel.shapes.iter().cloned().collect() } else { vec![a.id.clone()] };
+    let ids: Vec<String> =
+        if s.sel.shapes.contains(&a.id) { s.sel.shapes.iter().cloned().collect() } else { vec![a.id.clone()] };
     let classes: Vec<String> = s.doc.classes.iter().filter(|c| c.name != MEASUREMENT).map(|c| c.name.clone()).collect();
     let (store, current) = (store.clone(), a.class.clone());
     Rc::new(move |m: PopupMenu, w: &mut Window, cx: &mut Context<PopupMenu>| {
@@ -285,7 +317,10 @@ fn annotation_menu(store: &Entity<Store>, a: &Annotation, s: &Store) -> MenuFn {
             m = m.submenu("Move to class", w, cx, move |mut sub, _, _| {
                 for c in &classes {
                     let (st, ids, c2) = (st.clone(), ids.clone(), c.clone());
-                    sub = sub.item(PopupMenuItem::new(c.clone()).checked(n == 1 && *c == current).on_click(move |_, _, cx| st.update(cx, |s, cx| s.move_to_class(ids.clone(), c2.clone(), cx))));
+                    sub =
+                        sub.item(PopupMenuItem::new(c.clone()).checked(n == 1 && *c == current).on_click(
+                            move |_, _, cx| st.update(cx, |s, cx| s.move_to_class(ids.clone(), c2.clone(), cx)),
+                        ));
                 }
                 sub
             });
@@ -295,26 +330,31 @@ fn annotation_menu(store: &Entity<Store>, a: &Annotation, s: &Store) -> MenuFn {
             m = m.submenu("Create tile grid inside shape", w, cx, move |mut sub, _, _| {
                 for size in [128.0, 256.0, 512.0, 1024.0] {
                     let (st, ids) = (st.clone(), ids.clone());
-                    sub = sub.item(PopupMenuItem::new(format!("{size:.0} × {size:.0} px")).on_click(move |_, _, cx| {
-                        st.update(cx, |s, cx| {
-                            if !ids.iter().any(|id| s.sel.shapes.contains(id)) {
-                                s.sel.shapes = ids.iter().cloned().collect();
-                            }
-                            s.create_tile_grid(size, 0.0, true, cx);
-                        });
-                    }));
+                    sub =
+                        sub.item(PopupMenuItem::new(format!("{size:.0} × {size:.0} px")).on_click(move |_, _, cx| {
+                            st.update(cx, |s, cx| {
+                                if !ids.iter().any(|id| s.sel.shapes.contains(id)) {
+                                    s.sel.shapes = ids.iter().cloned().collect();
+                                }
+                                s.create_tile_grid(size, 0.0, true, cx);
+                            });
+                        }));
                 }
                 sub
             });
         }
         let (st, ids) = (store.clone(), ids.clone());
-        m.separator().item(PopupMenuItem::new(if n == 1 { "Delete  Del".to_string() } else { format!("Delete {n}  Del") }).icon(Icon::new(IconName::Trash)).on_click(move |_, _, cx| {
-            st.update(cx, |s, cx| {
-                if s.execute(Command::RemoveAnnotations { ids: ids.clone() }, cx).is_ok() {
-                    s.set_status(format!("Deleted {} annotation(s) (Ctrl+Z brings them back)", ids.len()), cx);
-                }
-            })
-        }))
+        m.separator().item(
+            PopupMenuItem::new(if n == 1 { "Delete  Del".to_string() } else { format!("Delete {n}  Del") })
+                .icon(Icon::new(IconName::Trash))
+                .on_click(move |_, _, cx| {
+                    st.update(cx, |s, cx| {
+                        if s.execute(Command::RemoveAnnotations { ids: ids.clone() }, cx).is_ok() {
+                            s.set_status(format!("Deleted {} annotation(s) (Ctrl+Z brings them back)", ids.len()), cx);
+                        }
+                    })
+                }),
+        )
     })
 }
 
@@ -351,7 +391,14 @@ fn combine_menu(store: &Entity<Store>, key: String, radius: usize, extra: Option
 
 /// A channel's right-click menu: add an operation directly on the channel, toggle Processed/Raw,
 /// solo/unsolo the channel, auto-levels, or clear its processing steps.
-fn channel_menu(store: &Entity<Store>, image: String, channel: usize, view: Option<String>, steps: Vec<String>, s: &Store) -> MenuFn {
+fn channel_menu(
+    store: &Entity<Store>,
+    image: String,
+    channel: usize,
+    view: Option<String>,
+    steps: Vec<String>,
+    s: &Store,
+) -> MenuFn {
     let view_info = view.as_ref().and_then(|v| match s.doc.graph.node(v).map(|n| &n.kind) {
         Some(NodeKind::View { name, style }) => Some((v.clone(), name.clone(), style.clone())),
         _ => None,
@@ -382,7 +429,8 @@ fn channel_menu(store: &Entity<Store>, image: String, channel: usize, view: Opti
                     let icon = cat.icon;
                     sub_outer = sub_outer.submenu(cat.name, w, cx, move |mut sub, _, _| {
                         for (label, op) in &items {
-                            let (st, img, vw, op_click, op_hov) = (st.clone(), img.clone(), vw.clone(), op.clone(), op.clone());
+                            let (st, img, vw, op_click, op_hov) =
+                                (st.clone(), img.clone(), vw.clone(), op.clone(), op.clone());
                             let st_menu = st.clone();
                             sub = sub.item(crate::ui::op_gallery::op_menu_item(
                                 format!("layer-op-{}", op_hov.tag()),
@@ -394,7 +442,8 @@ fn channel_menu(store: &Entity<Store>, image: String, channel: usize, view: Opti
                                     let (op, img, vw) = (op_click.clone(), img.clone(), vw.clone());
                                     st.update(cx, |s, cx| {
                                         let title = op.title();
-                                        if s.execute(Command::ApplyOp { op, view: vw, image: img, channel }, cx).is_ok() {
+                                        if s.execute(Command::ApplyOp { op, view: vw, image: img, channel }, cx).is_ok()
+                                        {
                                             s.set_status(format!("{title} added to channel"), cx);
                                         }
                                     });
@@ -421,19 +470,22 @@ fn channel_menu(store: &Entity<Store>, image: String, channel: usize, view: Opti
         m = m.separator();
         {
             let (st, img) = (store.clone(), image.clone());
-            m = m.item(PopupMenuItem::new(if soloed { "Show all channels" } else { "Solo channel" }).on_click(move |_, _, cx| {
-                let img = img.clone();
-                st.update(cx, |s, cx| {
-                    let Some(doc) = s.doc.image(&img).cloned() else { return };
-                    for (idx, mut ch) in doc.channels.into_iter().enumerate() {
-                        let want = if soloed { true } else { idx == channel };
-                        if ch.visible != want {
-                            ch.visible = want;
-                            let _ = s.execute(Command::SetChannel { image: img.clone(), channel: idx, display: ch }, cx);
+            m = m.item(PopupMenuItem::new(if soloed { "Show all channels" } else { "Solo channel" }).on_click(
+                move |_, _, cx| {
+                    let img = img.clone();
+                    st.update(cx, |s, cx| {
+                        let Some(doc) = s.doc.image(&img).cloned() else { return };
+                        for (idx, mut ch) in doc.channels.into_iter().enumerate() {
+                            let want = if soloed { true } else { idx == channel };
+                            if ch.visible != want {
+                                ch.visible = want;
+                                let _ = s
+                                    .execute(Command::SetChannel { image: img.clone(), channel: idx, display: ch }, cx);
+                            }
                         }
-                    }
-                });
-            }));
+                    });
+                },
+            ));
         }
         {
             let (st, img) = (store.clone(), image.clone());
@@ -452,14 +504,16 @@ fn channel_menu(store: &Entity<Store>, image: String, channel: usize, view: Opti
         }
         if !steps.is_empty() {
             let (st, steps) = (store.clone(), steps.clone());
-            m = m.separator().item(PopupMenuItem::new("Clear all steps").icon(Icon::new(IconName::Trash)).on_click(move |_, _, cx| {
-                let ids = steps.clone();
-                st.update(cx, |s, cx| {
-                    for id in ids {
-                        s.remove_step(id, cx);
-                    }
-                });
-            }));
+            m = m.separator().item(PopupMenuItem::new("Clear all steps").icon(Icon::new(IconName::Trash)).on_click(
+                move |_, _, cx| {
+                    let ids = steps.clone();
+                    st.update(cx, |s, cx| {
+                        for id in ids {
+                            s.remove_step(id, cx);
+                        }
+                    });
+                },
+            ));
         }
         m
     })
@@ -467,7 +521,9 @@ fn channel_menu(store: &Entity<Store>, image: String, channel: usize, view: Opti
 
 pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> AnyElement {
     let s = store.read(cx);
-    let Some(active) = s.doc.active().cloned() else { return div().p(px(theme::MD)).text_sm().text_color(color::text_muted()).child("No image").into_any_element() };
+    let Some(active) = s.doc.active().cloned() else {
+        return div().p(px(theme::MD)).text_sm().text_color(color::text_muted()).child("No image").into_any_element();
+    };
     let image = active.id.clone();
     let open = |key: &str| !s.layers_collapsed.contains(key);
     let mut list = v_flex().id("layers-list").w_full().gap(px(1.));
@@ -477,7 +533,22 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
     // Channels first: the image itself, what everything else is drawn over
     let mut channel_views: HashSet<String> = HashSet::new();
     let key = format!("channels:{image}");
-    list = list.child(row(store, Row { key: key.clone(), depth: 0, fold: Some(open(&key)), mark: icon_mark(IconName::Layers, None), name: "Channels".into(), kind: active.channels.len().to_string(), selected: false, visible: None, on_eye: None, on_click: Box::new(noop), menu: None }));
+    list = list.child(row(
+        store,
+        Row {
+            key: key.clone(),
+            depth: 0,
+            fold: Some(open(&key)),
+            mark: icon_mark(IconName::Layers, None),
+            name: "Channels".into(),
+            kind: active.channels.len().to_string(),
+            selected: false,
+            visible: None,
+            on_eye: None,
+            on_click: Box::new(noop),
+            menu: None,
+        },
+    ));
     if open(&key) {
         for (i, c) in active.channels.iter().enumerate().rev() {
             let (st, doc, img_id) = (store.clone(), c.clone(), image.clone());
@@ -527,7 +598,13 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                     let (name, on, toggleable) = match &n.kind {
                         NodeKind::Op { op, enabled } => (op.title().to_string(), *enabled, true),
                         NodeKind::Model { model, enabled, .. } => (model.clone(), *enabled, true),
-                        NodeKind::Script { path, enabled, .. } => (std::path::Path::new(path).file_name().map_or(path.clone(), |f| f.to_string_lossy().into_owned()), *enabled, true),
+                        NodeKind::Script { path, enabled, .. } => (
+                            std::path::Path::new(path)
+                                .file_name()
+                                .map_or(path.clone(), |f| f.to_string_lossy().into_owned()),
+                            *enabled,
+                            true,
+                        ),
                         _ => continue,
                     };
                     let key = format!("node:{sid}");
@@ -552,16 +629,29 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                                 d.child(
                                     div()
                                         .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                        .child(Checkbox::new(SharedString::from(format!("step-on-{sid}"))).checked(on).tooltip(if on { "Turn off (passes input through)" } else { "Turn on" }).on_click(move |checked: &bool, _, cx| {
-                                            let id = id_on.clone();
-                                            let enabled = *checked;
-                                            st_on.update(cx, |s, cx| {
-                                                let _ = s.execute(Command::EnableNode { id, enabled }, cx);
-                                            });
-                                        })),
+                                        .child(
+                                            Checkbox::new(SharedString::from(format!("step-on-{sid}")))
+                                                .checked(on)
+                                                .tooltip(if on { "Turn off (passes input through)" } else { "Turn on" })
+                                                .on_click(move |checked: &bool, _, cx| {
+                                                    let id = id_on.clone();
+                                                    let enabled = *checked;
+                                                    st_on.update(cx, |s, cx| {
+                                                        let _ = s.execute(Command::EnableNode { id, enabled }, cx);
+                                                    });
+                                                }),
+                                        ),
                                 )
                             })
-                            .child(div().flex_1().min_w_0().truncate().text_xs().when(!on, |d| d.text_color(color::text_muted())).child(name))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_xs()
+                                    .when(!on, |d| d.text_color(color::text_muted()))
+                                    .child(name),
+                            )
                             .child(
                                 Button::new(SharedString::from(format!("step-up-{sid}")))
                                     .ghost()
@@ -614,10 +704,31 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
         }
     }
     // Results: standalone pipeline views (excluding single-channel chains already nested above)
-    let views: Vec<_> = s.doc.graph.views().filter(|v| !channel_views.contains(&v.id) && s.doc.graph.images_of(&v.id).contains(&image)).cloned().collect();
+    let views: Vec<_> = s
+        .doc
+        .graph
+        .views()
+        .filter(|v| !channel_views.contains(&v.id) && s.doc.graph.images_of(&v.id).contains(&image))
+        .cloned()
+        .collect();
     if !views.is_empty() {
         let key = format!("results:{image}");
-        list = list.child(row(store, Row { key: key.clone(), depth: 0, fold: Some(open(&key)), mark: icon_mark(IconName::ChartColumn, None), name: "Results".into(), kind: views.len().to_string(), selected: false, visible: None, on_eye: None, on_click: Box::new(noop), menu: None }));
+        list = list.child(row(
+            store,
+            Row {
+                key: key.clone(),
+                depth: 0,
+                fold: Some(open(&key)),
+                mark: icon_mark(IconName::ChartColumn, None),
+                name: "Results".into(),
+                kind: views.len().to_string(),
+                selected: false,
+                visible: None,
+                on_eye: None,
+                on_click: Box::new(noop),
+                menu: None,
+            },
+        ));
         if open(&key) {
             for v in views.iter().rev() {
                 let NodeKind::View { name, style } = &v.kind else { continue };
@@ -625,7 +736,15 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                 let layer = format!("view:{}", v.id);
                 let preview = s.analysis.as_ref().and_then(|a| a.previews.get(&v.id).cloned());
                 let mark = match preview {
-                    Some(p) => div().flex_none().size(px(THUMB)).rounded(px(3.)).overflow_hidden().border_1().border_color(color::border()).child(img(p).size_full()).into_any_element(),
+                    Some(p) => div()
+                        .flex_none()
+                        .size(px(THUMB))
+                        .rounded(px(3.))
+                        .overflow_hidden()
+                        .border_1()
+                        .border_color(color::border())
+                        .child(img(p).size_full())
+                        .into_any_element(),
                     None => dot(style.color),
                 };
                 let (st, id, nm, sty) = (store.clone(), v.id.clone(), name.clone(), style.clone());
@@ -654,10 +773,18 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                                 let (st, id) = (store.clone(), v.id.clone());
                                 Rc::new(move |m: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
                                     let (st, id) = (st.clone(), id.clone());
-                                    m.item(PopupMenuItem::new("Remove result").icon(Icon::new(IconName::Trash)).on_click(move |_, _, cx| st.update(cx, |s, cx| s.remove_result(id.clone(), cx))))
+                                    m.item(
+                                        PopupMenuItem::new("Remove result").icon(Icon::new(IconName::Trash)).on_click(
+                                            move |_, _, cx| st.update(cx, |s, cx| s.remove_result(id.clone(), cx)),
+                                        ),
+                                    )
                                 })
                             };
-                            if port == Some(PortType::Mask) { combine_menu(store, layer.clone(), radius, Some(remove)) } else { remove }
+                            if port == Some(PortType::Mask) {
+                                combine_menu(store, layer.clone(), radius, Some(remove))
+                            } else {
+                                remove
+                            }
                         }),
                     },
                 ));
@@ -696,7 +823,22 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
     list = list.child(
         h_flex()
             .items_center()
-            .child(div().flex_1().min_w_0().child(row(store, Row { key: key.clone(), depth: 0, fold: Some(open(&key)), mark: icon_mark(IconName::Shapes, None), name: "Shapes".into(), kind: group_digits(all.len()), selected: false, visible: None, on_eye: None, on_click: Box::new(noop), menu: None })))
+            .child(div().flex_1().min_w_0().child(row(
+                store,
+                Row {
+                    key: key.clone(),
+                    depth: 0,
+                    fold: Some(open(&key)),
+                    mark: icon_mark(IconName::Shapes, None),
+                    name: "Shapes".into(),
+                    kind: group_digits(all.len()),
+                    selected: false,
+                    visible: None,
+                    on_eye: None,
+                    on_click: Box::new(noop),
+                    menu: None,
+                },
+            )))
             .children(show_all_btn),
     );
     if open(&key) {
@@ -704,7 +846,8 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
         // Measurement (the rulers' class) only when it has rulers
         let count = |name: &str| all.iter().filter(|a| a.class == name).count();
         let mut ordered: Vec<&ClassDoc> = s.doc.classes.iter().filter(|c| count(&c.name) > 0).collect();
-        let empties: Vec<&ClassDoc> = s.doc.classes.iter().filter(|c| count(&c.name) == 0 && c.name != "Measurement").collect();
+        let empties: Vec<&ClassDoc> =
+            s.doc.classes.iter().filter(|c| count(&c.name) == 0 && c.name != "Measurement").collect();
         let show_empty_key = format!("show-empty:{image}");
         let show_empty = s.layers_collapsed.contains(&show_empty_key);
         if !empties.is_empty() {
@@ -725,7 +868,11 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                         fold: Some(show_empty),
                         mark: icon_mark(IconName::Shapes, None),
                         name: format!("{} empty class(es)", empties.len()),
-                        kind: if show_empty { String::new() } else { empties.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ") },
+                        kind: if show_empty {
+                            String::new()
+                        } else {
+                            empties.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ")
+                        },
                         selected: false,
                         visible: None,
                         on_eye: None,
@@ -734,7 +881,11 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                             let st = store.clone();
                             Rc::new(move |m: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
                                 let st = st.clone();
-                                m.item(PopupMenuItem::new("Delete the empty classes").icon(Icon::new(IconName::Trash)).on_click(move |_, _, cx| st.update(cx, |s, cx| s.delete_empty_classes(cx))))
+                                m.item(
+                                    PopupMenuItem::new("Delete the empty classes")
+                                        .icon(Icon::new(IconName::Trash))
+                                        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.delete_empty_classes(cx))),
+                                )
                             })
                         }),
                     },
@@ -748,7 +899,13 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
             let (st, cls) = (store.clone(), c.clone());
             let (st2, key2, name2) = (store.clone(), layer.clone(), c.name.clone());
             // The class's own menu items: colour, select its annotations
-            let others: Vec<String> = s.doc.classes.iter().filter(|o| o.name != c.name && o.name != MEASUREMENT).map(|o| o.name.clone()).collect();
+            let others: Vec<String> = s
+                .doc
+                .classes
+                .iter()
+                .filter(|o| o.name != c.name && o.name != MEASUREMENT)
+                .map(|o| o.name.clone())
+                .collect();
             let deletable = c.name != MEASUREMENT && !others.is_empty();
             let extra: MenuFn = {
                 let (st, cls, ids) = (store.clone(), c.clone(), of.iter().map(|a| a.id.clone()).collect::<Vec<_>>());
@@ -757,48 +914,79 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                     let mut m = m.label(format!("Class {}", cls.name));
                     {
                         let (st, ids) = (st.clone(), ids.clone());
-                        m = m.item(PopupMenuItem::new(format!("Select its {} annotation(s)", ids.len())).disabled(ids.is_empty()).on_click(move |_, _, cx| st.update(cx, |s, cx| s.select(ids.clone(), cx))));
+                        m = m.item(
+                            PopupMenuItem::new(format!("Select its {} annotation(s)", ids.len()))
+                                .disabled(ids.is_empty())
+                                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.select(ids.clone(), cx))),
+                        );
                     }
                     for (cname, rgb) in CLASS_COLORS {
                         let (st, cls) = (st.clone(), cls.clone());
-                        m = m.item(PopupMenuItem::new(format!("Colour: {cname}")).checked(cls.color == rgb).on_click(move |_, _, cx| {
-                            let class = ClassDoc { color: rgb, ..cls.clone() };
-                            st.update(cx, |s, cx| {
-                                let _ = s.execute(Command::SetClass { class }, cx);
-                            });
-                        }));
+                        m = m.item(PopupMenuItem::new(format!("Colour: {cname}")).checked(cls.color == rgb).on_click(
+                            move |_, _, cx| {
+                                let class = ClassDoc { color: rgb, ..cls.clone() };
+                                st.update(cx, |s, cx| {
+                                    let _ = s.execute(Command::SetClass { class }, cx);
+                                });
+                            },
+                        ));
                     }
                     {
                         let (st, cls) = (st.clone(), cls.clone());
-                        m = m.separator().submenu(format!("Opacity: {:.0} %", cls.opacity * 100.0), w, cx, move |mut sub, _, _| {
-                            for pct in [100u32, 75, 50, 25] {
-                                let (st, cls) = (st.clone(), cls.clone());
-                                let v = pct as f32 / 100.0;
-                                sub = sub.item(PopupMenuItem::new(format!("{pct} %")).checked((cls.opacity - v).abs() < 0.01).on_click(move |_, _, cx| {
-                                    let class = ClassDoc { opacity: v, ..cls.clone() };
-                                    st.update(cx, |s, cx| {
-                                        let _ = s.execute(Command::SetClass { class }, cx);
-                                    });
-                                }));
-                            }
-                            sub
-                        });
+                        m = m.separator().submenu(
+                            format!("Opacity: {:.0} %", cls.opacity * 100.0),
+                            w,
+                            cx,
+                            move |mut sub, _, _| {
+                                for pct in [100u32, 75, 50, 25] {
+                                    let (st, cls) = (st.clone(), cls.clone());
+                                    let v = pct as f32 / 100.0;
+                                    sub = sub.item(
+                                        PopupMenuItem::new(format!("{pct} %"))
+                                            .checked((cls.opacity - v).abs() < 0.01)
+                                            .on_click(move |_, _, cx| {
+                                                let class = ClassDoc { opacity: v, ..cls.clone() };
+                                                st.update(cx, |s, cx| {
+                                                    let _ = s.execute(Command::SetClass { class }, cx);
+                                                });
+                                            }),
+                                    );
+                                }
+                                sub
+                            },
+                        );
                     }
                     // Deleting: with its annotations, or keeping them in another class
                     m = m.separator();
                     if !ids.is_empty() && deletable {
                         let (st, name, others) = (st.clone(), cls.name.clone(), others.clone());
-                        m = m.submenu(format!("Delete class, keep its {} annotation(s) as", ids.len()), w, cx, move |mut sub, _, _| {
-                            for to in &others {
-                                let (st, name, to) = (st.clone(), name.clone(), to.clone());
-                                sub = sub.item(PopupMenuItem::new(to.clone()).on_click(move |_, _, cx| st.update(cx, |s, cx| s.delete_class(name.clone(), Some(to.clone()), cx))));
-                            }
-                            sub
-                        });
+                        m = m.submenu(
+                            format!("Delete class, keep its {} annotation(s) as", ids.len()),
+                            w,
+                            cx,
+                            move |mut sub, _, _| {
+                                for to in &others {
+                                    let (st, name, to) = (st.clone(), name.clone(), to.clone());
+                                    sub = sub.item(PopupMenuItem::new(to.clone()).on_click(move |_, _, cx| {
+                                        st.update(cx, |s, cx| s.delete_class(name.clone(), Some(to.clone()), cx))
+                                    }));
+                                }
+                                sub
+                            },
+                        );
                     }
-                    let label = if ids.is_empty() { "Delete class".to_string() } else { format!("Delete class and its {} annotation(s)", ids.len()) };
+                    let label = if ids.is_empty() {
+                        "Delete class".to_string()
+                    } else {
+                        format!("Delete class and its {} annotation(s)", ids.len())
+                    };
                     let (st2, name) = (st.clone(), cls.name.clone());
-                    m.item(PopupMenuItem::new(label).icon(Icon::new(IconName::Trash)).disabled(!deletable).on_click(move |_, _, cx| st2.update(cx, |s, cx| s.delete_class(name.clone(), None, cx))))
+                    m.item(
+                        PopupMenuItem::new(label)
+                            .icon(Icon::new(IconName::Trash))
+                            .disabled(!deletable)
+                            .on_click(move |_, _, cx| st2.update(cx, |s, cx| s.delete_class(name.clone(), None, cx))),
+                    )
                 })
             };
             list = list.child(row(
@@ -809,7 +997,11 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                     fold: (!of.is_empty()).then(|| open(&layer)),
                     mark: dot(c.color),
                     name: c.name.clone(),
-                    kind: if drawing { format!("{} · drawing", group_digits(of.len())) } else { group_digits(of.len()) },
+                    kind: if drawing {
+                        format!("{} · drawing", group_digits(of.len()))
+                    } else {
+                        group_digits(of.len())
+                    },
                     selected: s.sel.layers.contains(&layer),
                     visible: Some(c.visible),
                     on_eye: Some(Box::new(move |cx| {
@@ -834,7 +1026,12 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
             for (row_idx, a) in of.iter().rev().take(MAX_ROWS).enumerate() {
                 let (label, _icon) = shape_label(&a.shape);
                 let n_cells = if a.shape.is_region() && has_cells { cells_in(&a.id) } else { 0 };
-                let plane = [a.z.map(|z| format!("z {z}")), (n_cells > 0).then(|| format!("{} cells", group_digits(n_cells)))].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                let plane =
+                    [a.z.map(|z| format!("z {z}")), (n_cells > 0).then(|| format!("{} cells", group_digits(n_cells)))]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" · ");
                 let (st, cv, ann, siblings) = (store.clone(), canvas.clone(), (**a).clone(), displayed_ids.clone());
                 list = list.child(row(
                     store,
@@ -852,7 +1049,8 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                             if e.modifiers().shift {
                                 // Shift-click range selection from the last selected shape in this class
                                 st.update(cx, |s, cx| {
-                                    let anchor = s.sel.shapes.iter().rev().find_map(|id| siblings.iter().position(|x| x == id));
+                                    let anchor =
+                                        s.sel.shapes.iter().rev().find_map(|id| siblings.iter().position(|x| x == id));
                                     if let Some(a_idx) = anchor {
                                         let (lo, hi) = (a_idx.min(row_idx), a_idx.max(row_idx));
                                         let mut next = s.sel.shapes.clone();
@@ -876,7 +1074,17 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                 ));
             }
             if of.len() > MAX_ROWS {
-                list = list.child(div().pl(px(theme::XS + 2.0 * INDENT + 26.0)).py(px(2.)).text_xs().text_color(color::text_muted()).child(format!("… {} more (newest shown; all in the Analyze workspace)", group_digits(of.len() - MAX_ROWS))));
+                list = list.child(
+                    div()
+                        .pl(px(theme::XS + 2.0 * INDENT + 26.0))
+                        .py(px(2.))
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child(format!(
+                            "… {} more (newest shown; all in the Analyze workspace)",
+                            group_digits(of.len() - MAX_ROWS)
+                        )),
+                );
             }
         }
         // New class
@@ -899,8 +1107,14 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                 .child("New class")
                 .on_click(move |_, _, cx| {
                     st.update(cx, |s, cx| {
-                        let name = (1..).map(|i| format!("Class {i}")).find(|c| s.doc.class(c).is_none()).unwrap_or_default();
-                        let class = ClassDoc { name: name.clone(), color: CLASS_COLORS[n % CLASS_COLORS.len()].1, visible: true, opacity: 1.0 };
+                        let name =
+                            (1..).map(|i| format!("Class {i}")).find(|c| s.doc.class(c).is_none()).unwrap_or_default();
+                        let class = ClassDoc {
+                            name: name.clone(),
+                            color: CLASS_COLORS[n % CLASS_COLORS.len()].1,
+                            visible: true,
+                            opacity: 1.0,
+                        };
                         if s.execute(Command::SetClass { class }, cx).is_ok() {
                             s.update_tool(|t| t.class = name, cx);
                         }
@@ -948,11 +1162,41 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                     *by_class.entry(o.class.clone().unwrap_or_else(|| "Unclassified".into())).or_default() += 1;
                 }
                 let gkey = format!("detections:{image}:{what}");
-                list = list.child(row(store, Row { key: gkey.clone(), depth: 1, fold: Some(open(&gkey)), mark: icon_mark(icon, None), name: what.into(), kind: group_digits(objects.len()), selected: false, visible: None, on_eye: None, on_click: Box::new(noop), menu: None }));
+                list = list.child(row(
+                    store,
+                    Row {
+                        key: gkey.clone(),
+                        depth: 1,
+                        fold: Some(open(&gkey)),
+                        mark: icon_mark(icon, None),
+                        name: what.into(),
+                        kind: group_digits(objects.len()),
+                        selected: false,
+                        visible: None,
+                        on_eye: None,
+                        on_click: Box::new(noop),
+                        menu: None,
+                    },
+                ));
                 if open(&gkey) {
                     for (class, n) in by_class {
                         let color = s.doc.class(&class).map(|c| c.color).unwrap_or([90, 200, 255]);
-                        list = list.child(row(store, Row { key: format!("{gkey}:{class}"), depth: 2, fold: None, mark: dot(color), name: class, kind: group_digits(n), selected: false, visible: None, on_eye: None, on_click: Box::new(noop), menu: None }));
+                        list = list.child(row(
+                            store,
+                            Row {
+                                key: format!("{gkey}:{class}"),
+                                depth: 2,
+                                fold: None,
+                                mark: dot(color),
+                                name: class,
+                                kind: group_digits(n),
+                                selected: false,
+                                visible: None,
+                                on_eye: None,
+                                on_click: Box::new(noop),
+                                menu: None,
+                            },
+                        ));
                     }
                 }
             }

@@ -15,14 +15,14 @@
 //! [`Walk::Volume`], where each is `[d, h, w]`.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use lucem::io::{BlockLoader, IoError, LoadedBlock, Pyramid, Sample, WriterOptions, ZarrWriter};
 use lucem_core::cubecl::prelude::Client;
-use lucem_core::memory::{check_allocation, DeviceArray};
+use lucem_core::memory::{DeviceArray, check_allocation};
 use lucem_core::tiling::{crop, schedule};
 use lucem_core::{Block, Shape, Zyx};
-use lucem::io::{BlockLoader, IoError, LoadedBlock, Pyramid, Sample, WriterOptions, ZarrWriter};
 use thiserror::Error;
 
 use crate::eval::{at_downsample, evaluate, halo};
@@ -83,7 +83,19 @@ pub struct RunOptions {
 
 impl Default for RunOptions {
     fn default() -> Self {
-        Self { level: 0, channels: None, walk: Walk::Planes, block: None, block_z: None, halo: 0, halo_z: None, read_ahead: 4, threads: 4, cancel: None, progress: None }
+        Self {
+            level: 0,
+            channels: None,
+            walk: Walk::Planes,
+            block: None,
+            block_z: None,
+            halo: 0,
+            halo_z: None,
+            read_ahead: 4,
+            threads: 4,
+            cancel: None,
+            progress: None,
+        }
     }
 }
 
@@ -106,7 +118,10 @@ pub struct BlockContext {
 impl RunOptions {
     /// The grid and the blocks of a walk.
     pub fn blocks(&self, py: &Pyramid) -> Result<(Zyx, Vec<Block>), RunError> {
-        let l = py.levels.get(self.level).ok_or_else(|| RunError::Invalid(format!("no level {} (the image has {})", self.level, py.levels.len())))?;
+        let l = py
+            .levels
+            .get(self.level)
+            .ok_or_else(|| RunError::Invalid(format!("no level {} (the image has {})", self.level, py.levels.len())))?;
         let dims = [l.depth, l.height, l.width];
         let (by, bx) = match self.block {
             Some(b) if b > 0 => (b, b),
@@ -114,7 +129,10 @@ impl RunOptions {
             None => (l.tile_h.max(256), l.tile_w.max(256)),
         };
         let (grid, halo) = if self.walk == Walk::Volume && l.depth > 1 {
-            ([self.block_z.unwrap_or(l.tile_d.max(32)).max(1), by, bx], [self.halo_z.unwrap_or(self.halo), self.halo, self.halo])
+            (
+                [self.block_z.unwrap_or(l.tile_d.max(32)).max(1), by, bx],
+                [self.halo_z.unwrap_or(self.halo), self.halo, self.halo],
+            )
         } else {
             ([1, by, bx], [0, self.halo, self.halo])
         };
@@ -169,14 +187,25 @@ impl RunOptions {
 
 /// Uploads the read part of a block: one transfer, within the memory budget.
 fn upload(client: &Client, loaded: LoadedBlock) -> Result<DeviceArray<f32>, RunError> {
-    check_allocation(client, "a block", (loaded.data.len() * 4) as u64).map_err(|e| RunError::Function(e.to_string()))?;
-    DeviceArray::from_host(client, Shape::new(loaded.block.read_dims()), loaded.data).map_err(|e| RunError::Function(e.to_string()))
+    check_allocation(client, "a block", (loaded.data.len() * 4) as u64)
+        .map_err(|e| RunError::Function(e.to_string()))?;
+    DeviceArray::from_host(client, Shape::new(loaded.block.read_dims()), loaded.data)
+        .map_err(|e| RunError::Function(e.to_string()))
 }
 
 /// Downloads a result and keeps the part the block owns (cropping halo margins on the GPU for 2D blocks).
-fn owned<T: lucem_core::cubecl::prelude::Numeric + lucem_core::cubecl::prelude::CubeElement + Copy>(client: &Client, out: &DeviceArray<T>, block: &Block, what: &str) -> Result<Vec<T>, RunError> {
+fn owned<T: lucem_core::cubecl::prelude::Numeric + lucem_core::cubecl::prelude::CubeElement + Copy>(
+    client: &Client,
+    out: &DeviceArray<T>,
+    block: &Block,
+    what: &str,
+) -> Result<Vec<T>, RunError> {
     if out.dims() != block.read_dims().as_slice() {
-        return Err(RunError::Function(format!("{what} returned shape {:?} for a block of {:?}", out.dims(), block.read_dims())));
+        return Err(RunError::Function(format!(
+            "{what} returned shape {:?} for a block of {:?}",
+            out.dims(),
+            block.read_dims()
+        )));
     }
     let inner = block.inner_offset();
     if out.ndim() == 2 {
@@ -196,7 +225,14 @@ fn owned<T: lucem_core::cubecl::prelude::Numeric + lucem_core::cubecl::prelude::
 }
 
 /// Walks the image, giving each block on the device to `visit`.
-fn walk(client: &Client, py: &Arc<Pyramid>, options: &RunOptions, channels: Vec<usize>, blocks: Vec<Block>, mut visit: impl FnMut(DeviceArray<f32>, BlockContext) -> Result<(), RunError>) -> Result<(), RunError> {
+fn walk(
+    client: &Client,
+    py: &Arc<Pyramid>,
+    options: &RunOptions,
+    channels: Vec<usize>,
+    blocks: Vec<Block>,
+    mut visit: impl FnMut(DeviceArray<f32>, BlockContext) -> Result<(), RunError>,
+) -> Result<(), RunError> {
     let loader = BlockLoader::new(py.clone(), options.level, channels, blocks, options.read_ahead, options.threads);
     let total = loader.total();
     for (index, loaded) in loader.enumerate() {
@@ -220,7 +256,12 @@ where
     let mut table = Table::new();
     walk(client, py, options, channels, blocks, |array, ctx| {
         let values = f(client, &array, &ctx).map_err(RunError::Function)?;
-        let mut row = vec![("channel".to_string(), ctx.channel as f64), ("z".to_string(), ctx.block.origin[0] as f64), ("y".to_string(), ctx.block.origin[1] as f64), ("x".to_string(), ctx.block.origin[2] as f64)];
+        let mut row = vec![
+            ("channel".to_string(), ctx.channel as f64),
+            ("z".to_string(), ctx.block.origin[0] as f64),
+            ("y".to_string(), ctx.block.origin[1] as f64),
+            ("x".to_string(), ctx.block.origin[2] as f64),
+        ];
         row.extend(values);
         table.push_row(&row);
         Ok(())
@@ -230,7 +271,13 @@ where
 
 /// Writes `f` of every block to an OME-Zarr store at `output` (which must not exist), channel by
 /// channel. `f` returns an array of the shape it was given.
-pub fn transform<F>(client: &Client, py: &Arc<Pyramid>, options: &RunOptions, output: &Path, mut f: F) -> Result<PathBuf, RunError>
+pub fn transform<F>(
+    client: &Client,
+    py: &Arc<Pyramid>,
+    options: &RunOptions,
+    output: &Path,
+    mut f: F,
+) -> Result<PathBuf, RunError>
 where
     F: FnMut(&Client, &DeviceArray<f32>, &BlockContext) -> Result<DeviceArray<f32>, String>,
 {
@@ -238,7 +285,8 @@ where
     let (grid, blocks) = options.blocks(py)?;
     let names = channels.iter().map(|c| py.channels[*c].label.clone()).collect();
     let l = &py.levels[options.level];
-    let writer = ZarrWriter::create::<f32>(output, options.writer_options(py, names, grid, [l.depth, l.height, l.width]))?;
+    let writer =
+        ZarrWriter::create::<f32>(output, options.writer_options(py, names, grid, [l.depth, l.height, l.width]))?;
     let order = channels.clone();
     walk(client, py, options, channels, blocks, |array, ctx| {
         let result = f(client, &array, &ctx).map_err(RunError::Function)?;
@@ -254,7 +302,13 @@ where
 /// must not exist), joining objects cut by block borders, and returns one row per object. Labels
 /// need not be numbered consistently between blocks. In [`Walk::Planes`] each plane's objects are
 /// separate; in [`Walk::Volume`] objects are joined along z too.
-pub fn segment<F>(client: &Client, py: &Arc<Pyramid>, options: &RunOptions, output: &Path, mut f: F) -> Result<Table, RunError>
+pub fn segment<F>(
+    client: &Client,
+    py: &Arc<Pyramid>,
+    options: &RunOptions,
+    output: &Path,
+    mut f: F,
+) -> Result<Table, RunError>
 where
     F: FnMut(&Client, &DeviceArray<f32>, &BlockContext) -> Result<DeviceArray<u32>, String>,
 {
@@ -265,7 +319,8 @@ where
     let (grid, blocks) = options.blocks(py)?;
     let l = &py.levels[options.level];
     let name = py.channels[channels[0]].label.clone();
-    let writer = ZarrWriter::create::<u32>(output, options.writer_options(py, vec![name], grid, [l.depth, l.height, l.width]))?;
+    let writer =
+        ZarrWriter::create::<u32>(output, options.writer_options(py, vec![name], grid, [l.depth, l.height, l.width]))?;
     let mut stitcher = LabelStitcher::new(grid, options.walk == Walk::Volume);
     walk(client, py, options, channels, blocks, |array, ctx| {
         let labels = f(client, &array, &ctx).map_err(RunError::Function)?;
@@ -295,7 +350,13 @@ pub struct RunSummary {
 
 /// Runs a pipeline spec over an image, plane by plane: its target's result is written to `output`
 /// (OME-Zarr for images, masks and labels; CSV for tables), and the spec next to it.
-pub fn run_spec(client: &Client, py: &Arc<Pyramid>, spec: &PipelineSpec, output: &Path, mut options: RunOptions) -> Result<RunSummary, RunError> {
+pub fn run_spec(
+    client: &Client,
+    py: &Arc<Pyramid>,
+    spec: &PipelineSpec,
+    output: &Path,
+    mut options: RunOptions,
+) -> Result<RunSummary, RunError> {
     spec.validate().map_err(RunError::Invalid)?;
     if output.exists() {
         return Err(RunError::Invalid(format!("{} already exists", output.display())));
@@ -314,11 +375,19 @@ pub fn run_spec(client: &Client, py: &Arc<Pyramid>, spec: &PipelineSpec, output:
     let n_blocks = blocks.len();
     let mut warnings = Vec::new();
     if plan.values().any(|n| n.op.as_ref().is_some_and(|o| o.is_global())) {
-        warnings.push("a global threshold (Otsu) was computed per block: its value can differ between blocks".to_string());
+        warnings
+            .push("a global threshold (Otsu) was computed per block: its value can differ between blocks".to_string());
     }
     let shape = [l.depth, l.height, l.width];
     let mut sink = Sink::Unset;
-    let loader = BlockLoader::new(py.clone(), spec.level, channels.clone(), blocks, options.read_ahead.max(channels.len()), options.threads);
+    let loader = BlockLoader::new(
+        py.clone(),
+        spec.level,
+        channels.clone(),
+        blocks,
+        options.read_ahead.max(channels.len()),
+        options.threads,
+    );
     let total = n_blocks;
     let mut group: Vec<LoadedBlock> = Vec::with_capacity(channels.len());
     let mut done_blocks = 0usize;
@@ -338,9 +407,11 @@ pub fn run_spec(client: &Client, py: &Arc<Pyramid>, spec: &PipelineSpec, output:
             let arr = if (lo - 0.0).abs() < 1e-12 && (span - 1.0).abs() < 1e-12 {
                 raw
             } else {
-                let scaled = DeviceArray::<f32>::empty(client, raw.shape().clone()).map_err(|e| RunError::Function(e.to_string()))?;
+                let scaled = DeviceArray::<f32>::empty(client, raw.shape().clone())
+                    .map_err(|e| RunError::Function(e.to_string()))?;
                 let inv = 1.0 / span as f64;
-                lucem_ops::core::elementwise::scale_offset_into(client, &raw, &scaled, inv, -(lo as f64) * inv).map_err(|e| RunError::Function(e.to_string()))?;
+                lucem_ops::core::elementwise::scale_offset_into(client, &raw, &scaled, inv, -(lo as f64) * inv)
+                    .map_err(|e| RunError::Function(e.to_string()))?;
                 scaled
             };
             arrays.insert(channel, arr);
@@ -356,7 +427,8 @@ pub fn run_spec(client: &Client, py: &Arc<Pyramid>, spec: &PipelineSpec, output:
     }
     let objects = sink.finish(output)?;
     let spec_path = spec_path_for(output);
-    std::fs::write(&spec_path, serde_json::to_string_pretty(spec).map_err(|e| RunError::Invalid(e.to_string()))?).map_err(IoError::from)?;
+    std::fs::write(&spec_path, serde_json::to_string_pretty(spec).map_err(|e| RunError::Invalid(e.to_string()))?)
+        .map_err(IoError::from)?;
     Ok(RunSummary { output: output.to_path_buf(), spec: spec_path, blocks: n_blocks, warnings, objects })
 }
 
@@ -378,13 +450,32 @@ enum Sink {
 
 impl Sink {
     #[allow(clippy::too_many_arguments)]
-    fn accept(&mut self, client: &Client, py: &Pyramid, options: &RunOptions, output: &Path, spec: &PipelineSpec, grid: Zyx, shape: Zyx, block: &Block, arrays: &std::collections::HashMap<usize, DeviceArray<f32>>, value: Value) -> Result<(), RunError> {
+    fn accept(
+        &mut self,
+        client: &Client,
+        py: &Pyramid,
+        options: &RunOptions,
+        output: &Path,
+        spec: &PipelineSpec,
+        grid: Zyx,
+        shape: Zyx,
+        block: &Block,
+        arrays: &std::collections::HashMap<usize, DeviceArray<f32>>,
+        value: Value,
+    ) -> Result<(), RunError> {
         if matches!(self, Sink::Unset) {
             let names = vec![spec.target.clone()];
             *self = match &value {
-                Value::Image(_) => Sink::Image(ZarrWriter::create::<f32>(output, options.writer_options(py, names, grid, shape))?),
-                Value::Mask(_) => Sink::Mask(ZarrWriter::create::<u32>(output, options.writer_options(py, names, grid, shape))?),
-                Value::Labels(_) => Sink::Labels(ZarrWriter::create::<u32>(output, options.writer_options(py, names, grid, shape))?, Box::new(LabelStitcher::new(grid, false))),
+                Value::Image(_) => {
+                    Sink::Image(ZarrWriter::create::<f32>(output, options.writer_options(py, names, grid, shape))?)
+                }
+                Value::Mask(_) => {
+                    Sink::Mask(ZarrWriter::create::<u32>(output, options.writer_options(py, names, grid, shape))?)
+                }
+                Value::Labels(_) => Sink::Labels(
+                    ZarrWriter::create::<u32>(output, options.writer_options(py, names, grid, shape))?,
+                    Box::new(LabelStitcher::new(grid, false)),
+                ),
                 Value::Table(_) => Sink::Table(Table::new()),
             };
         }
@@ -404,7 +495,11 @@ impl Sink {
                     let dims = block.read_dims();
                     let c: Vec<usize> = r.centroid.iter().map(|v| v.max(0.0) as usize).collect();
                     let (cy, cx) = if dims.len() == 2 && c.len() == 2 { (c[0], c[1]) } else { continue };
-                    if cy < inner[1] || cx < inner[2] || cy >= inner[1] + block.size[1] || cx >= inner[2] + block.size[2] {
+                    if cy < inner[1]
+                        || cx < inner[2]
+                        || cy >= inner[1] + block.size[1]
+                        || cx >= inner[2] + block.size[2]
+                    {
                         continue;
                     }
                     t.push_row(&[
@@ -457,13 +552,21 @@ fn put<T: Sample>(writer: &ZarrWriter, block: &Block, data: &[T]) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use lucem::io::{ChannelInfo, Pyramid};
-    use lucem_ops::filter::gaussian::{gaussian_blur, GaussianBlur};
+    use lucem_ops::filter::gaussian::{GaussianBlur, gaussian_blur};
 
     use super::*;
 
     fn image(d: usize, h: usize, w: usize) -> Arc<Pyramid> {
-        let info = vec![ChannelInfo { label: "a".into(), color: [255, 255, 255], window: (0.0, 1.0), range: (0.0, 1.0), active: true }];
-        let values: Vec<f32> = (0..d * h * w).map(|i| (((i % w) as f32 * 0.31).sin() + ((i / w) as f32 * 0.17).cos()) * 0.25 + 0.5).collect();
+        let info = vec![ChannelInfo {
+            label: "a".into(),
+            color: [255, 255, 255],
+            window: (0.0, 1.0),
+            range: (0.0, 1.0),
+            active: true,
+        }];
+        let values: Vec<f32> = (0..d * h * w)
+            .map(|i| (((i % w) as f32 * 0.31).sin() + ((i / w) as f32 * 0.17).cos()) * 0.25 + 0.5)
+            .collect();
         Arc::new(Pyramid::from_volume("t", info, vec![values], [d, h, w], None, None, "float32").unwrap())
     }
 
@@ -479,13 +582,21 @@ mod tests {
         for target in lucem_core::test_support::test_targets() {
             let client = target.client().unwrap();
             let py = image(1, 300, 310);
-            let blur = |c: &Client, a: &DeviceArray<f32>, _: &BlockContext| gaussian_blur(c, a, &[2.0, 2.0], &GaussianBlur::default()).map_err(|e| e.to_string());
+            let blur = |c: &Client, a: &DeviceArray<f32>, _: &BlockContext| {
+                gaussian_blur(c, a, &[2.0, 2.0], &GaussianBlur::default()).map_err(|e| e.to_string())
+            };
             let out = temp(&format!("blur-{target}"));
             let options = RunOptions { block: Some(128), halo: 16, ..RunOptions::default() };
             let path = transform(&client, &py, &options, &out, blur).unwrap();
             let got = Pyramid::open(&path).unwrap().read_block(0, 0, [0, 0, 0], [1, 300, 310]).unwrap();
-            let whole = DeviceArray::from_host(&client, Shape::new([300, 310]), py.read_block(0, 0, [0, 0, 0], [1, 300, 310]).unwrap()).unwrap();
-            let expected = gaussian_blur(&client, &whole, &[2.0, 2.0], &GaussianBlur::default()).unwrap().to_host(&client);
+            let whole = DeviceArray::from_host(
+                &client,
+                Shape::new([300, 310]),
+                py.read_block(0, 0, [0, 0, 0], [1, 300, 310]).unwrap(),
+            )
+            .unwrap();
+            let expected =
+                gaussian_blur(&client, &whole, &[2.0, 2.0], &GaussianBlur::default()).unwrap().to_host(&client);
             let worst = got.iter().zip(&expected).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
             assert!(worst < 1e-3, "{target}: worst difference {worst}");
             std::fs::remove_dir_all(&path).unwrap();
@@ -498,9 +609,13 @@ mod tests {
             let client = target.client().unwrap();
             let py = image(3, 64, 64);
             let options = RunOptions { block: Some(32), ..RunOptions::default() };
-            let table = measure(&client, &py, &options, |c, a, _| Ok(vec![("mean".into(), a.to_host(c).iter().sum::<f32>() as f64 / a.len() as f64)])).unwrap();
+            let table = measure(&client, &py, &options, |c, a, _| {
+                Ok(vec![("mean".into(), a.to_host(c).iter().sum::<f32>() as f64 / a.len() as f64)])
+            })
+            .unwrap();
             assert_eq!(table.rows(), 3 * 4);
-            let cancelled = RunOptions { block: Some(32), cancel: Some(Arc::new(AtomicBool::new(true))), ..RunOptions::default() };
+            let cancelled =
+                RunOptions { block: Some(32), cancel: Some(Arc::new(AtomicBool::new(true))), ..RunOptions::default() };
             assert!(matches!(measure(&client, &py, &cancelled, |_, _, _| Ok(vec![])), Err(RunError::Cancelled)));
         }
     }
@@ -522,7 +637,8 @@ mod tests {
             let py = image(1, 200, 220);
             let spec: PipelineSpec = serde_json::from_str(SPEC).unwrap();
             let out = temp(&format!("spec-{target}"));
-            let done = run_spec(&client, &py, &spec, &out, RunOptions { block: Some(64), ..RunOptions::default() }).unwrap();
+            let done =
+                run_spec(&client, &py, &spec, &out, RunOptions { block: Some(64), ..RunOptions::default() }).unwrap();
             assert!(done.objects.unwrap() > 0);
             assert!(done.spec.is_file());
             let labels = Pyramid::open(&done.output).unwrap().read_block(0, 0, [0, 0, 0], [1, 200, 220]).unwrap();

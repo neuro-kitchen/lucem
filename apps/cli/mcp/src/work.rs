@@ -5,14 +5,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use lucem::io::Pyramid;
+use lucem_core::ComputeTarget;
 use lucem_core::compute::ComputeTask;
 use lucem_core::cubecl::prelude::Client;
-use lucem_core::ComputeTarget;
 use lucem_histology::output::{self, RegionShape};
 use lucem_histology::session::{self, Action, RunResult, Session};
-use lucem::io::Pyramid;
-use lucem_operations::{catalog, Op, PipelineSpec};
-use serde_json::{json, Value};
+use lucem_operations::{Op, PipelineSpec, catalog};
+use serde_json::{Value, json};
 
 /// Runs a closure with a compute client.
 struct Job<F>(F);
@@ -43,9 +43,17 @@ fn descriptions() -> Vec<(String, String, serde_json::Map<String, Value>)> {
         .iter()
         .filter_map(|v| {
             let props = v.get("properties")?.as_object()?;
-            let tag = props.get("op").and_then(|o| o.get("const").or_else(|| o.get("enum").and_then(|e| e.get(0)))).and_then(Value::as_str)?.to_string();
+            let tag = props
+                .get("op")
+                .and_then(|o| o.get("const").or_else(|| o.get("enum").and_then(|e| e.get(0))))
+                .and_then(Value::as_str)?
+                .to_string();
             let about = v.get("description").and_then(Value::as_str).unwrap_or("").to_string();
-            let params = props.iter().filter(|(k, _)| *k != "op").map(|(k, p)| (k.clone(), p.get("description").cloned().unwrap_or(Value::Null))).collect();
+            let params = props
+                .iter()
+                .filter(|(k, _)| *k != "op")
+                .map(|(k, p)| (k.clone(), p.get("description").cloned().unwrap_or(Value::Null)))
+                .collect();
             Some((tag, about, params))
         })
         .collect()
@@ -110,7 +118,14 @@ pub struct PipelineDone {
 /// Runs `spec` over the whole of `image` with kitchen's engine, tile by tile, writing `output`
 /// (OME-Zarr, or CSV for a table) and the contract pipeline that ran next to it
 /// (`<output>.pipeline.json`). The older spec is converted on open (lucem-operations' `contract`).
-pub fn run_pipeline(target: &ComputeTarget, spec: &PipelineSpec, image: &Path, output: &Path, block: Option<usize>, progress: Option<Arc<dyn Fn(usize, usize) + Send + Sync>>) -> Result<PipelineDone, String> {
+pub fn run_pipeline(
+    target: &ComputeTarget,
+    spec: &PipelineSpec,
+    image: &Path,
+    output: &Path,
+    block: Option<usize>,
+    progress: Option<Arc<dyn Fn(usize, usize) + Send + Sync>>,
+) -> Result<PipelineDone, String> {
     // The older spec, as the contract's pipeline and the settings it held (converted on open)
     let (graph, settings) = lucem_operations::contract::from_spec(spec).map_err(|e| e.to_string())?;
     let pyramid = Arc::new(Pyramid::open(image).map_err(|e| e.to_string())?);
@@ -132,19 +147,31 @@ pub fn run_pipeline(target: &ComputeTarget, spec: &PipelineSpec, image: &Path, o
             };
             let mut slide = lucem_formats::Slide::new(client.clone(), pyramid, options).map_err(|e| e.to_string())?;
             let engine = lucem_operations::contract::engine(&slide);
-            let report = lucem_operations::contract::run(&engine, &graph, &mut slide, &kitchen_engine::Cancel::new(), &mut |p| {
-                if let Some(f) = &progress {
-                    f(p.done, p.pieces);
-                }
-            })
+            let report = lucem_operations::contract::run(
+                &engine,
+                &graph,
+                &mut slide,
+                &kitchen_engine::Cancel::new(),
+                &mut |p| {
+                    if let Some(f) = &progress {
+                        f(p.done, p.pieces);
+                    }
+                },
+            )
             .map_err(|e| e.to_string())?;
             // The pipeline that ran, in the contract's format, next to what it wrote
             let record = pipeline_path_for(&output);
             std::fs::write(&record, graph.to_json()).map_err(|e| format!("{}: {e}", record.display()))?;
-            let objects = slide.tables().get(&format!("{target_name}.objects")).or_else(|| slide.tables().get(&target_name)).map(|t| t.rows());
+            let objects = slide
+                .tables()
+                .get(&format!("{target_name}.objects"))
+                .or_else(|| slide.tables().get(&target_name))
+                .map(|t| t.rows());
             let mut warnings = Vec::new();
             if global {
-                warnings.push("a global threshold (Otsu) was computed per tile: its value can differ between tiles".to_string());
+                warnings.push(
+                    "a global threshold (Otsu) was computed per tile: its value can differ between tiles".to_string(),
+                );
             }
             Ok(PipelineDone { output: output.clone(), blocks: report.pieces, objects, warnings, spec: record })
         }))
@@ -161,15 +188,30 @@ fn pipeline_path_for(output: &Path) -> PathBuf {
 // ---- sessions ----------------------------------------------------------------------------------
 
 /// `recipe` run on the image at `path` through the engine (the app's steps).
-pub fn analyse(target: &ComputeTarget, path: &Path, recipe: &[&Action], progress: &mut dyn FnMut(&str)) -> Result<(Pyramid, RunResult), String> {
+pub fn analyse(
+    target: &ComputeTarget,
+    path: &Path,
+    recipe: &[&Action],
+    progress: &mut dyn FnMut(&str),
+) -> Result<(Pyramid, RunResult), String> {
     let p = Pyramid::open(path).map_err(|e| e.to_string())?;
-    let r = target.run(Job(|client: &Client| session::run(client, &p, recipe, progress))).map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    let r = target
+        .run(Job(|client: &Client| session::run(client, &p, recipe, progress)))
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
     Ok((p, r))
 }
 
 /// Writes a run's results to the image's output store (inside its OME-Zarr when writable, else
 /// `out_dir/<image>.lucem.zarr`): labels, Parquet tables, GeoParquet shapes, provenance.
-pub fn write_results(path: &Path, p: &Pyramid, r: &RunResult, s: &Session, run: &str, out_dir: Option<&Path>) -> Result<PathBuf, String> {
+pub fn write_results(
+    path: &Path,
+    p: &Pyramid,
+    r: &RunResult,
+    s: &Session,
+    run: &str,
+    out_dir: Option<&Path>,
+) -> Result<PathBuf, String> {
     let um = p.pixel_size_um.ok_or("the image has no pixel size (µm)")?;
     let name = path.file_name().map_or_else(|| "image".to_string(), |n| n.to_string_lossy().into_owned());
     let fallback = out_dir.map(Path::to_path_buf).or_else(|| path.parent().map(Path::to_path_buf)).unwrap_or_default();
@@ -178,19 +220,27 @@ pub fn write_results(path: &Path, p: &Pyramid, r: &RunResult, s: &Session, run: 
         output::ensure_group(&store).map_err(|e| e.to_string())?;
     }
     // Each object's region: the tissue region holding it
-    let region_of = |o: &lucem::objects::HistObject| r.tissue.iter().position(|t| lucem::objects::polygon::contains(t, o.centroid)).map(|i| format!("tissue{}", i + 1));
+    let region_of = |o: &lucem::objects::HistObject| {
+        r.tissue
+            .iter()
+            .position(|t| lucem::objects::polygon::contains(t, o.centroid))
+            .map(|i| format!("tissue{}", i + 1))
+    };
     let cell_regions: Vec<Option<String>> = r.cells.iter().map(region_of).collect();
     let tile_regions: Vec<Option<String>> = r.tiles.iter().map(region_of).collect();
     if !r.cells.is_empty() {
         output::write_objects(&store, "cells", &r.cells, &cell_regions, um).map_err(|e| e.to_string())?;
-        output::write_labels(&store, "cells", &r.cells, false, (p.width(), p.height()), Some(um)).map_err(|e| e.to_string())?;
-        output::write_labels(&store, "nuclei", &r.cells, true, (p.width(), p.height()), Some(um)).map_err(|e| e.to_string())?;
+        output::write_labels(&store, "cells", &r.cells, false, (p.width(), p.height()), Some(um))
+            .map_err(|e| e.to_string())?;
+        output::write_labels(&store, "nuclei", &r.cells, true, (p.width(), p.height()), Some(um))
+            .map_err(|e| e.to_string())?;
     }
     if !r.tiles.is_empty() {
         output::write_objects(&store, "tiles", &r.tiles, &tile_regions, um).map_err(|e| e.to_string())?;
     }
     let ids: Vec<String> = (1..=r.tissue.len()).map(|i| format!("tissue{i}")).collect();
-    let regions: Vec<RegionShape> = r.tissue.iter().zip(&ids).map(|(o, id)| RegionShape { id, class: "Tissue", outline: o }).collect();
+    let regions: Vec<RegionShape> =
+        r.tissue.iter().zip(&ids).map(|(o, id)| RegionShape { id, class: "Tissue", outline: o }).collect();
     output::write_shapes(&store, &[r.cells.clone(), r.tiles.clone()].concat(), &regions).map_err(|e| e.to_string())?;
     let provenance = json!({
         "lucem": env!("CARGO_PKG_VERSION"),
@@ -204,7 +254,14 @@ pub fn write_results(path: &Path, p: &Pyramid, r: &RunResult, s: &Session, run: 
 
 /// One image through a session: its steps, then its results written. Returns the store, the
 /// numbers of cells and tiles, and what each step did.
-pub fn run_session_on(target: &ComputeTarget, path: &Path, s: &Session, run: &str, out_dir: Option<&Path>, progress: &mut dyn FnMut(&str)) -> Result<(PathBuf, usize, usize, Vec<String>), String> {
+pub fn run_session_on(
+    target: &ComputeTarget,
+    path: &Path,
+    s: &Session,
+    run: &str,
+    out_dir: Option<&Path>,
+    progress: &mut dyn FnMut(&str),
+) -> Result<(PathBuf, usize, usize, Vec<String>), String> {
     let recipe = s.recipe();
     let (p, r) = analyse(target, path, &recipe, progress)?;
     let store = write_results(path, &p, &r, s, run, out_dir)?;

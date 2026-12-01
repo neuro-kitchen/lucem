@@ -182,8 +182,7 @@ fn home_of(layout: &Layout, root: &Path, package: &Package) -> Result<Home, Stri
     let dir = package.manifest_path.parent().unwrap_or(root);
     let rel = dir.strip_prefix(root).map_err(|_| format!("`{}` is outside the workspace", package.name))?;
     let parts: Vec<&str> = rel.iter().filter_map(|p| p.to_str()).collect();
-    let bad =
-        || format!("`{}` sits in `{}`, which is no place of lucem.toml's [layout]", package.name, rel.display());
+    let bad = || format!("`{}` sits in `{}`, which is no place of lucem.toml's [layout]", package.name, rel.display());
     match parts.as_slice() {
         ["packages", pkg, part, ..] => {
             let package = layout.packages.iter().position(|p| p == pkg).ok_or_else(bad)?;
@@ -247,8 +246,7 @@ fn check(root: &Path) -> Result<(), String> {
         let expected = config.project.licenses.get(&package.name).unwrap_or(&config.project.license);
         let declared = package.license.as_deref().unwrap_or("(none)");
         if declared != expected {
-            problems
-                .push(format!("`{}` declares licence `{declared}`, lucem.toml expects `{expected}`", package.name));
+            problems.push(format!("`{}` declares licence `{declared}`, lucem.toml expects `{expected}`", package.name));
         }
         let place = home.place(&config.layout);
         for dependency in &package.dependencies {

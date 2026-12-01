@@ -28,15 +28,18 @@ pub fn read_keras(path: &Path, channels: usize) -> Result<Vec<LayerWeights>, Str
     layers(channels)
         .iter()
         .map(|l| {
-            let kernel = f.dataset(&format!("/{0}/{0}/kernel:0", l.name)).map_err(|e| format!("{}: kernel: {e}", l.name))?;
+            let kernel =
+                f.dataset(&format!("/{0}/{0}/kernel:0", l.name)).map_err(|e| format!("{}: kernel: {e}", l.name))?;
             let bias = f.dataset(&format!("/{0}/{0}/bias:0", l.name)).map_err(|e| format!("{}: bias: {e}", l.name))?;
             let s: Vec<usize> = kernel.shape().iter().map(|&d| d as usize).collect();
             let want = [l.kernel, l.kernel, l.input, l.output];
             if s != want {
                 return Err(format!("{}: kernel {s:?}, expected {want:?}", l.name));
             }
-            let k: Vec<f32> = kernel.read_array::<f32>().map_err(|e| format!("{}: {e}", l.name))?.iter().copied().collect();
-            let b: Vec<f32> = bias.read_array::<f32>().map_err(|e| format!("{}: {e}", l.name))?.iter().copied().collect();
+            let k: Vec<f32> =
+                kernel.read_array::<f32>().map_err(|e| format!("{}: {e}", l.name))?.iter().copied().collect();
+            let b: Vec<f32> =
+                bias.read_array::<f32>().map_err(|e| format!("{}: {e}", l.name))?.iter().copied().collect();
             if b.len() != l.output {
                 return Err(format!("{}: {} biases, expected {}", l.name, b.len(), l.output));
             }
@@ -65,10 +68,21 @@ fn bytes(v: &[f32]) -> Vec<u8> {
 pub fn write_safetensors(layers: &[LayerWeights], metadata: HashMap<String, String>, out: &Path) -> Result<(), String> {
     let data: Vec<(String, Vec<usize>, Vec<u8>)> = layers
         .iter()
-        .flat_map(|l| [(format!("{}.weight", l.name), l.shape.to_vec(), bytes(&l.weight)), (format!("{}.bias", l.name), vec![l.bias.len()], bytes(&l.bias))])
+        .flat_map(|l| {
+            [
+                (format!("{}.weight", l.name), l.shape.to_vec(), bytes(&l.weight)),
+                (format!("{}.bias", l.name), vec![l.bias.len()], bytes(&l.bias)),
+            ]
+        })
         .collect();
-    let views: Vec<(String, TensorView)> = data.iter().map(|(n, s, b)| TensorView::new(Dtype::F32, s.clone(), b).map(|v| (n.clone(), v)).map_err(|e| format!("{n}: {e}"))).collect::<Result<_, _>>()?;
+    let views: Vec<(String, TensorView)> = data
+        .iter()
+        .map(|(n, s, b)| {
+            TensorView::new(Dtype::F32, s.clone(), b).map(|v| (n.clone(), v)).map_err(|e| format!("{n}: {e}"))
+        })
+        .collect::<Result<_, _>>()?;
     let tmp = out.with_extension("tmp");
-    safetensors::tensor::serialize_to_file(views, Some(metadata), &tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    safetensors::tensor::serialize_to_file(views, Some(metadata), &tmp)
+        .map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, out).map_err(|e| format!("{}: {e}", out.display()))
 }

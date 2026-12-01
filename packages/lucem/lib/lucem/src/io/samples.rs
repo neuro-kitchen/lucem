@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use crate::io::error::{IoError, IoResult};
-use crate::io::phantoms::{generate_phantom, PhantomKind};
-use crate::io::pyramid::{sample_volume, Pyramid};
+use crate::io::phantoms::{PhantomKind, generate_phantom};
+use crate::io::pyramid::{Pyramid, sample_volume};
 use crate::io::zarr_writer::{WriterOptions, ZarrWriter};
 
 /// The sample volume's id (`samples/sample-volume.ome.zarr`).
@@ -32,7 +32,14 @@ fn write_one(dir: &Path, id: &str, py: &Pyramid, written: &mut Vec<String>) -> I
         std::fs::remove_dir_all(&out)?;
     }
     let (d, h, w) = (py.depth(), py.height(), py.width());
-    let options = WriterOptions { name: py.name.clone(), channels: py.channels.iter().map(|c| c.label.clone()).collect(), shape: [d, h, w], chunks: [d.min(32), 256.min(h), 256.min(w)], pixel_size_um: py.pixel_size_um, z_spacing_um: py.z_spacing_um };
+    let options = WriterOptions {
+        name: py.name.clone(),
+        channels: py.channels.iter().map(|c| c.label.clone()).collect(),
+        shape: [d, h, w],
+        chunks: [d.min(32), 256.min(h), 256.min(w)],
+        pixel_size_um: py.pixel_size_um,
+        z_spacing_um: py.z_spacing_um,
+    };
     let chunks = options.chunks;
     let writer = ZarrWriter::create::<f32>(&out, options)?;
     for b in lucem_core::tiling::schedule([d, h, w], chunks, [0; 3]) {
@@ -61,7 +68,10 @@ fn compress(dir: &Path) -> IoResult<()> {
             std::fs::write(&path, serde_json::to_vec_pretty(&meta)?)?;
         } else if !name.starts_with('.') && is_chunk_of_array(&path) {
             let raw = std::fs::read(&path)?;
-            std::fs::write(&path, ruzstd::encoding::compress_to_vec(&raw[..], ruzstd::encoding::CompressionLevel::Fastest))?;
+            std::fs::write(
+                &path,
+                ruzstd::encoding::compress_to_vec(&raw[..], ruzstd::encoding::CompressionLevel::Fastest),
+            )?;
         }
     }
     Ok(())
@@ -90,7 +100,10 @@ mod tests {
         let meta = std::fs::read_to_string(dir.join("t.ome.zarr/0/.zarray")).unwrap();
         assert!(meta.contains("zstd"), "{meta}");
         for c in 0..py.channels.len() {
-            assert_eq!(back.read_block(0, c, [0, 0, 0], [1, 200, 300]).unwrap(), py.read_block(0, c, [0, 0, 0], [1, 200, 300]).unwrap());
+            assert_eq!(
+                back.read_block(0, c, [0, 0, 0], [1, 200, 300]).unwrap(),
+                py.read_block(0, c, [0, 0, 0], [1, 200, 300]).unwrap()
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

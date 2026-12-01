@@ -3,17 +3,17 @@
 //! multi-scale basic image features (`multiscale_features`), and Histogram of Oriented Gradients (`hog`).
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, to_f64, ImageFloat, ImageInt};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, ImageInt, cast, cast_all, to_f64};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{lbp_2d_kernel, ncc_template_2d_kernel};
 use super::structure::hessian_eigvals;
-use crate::core::{check, reduce, PadMode};
+use crate::core::{PadMode, check, reduce};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::gaussian::{gaussian_blur, gaussian_grad_mag, GaussianBlur};
-use crate::filter::gradient::{directional_stencil_into, StencilKind};
+use crate::filter::gaussian::{GaussianBlur, gaussian_blur, gaussian_grad_mag};
+use crate::filter::gradient::{StencilKind, directional_stencil_into};
 
 /// Zero-mean Normalized Cross-Correlation (ZNCC) template matching in 2-D.
 ///
@@ -33,7 +33,9 @@ pub fn match_template<F: ImageFloat>(
     if tpl_h == 0 || tpl_w == 0 || tpl_h > img_h || tpl_w > img_w {
         return Err(OpsError::InvalidParameter {
             name: "template",
-            reason: format!("template shape [{tpl_h}, {tpl_w}] must be non-empty and fit inside image [{img_h}, {img_w}]"),
+            reason: format!(
+                "template shape [{tpl_h}, {tpl_w}] must be non-empty and fit inside image [{img_h}, {img_w}]"
+            ),
         });
     }
 
@@ -170,11 +172,8 @@ pub fn glcm<I: ImageInt>(
         });
     }
     let (h, w) = (image.dims()[0], image.dims()[1]);
-    let host: Vec<usize> = image
-        .to_host(client)
-        .into_iter()
-        .map(|v| num_traits::ToPrimitive::to_usize(&v).unwrap_or(0))
-        .collect();
+    let host: Vec<usize> =
+        image.to_host(client).into_iter().map(|v| num_traits::ToPrimitive::to_usize(&v).unwrap_or(0)).collect();
     if let Some(&bad) = host.iter().find(|&&v| v >= levels) {
         return Err(OpsError::InvalidParameter {
             name: "levels",
@@ -294,14 +293,7 @@ pub fn glcm_props(client: &Client, p_matrix: &DeviceArray<f64>) -> OpsResult<Vec
             let denom = (var_i * var_j).sqrt();
             let correlation = if denom > 1e-12 { cov / denom } else { 1.0 };
 
-            result[di].push(GlcmProps {
-                contrast,
-                dissimilarity,
-                homogeneity,
-                asm,
-                energy: asm.sqrt(),
-                correlation,
-            });
+            result[di].push(GlcmProps { contrast, dissimilarity, homogeneity, asm, energy: asm.sqrt(), correlation });
         }
     }
     Ok(result)
@@ -357,11 +349,7 @@ impl Default for Hog {
 }
 
 /// Computes the L2-Hys normalized Histogram of Oriented Gradients (HOG) feature vector for a 2-D image.
-pub fn hog<F: ImageFloat>(
-    client: &Client,
-    image: &DeviceArray<F>,
-    settings: &Hog,
-) -> OpsResult<Vec<f64>> {
+pub fn hog<F: ImageFloat>(client: &Client, image: &DeviceArray<F>, settings: &Hog) -> OpsResult<Vec<f64>> {
     check::ndim_in("hog", image.shape(), &[2], "2")?;
     let (ch, cw) = settings.pixels_per_cell;
     let (bh, bw) = settings.cells_per_block;

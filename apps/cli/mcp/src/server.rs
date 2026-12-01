@@ -10,12 +10,11 @@ use lucem_histology::session::{Action, Session, Within};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::schemars::{self, JsonSchema};
-use rmcp::{tool, tool_handler, tool_router, ServerHandler};
+use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::work;
-
 
 /// The agent's working state: the session being built, and the runtime.
 struct State {
@@ -35,7 +34,10 @@ pub struct LucemTools {
 impl LucemTools {
     /// Tools on the runtime named `runtime` (else `LUCEM_BACKEND`'s, else the first compiled in).
     pub fn new(runtime: Option<String>) -> Self {
-        Self { state: Arc::new(Mutex::new(State { session: Session::default(), file: None, images: Vec::new() })), runtime }
+        Self {
+            state: Arc::new(Mutex::new(State { session: Session::default(), file: None, images: Vec::new() })),
+            runtime,
+        }
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -115,12 +117,18 @@ pub struct PipelineArg {
 
 #[tool_router]
 impl LucemTools {
-    #[tool(description = "Every image-processing operation lucem has (filters, intensity, thresholds, morphology, segmentation, measurements…): its family, input and output types, parameters with defaults, and what it does. Use them in run_pipeline.", annotations(read_only_hint = true))]
+    #[tool(
+        description = "Every image-processing operation lucem has (filters, intensity, thresholds, morphology, segmentation, measurements…): its family, input and output types, parameters with defaults, and what it does. Use them in run_pipeline.",
+        annotations(read_only_hint = true)
+    )]
     async fn list_operations(&self) -> CallToolResult {
         ok_json(&work::operations())
     }
 
-    #[tool(description = "Describes an image (size, channels, pixel size in µm, pyramid levels) and remembers it by its file name for the other tools.", annotations(read_only_hint = true))]
+    #[tool(
+        description = "Describes an image (size, channels, pixel size in µm, pyramid levels) and remembers it by its file name for the other tools.",
+        annotations(read_only_hint = true)
+    )]
     async fn describe_image(&self, Parameters(a): Parameters<ImageArg>) -> CallToolResult {
         let path = PathBuf::from(&a.path);
         let p2 = path.clone();
@@ -136,12 +144,17 @@ impl LucemTools {
         }
     }
 
-    #[tool(description = "The histology steps run_step takes, each as an example JSON with its default settings and what it does.", annotations(read_only_hint = true))]
+    #[tool(
+        description = "The histology steps run_step takes, each as an example JSON with its default settings and what it does.",
+        annotations(read_only_hint = true)
+    )]
     async fn step_reference(&self) -> CallToolResult {
         ok_json(&step_reference())
     }
 
-    #[tool(description = "Runs a histology step on one image and records it in the session. The session's steps (the last of each kind) run in order on the image, so a later step sees the earlier ones' results; running a kind again replaces it. Returns what each step found (tissue regions, cells, tiles, notes). An `export` step writes the results to the image's output store.")]
+    #[tool(
+        description = "Runs a histology step on one image and records it in the session. The session's steps (the last of each kind) run in order on the image, so a later step sees the earlier ones' results; running a kind again replaces it. Returns what each step found (tissue regions, cells, tiles, notes). An `export` step writes the results to the image's output store."
+    )]
     async fn run_step(&self, Parameters(a): Parameters<StepArg>) -> CallToolResult {
         let action: Action = match serde_json::from_value(a.step.clone()) {
             Ok(x) => x,
@@ -160,7 +173,8 @@ impl LucemTools {
             let target = work::target(runtime.as_deref())?;
             let recipe = session.recipe();
             let (p, r) = work::analyse(&target, &path, &recipe, &mut |_| {})?;
-            let store = if export { Some(work::write_results(&path, &p, &r, &session, "lucem mcp", None)?) } else { None };
+            let store =
+                if export { Some(work::write_results(&path, &p, &r, &session, "lucem mcp", None)?) } else { None };
             Ok(json!({
                 "image": name,
                 "steps_run": recipe.iter().map(|a| a.title()).collect::<Vec<_>>(),
@@ -182,7 +196,10 @@ impl LucemTools {
         }
     }
 
-    #[tool(description = "The session so far: every step run, on which image, with its settings, and the recipe (the last step of each kind, in order) that run_session would run.", annotations(read_only_hint = true))]
+    #[tool(
+        description = "The session so far: every step run, on which image, with its settings, and the recipe (the last step of each kind, in order) that run_session would run.",
+        annotations(read_only_hint = true)
+    )]
     async fn get_session(&self) -> CallToolResult {
         let st = self.state();
         ok_json(&json!({
@@ -214,13 +231,18 @@ impl LucemTools {
                 let n = s.steps.len();
                 st.session = s;
                 st.file = Some(path);
-                ok(format!("loaded {n} step(s); recipe: {}", st.session.recipe().iter().map(|a| a.title()).collect::<Vec<_>>().join(" → ")))
+                ok(format!(
+                    "loaded {n} step(s); recipe: {}",
+                    st.session.recipe().iter().map(|a| a.title()).collect::<Vec<_>>().join(" → ")
+                ))
             }
             Err(e) => fail(e.to_string()),
         }
     }
 
-    #[tool(description = "Runs the session's recipe on each image and writes each one's results (labels, Parquet tables, GeoParquet shapes, provenance): inside the image when it is OME-Zarr, else in out_dir (default beside it); `written` says where. As `lucem session run`.")]
+    #[tool(
+        description = "Runs the session's recipe on each image and writes each one's results (labels, Parquet tables, GeoParquet shapes, provenance): inside the image when it is OME-Zarr, else in out_dir (default beside it); `written` says where. As `lucem session run`."
+    )]
     async fn run_session(&self, Parameters(a): Parameters<RunSessionArg>) -> CallToolResult {
         let session = self.state().session.clone();
         if session.recipe().is_empty() {
@@ -249,7 +271,9 @@ impl LucemTools {
         }
     }
 
-    #[tool(description = "Runs a pipeline of operations (list_operations) over a whole image, block by block, and writes the result as OME-Zarr. As `lucem run`. Smallest spec: {\"sources\": {\"src\": 0}, \"nodes\": {\"blur\": {\"op\": {\"op\": \"gaussian_blur\", \"sigma\": 2.0}, \"inputs\": [\"src\"]}}, \"target\": \"blur\"}.")]
+    #[tool(
+        description = "Runs a pipeline of operations (list_operations) over a whole image, block by block, and writes the result as OME-Zarr. As `lucem run`. Smallest spec: {\"sources\": {\"src\": 0}, \"nodes\": {\"blur\": {\"op\": {\"op\": \"gaussian_blur\", \"sigma\": 2.0}, \"inputs\": [\"src\"]}}, \"target\": \"blur\"}."
+    )]
     async fn run_pipeline(&self, Parameters(a): Parameters<PipelineArg>) -> CallToolResult {
         let spec = a.spec;
         let runtime = self.runtime.clone();

@@ -33,7 +33,16 @@ pub fn ops(mut args: Args) -> Result<(), String> {
             family = f;
         }
         let ins: Vec<&str> = o["inputs"].as_array().into_iter().flatten().filter_map(|i| i["type"].as_str()).collect();
-        if writeln!(out, "  {:<24} {:<24} {} → {}", o["op"].as_str().unwrap_or(""), o["title"].as_str().unwrap_or(""), ins.join(" + "), o["output"].as_str().unwrap_or("")).is_err() {
+        if writeln!(
+            out,
+            "  {:<24} {:<24} {} → {}",
+            o["op"].as_str().unwrap_or(""),
+            o["title"].as_str().unwrap_or(""),
+            ins.join(" + "),
+            o["output"].as_str().unwrap_or("")
+        )
+        .is_err()
+        {
             return Ok(());
         }
     }

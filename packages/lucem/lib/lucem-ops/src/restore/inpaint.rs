@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, cast, cast_all, to_f64};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{biharmonic_2d_step_kernel, unwrap_phase_2d_poisson_rhs_kernel};
@@ -24,10 +24,7 @@ pub struct BiharmonicInpaint {
 
 impl Default for BiharmonicInpaint {
     fn default() -> Self {
-        Self {
-            harmonic_iter: 200,
-            biharmonic_iter: 400,
-        }
+        Self { harmonic_iter: 200, biharmonic_iter: 400 }
     }
 }
 
@@ -359,9 +356,8 @@ mod tests {
         }
         let dev_in = DeviceArray::from_host(client, Shape::new([h, w]), cast_all::<f32>(&damaged)).unwrap();
         let dev_mask = DeviceArray::from_host(client, Shape::new([h, w]), mask).unwrap();
-        let restored = biharmonic_inpaint(client, &dev_in, &dev_mask, &BiharmonicInpaint::default())
-            .unwrap()
-            .to_host(client);
+        let restored =
+            biharmonic_inpaint(client, &dev_in, &dev_mask, &BiharmonicInpaint::default()).unwrap().to_host(client);
         assert_close(&restored, &ramp, 5e-3, client.name());
 
         // 2-D phase ramp spanning [-4*pi, +4*pi] wrapped into (-pi, pi]
@@ -374,8 +370,7 @@ mod tests {
                 wrapped_phase.push(wrap_diff(p));
             }
         }
-        let dev_wrapped =
-            DeviceArray::from_host(client, Shape::new([h, w]), cast_all::<f32>(&wrapped_phase)).unwrap();
+        let dev_wrapped = DeviceArray::from_host(client, Shape::new([h, w]), cast_all::<f32>(&wrapped_phase)).unwrap();
         let unwrapped = unwrap_phase(client, &dev_wrapped, None).unwrap().to_host(client);
         let shift = ((true_phase[0] - unwrapped[0] as f64) / (2.0 * PI)).round() * 2.0 * PI;
         let shifted: Vec<f32> = unwrapped.into_iter().map(|v| v + (shift as f32)).collect();

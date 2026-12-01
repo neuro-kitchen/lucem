@@ -12,10 +12,10 @@
 use std::path::Path;
 
 use burn::module::{Module, ModuleMapper, Param};
+use burn::nn::PaddingConfig2d;
 use burn::nn::conv::{Conv2d, Conv2dConfig};
 use burn::nn::interpolate::{Interpolate2d, Interpolate2dConfig, InterpolateMode};
 use burn::nn::pool::{MaxPool2d, MaxPool2dConfig};
-use burn::nn::PaddingConfig2d;
 use burn::store::{ModuleSnapshot, SafetensorsStore};
 use burn::tensor::activation::{relu, sigmoid};
 use burn::tensor::ops::PadMode;
@@ -121,7 +121,10 @@ fn conv_gemm(conv: &Conv2d, x: Tensor<4>) -> Tensor<4> {
     let [o, _, kh, kw] = conv.weight.dims();
     let (ph, pw) = (kh / 2, kw / 2);
     let xp = x.pad((pw, pw, ph, ph), PadMode::Constant(0.0));
-    let shifted: Vec<Tensor<4>> = (0..kh).flat_map(|dy| (0..kw).map(move |dx| (dy, dx))).map(|(dy, dx)| xp.clone().slice([0..n, 0..c, dy..dy + h, dx..dx + w])).collect();
+    let shifted: Vec<Tensor<4>> = (0..kh)
+        .flat_map(|dy| (0..kw).map(move |dx| (dy, dx)))
+        .map(|(dy, dx)| xp.clone().slice([0..n, 0..c, dy..dy + h, dx..dx + w]))
+        .collect();
     let cols = Tensor::cat(shifted, 1).reshape([n, kh * kw * c, h * w]);
     let weights = conv.weight.val().permute([0, 2, 3, 1]).reshape([1, o, kh * kw * c]);
     let mut y = weights.matmul(cols);
@@ -147,7 +150,9 @@ impl StarDistModule {
         let c = |i: usize| {
             let l = layers(channels)[i];
             let p = l.kernel / 2;
-            Conv2dConfig::new([l.input, l.output], [l.kernel, l.kernel]).with_padding(PaddingConfig2d::Explicit(p, p, p, p)).init(device)
+            Conv2dConfig::new([l.input, l.output], [l.kernel, l.kernel])
+                .with_padding(PaddingConfig2d::Explicit(p, p, p, p))
+                .init(device)
         };
         Self {
             conv2d_1: c(0),
@@ -171,7 +176,10 @@ impl StarDistModule {
             dist: c(18),
             gemm: false,
             pool: MaxPool2dConfig::new([2, 2]).with_strides([2, 2]).init(),
-            up: Interpolate2dConfig::new().with_scale_factor(Some([2.0, 2.0])).with_mode(InterpolateMode::Nearest).init(),
+            up: Interpolate2dConfig::new()
+                .with_scale_factor(Some([2.0, 2.0]))
+                .with_mode(InterpolateMode::Nearest)
+                .init(),
         }
     }
 
@@ -216,7 +224,12 @@ impl Precision {
         match std::env::var("LUCEM_STARDIST_PRECISION").unwrap_or_default().to_lowercase().as_str() {
             "f32" => Precision::F32,
             "f16" => Precision::F16,
-            _ if std::env::var("LUCEM_BACKEND").or_else(|_| std::env::var("LUCEM_RUNTIME")).is_ok_and(|r| r.eq_ignore_ascii_case("cpu")) => Precision::F32,
+            _ if std::env::var("LUCEM_BACKEND")
+                .or_else(|_| std::env::var("LUCEM_RUNTIME"))
+                .is_ok_and(|r| r.eq_ignore_ascii_case("cpu")) =>
+            {
+                Precision::F32
+            }
             _ => Precision::F16,
         }
     }
@@ -238,7 +251,13 @@ impl StarDistNet {
         let mut store = SafetensorsStore::from_file(path);
         let r = module.load_from(&mut store).map_err(|e| format!("{}: {e}", path.display()))?;
         if !r.errors.is_empty() || !r.missing.is_empty() || !r.unused.is_empty() {
-            return Err(format!("{}: errors {:?}, missing {:?}, unused {:?}", path.display(), r.errors, r.missing, r.unused));
+            return Err(format!(
+                "{}: errors {:?}, missing {:?}, unused {:?}",
+                path.display(),
+                r.errors,
+                r.missing,
+                r.unused
+            ));
         }
         let precision = Precision::from_env();
         // The wide 3 × 3 layers as matrix products on a GPU in half precision (`conv_gemm`);

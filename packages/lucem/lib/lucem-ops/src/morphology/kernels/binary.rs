@@ -34,11 +34,7 @@ pub fn binary_1d_kernel(
             let safe = i32::max(i32::min(p, (len as i32) - 1i32), 0i32) as u32;
             let raw = if input[(base + safe * inner) as usize] != 0u32 { 1u32 } else { 0u32 };
             let v = if p < 0i32 || p >= (len as i32) { border_val } else { raw };
-            acc = if comptime!(is_dilation) {
-                u32::max(acc, v)
-            } else {
-                u32::min(acc, v)
-            };
+            acc = if comptime!(is_dilation) { u32::max(acc, v) } else { u32::min(acc, v) };
             t += 1u32;
         }
         output[idx] = acc;
@@ -78,16 +74,8 @@ pub fn binary_2d_footprint_kernel(
             let sy = i32::max(i32::min(py, height - 1i32), 0i32) as u32;
             let sx = i32::max(i32::min(px, width - 1i32), 0i32) as u32;
             let raw = if input[(sy * w_u + sx) as usize] != 0u32 { 1u32 } else { 0u32 };
-            let v = if py < 0i32 || py >= height || px < 0i32 || px >= width {
-                border_val
-            } else {
-                raw
-            };
-            acc = if comptime!(is_dilation) {
-                u32::max(acc, v)
-            } else {
-                u32::min(acc, v)
-            };
+            let v = if py < 0i32 || py >= height || px < 0i32 || px >= width { border_val } else { raw };
+            acc = if comptime!(is_dilation) { u32::max(acc, v) } else { u32::min(acc, v) };
             k += 1u32;
         }
         output[idx] = acc;
@@ -96,12 +84,7 @@ pub fn binary_2d_footprint_kernel(
 
 /// Logical AND of `eroded_fg` with `(1 - dilated_bg)` for binary hit-or-miss.
 #[cube(launch)]
-pub fn hit_or_miss_combine_kernel(
-    eroded_fg: &[u32],
-    eroded_bg: &[u32],
-    output: &mut [u32],
-    len: u32,
-) {
+pub fn hit_or_miss_combine_kernel(eroded_fg: &[u32], eroded_bg: &[u32], output: &mut [u32], len: u32) {
     let i = element_position();
     if (i as u32) < len {
         output[i] = if eroded_fg[i] != 0u32 && eroded_bg[i] != 0u32 { 1u32 } else { 0u32 };

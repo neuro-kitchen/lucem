@@ -10,9 +10,7 @@ use lucem_core::element::ImageFloat;
 use lucem_core::memory::DeviceArray;
 
 use crate::core::check;
-use crate::core::components::{
-    self, ConnectedComponents, RegionSummary,
-};
+use crate::core::components::{self, ConnectedComponents, RegionSummary};
 use crate::core::structuring::StructuringElement;
 use crate::error::OpsResult;
 
@@ -52,10 +50,7 @@ pub fn label_components<E: Numeric + CubeElement>(
 
 /// Returns the tight axis-aligned bounding box `[(min_0, max_0), ...]` (`max` exclusive) for every
 /// positive label in `labels`, sorted by ascending label ID.
-pub fn bounding_boxes(
-    client: &Client,
-    labels: &DeviceArray<u32>,
-) -> OpsResult<BTreeMap<u32, Vec<(usize, usize)>>> {
+pub fn bounding_boxes(client: &Client, labels: &DeviceArray<u32>) -> OpsResult<BTreeMap<u32, Vec<(usize, usize)>>> {
     let summaries = components::summarize_regions::<f32>(client, labels, None)?;
     Ok(summaries.into_iter().map(|s| (s.label, s.bbox)).collect())
 }
@@ -103,16 +98,8 @@ pub fn region_features<F: ImageFloat>(
     let mut geom_map: BTreeMap<u32, GeomAcc> = BTreeMap::new();
     for s in &summaries {
         centers.insert(s.label, s.centroid.clone());
-        geom_map.insert(
-            s.label,
-            GeomAcc {
-                mu20: 0.0,
-                mu02: 0.0,
-                mu11: 0.0,
-                diag_cov: vec![0.0; ndim],
-                perimeter: 0.0,
-            },
-        );
+        geom_map
+            .insert(s.label, GeomAcc { mu20: 0.0, mu02: 0.0, mu11: 0.0, diag_cov: vec![0.0; ndim], perimeter: 0.0 });
     }
 
     let mut coords = vec![0usize; ndim];
@@ -158,11 +145,7 @@ pub fn region_features<F: ImageFloat>(
         let g = &geom_map[&s.label];
         let area = s.count;
         let area_f = (area.max(1)) as f64;
-        let bbox_area: usize = s
-            .bbox
-            .iter()
-            .map(|&(lo, hi)| hi.saturating_sub(lo).max(1))
-            .product();
+        let bbox_area: usize = s.bbox.iter().map(|&(lo, hi)| hi.saturating_sub(lo).max(1)).product();
         let extent = (area as f64) / (bbox_area.max(1) as f64);
         let equivalent_diameter = if ndim == 2 {
             (4.0 * (area as f64) / std::f64::consts::PI).sqrt()
@@ -180,11 +163,7 @@ pub fn region_features<F: ImageFloat>(
             // Inertia tensor diagonal is (u02, u20) with off-diagonal -u11; eigenvalues match l1, l2
             let major = 4.0 * l1.sqrt();
             let minor = 4.0 * l2.sqrt();
-            let ecc = if l1 > 1e-12 {
-                (1.0 - (l2 / l1).clamp(0.0, 1.0)).sqrt()
-            } else {
-                0.0
-            };
+            let ecc = if l1 > 1e-12 { (1.0 - (l2 / l1).clamp(0.0, 1.0)).sqrt() } else { 0.0 };
             let orient = 0.5 * (2.0 * u11).atan2(u20 - u02);
             (major, minor, ecc, orient, vec![l1, l2])
         } else {
@@ -194,11 +173,7 @@ pub fn region_features<F: ImageFloat>(
             let l2 = ev.last().copied().unwrap_or(0.0).max(0.0);
             let major = 4.0 * l1.sqrt();
             let minor = 4.0 * l2.sqrt();
-            let ecc = if l1 > 1e-12 {
-                (1.0 - (l2 / l1).clamp(0.0, 1.0)).sqrt()
-            } else {
-                0.0
-            };
+            let ecc = if l1 > 1e-12 { (1.0 - (l2 / l1).clamp(0.0, 1.0)).sqrt() } else { 0.0 };
             (major, minor, ecc, 0.0, ev)
         };
 

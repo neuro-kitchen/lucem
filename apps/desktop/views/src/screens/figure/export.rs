@@ -6,7 +6,7 @@ use std::sync::Arc;
 use gpui_kit::RenderImage;
 use lucem::io::Pyramid;
 
-use crate::domain::figure::{panel_letter, panel_scale_bar, FigureDoc, PanelSource, ScaleCorner};
+use crate::domain::figure::{FigureDoc, PanelSource, ScaleCorner, panel_letter, panel_scale_bar};
 use crate::domain::project::ChannelDoc;
 
 /// Cached rendered panel image (both GPUI texture and raw RGB for PNG/SVG export).
@@ -186,9 +186,17 @@ pub fn compose_artboard_svg(
         doc.bg.muted_hex()
     );
     if header_h > 0 {
-        svg.push_str(&format!("  <text x=\"{pad}\" y=\"{}\" class=\"fig-title\">{}</text>\n", pad + 20, xml_escape(&doc.title)));
+        svg.push_str(&format!(
+            "  <text x=\"{pad}\" y=\"{}\" class=\"fig-title\">{}</text>\n",
+            pad + 20,
+            xml_escape(&doc.title)
+        ));
         if !doc.subtitle.is_empty() {
-            svg.push_str(&format!("  <text x=\"{pad}\" y=\"{}\" class=\"fig-sub\">{}</text>\n", pad + 42, xml_escape(&doc.subtitle)));
+            svg.push_str(&format!(
+                "  <text x=\"{pad}\" y=\"{}\" class=\"fig-sub\">{}</text>\n",
+                pad + 42,
+                xml_escape(&doc.subtitle)
+            ));
         }
     }
     for (idx, p) in doc.panels.iter().enumerate() {
@@ -196,13 +204,29 @@ pub fn compose_artboard_svg(
         let oy = pad + header_h + (idx / cols) * (cell_h + title_h + gap);
         let img_y = oy + title_h;
         let heading = if doc.show_letters { format!("{}  {}", panel_letter(idx), p.title) } else { p.title.clone() };
-        svg.push_str(&format!("  <text x=\"{ox}\" y=\"{}\" class=\"panel-title\">{}</text>\n", oy + 14, xml_escape(&heading)));
+        svg.push_str(&format!(
+            "  <text x=\"{ox}\" y=\"{}\" class=\"panel-title\">{}</text>\n",
+            oy + 14,
+            xml_escape(&heading)
+        ));
         if !p.subtitle.is_empty() {
-            svg.push_str(&format!("  <text x=\"{ox}\" y=\"{}\" class=\"panel-sub\">{}</text>\n", oy + 28, xml_escape(&p.subtitle)));
+            svg.push_str(&format!(
+                "  <text x=\"{ox}\" y=\"{}\" class=\"panel-sub\">{}</text>\n",
+                oy + 28,
+                xml_escape(&p.subtitle)
+            ));
         }
         if let Some(r) = renders.get(&p.id) {
             let mut png = Vec::new();
-            if image::ImageEncoder::write_image(image::codecs::png::PngEncoder::new(&mut png), &r.rgb, r.w as u32, r.h as u32, image::ExtendedColorType::Rgb8).is_ok() {
+            if image::ImageEncoder::write_image(
+                image::codecs::png::PngEncoder::new(&mut png),
+                &r.rgb,
+                r.w as u32,
+                r.h as u32,
+                image::ExtendedColorType::Rgb8,
+            )
+            .is_ok()
+            {
                 let b64 = base64_encode(&png);
                 svg.push_str(&format!("  <image x=\"{ox}\" y=\"{img_y}\" width=\"{cell_w}\" height=\"{cell_h}\" preserveAspectRatio=\"xMidYMid meet\" href=\"data:image/png;base64,{b64}\"/>\n"));
             }
@@ -251,13 +275,19 @@ fn base64_encode(bytes: &[u8]) -> String {
 }
 
 #[cfg(target_family = "wasm")]
-pub fn save_or_download(filename: &str, mime: &str, bytes: &[u8], _folder: Option<std::path::PathBuf>) -> Result<String, String> {
+pub fn save_or_download(
+    filename: &str,
+    mime: &str,
+    bytes: &[u8],
+    _folder: Option<std::path::PathBuf>,
+) -> Result<String, String> {
     use wasm_bindgen::JsCast as _;
     let arr = js_sys::Uint8Array::from(bytes);
     let parts = js_sys::Array::of1(&arr);
     let bag = web_sys::BlobPropertyBag::new();
     bag.set_type(mime);
-    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &bag).map_err(|_| "Blob creation failed".to_string())?;
+    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &bag)
+        .map_err(|_| "Blob creation failed".to_string())?;
     let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(|_| "Object URL failed".to_string())?;
     let doc = web_sys::window().and_then(|w| w.document()).ok_or_else(|| "No browser document".to_string())?;
     let el = doc.create_element("a").map_err(|_| "Anchor creation failed".to_string())?;
@@ -270,7 +300,12 @@ pub fn save_or_download(filename: &str, mime: &str, bytes: &[u8], _folder: Optio
 }
 
 #[cfg(not(target_family = "wasm"))]
-pub fn save_or_download(filename: &str, _mime: &str, bytes: &[u8], folder: Option<std::path::PathBuf>) -> Result<String, String> {
+pub fn save_or_download(
+    filename: &str,
+    _mime: &str,
+    bytes: &[u8],
+    folder: Option<std::path::PathBuf>,
+) -> Result<String, String> {
     let dir = folder.unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")));
     let out = dir.join(filename);
     std::fs::write(&out, bytes).map_err(|e| format!("Save failed: {e}"))?;

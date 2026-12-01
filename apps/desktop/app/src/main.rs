@@ -1,7 +1,7 @@
 //! Lucem: GPU workstation for histology and radiology (GPUI). The app is `lucem-app-core`.
 
 use gpui_kit::component::TitleBar;
-use gpui_kit::{px, size, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
+use gpui_kit::{AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 use lucem_views::app::LucemApp;
 use lucem_views::data::prefs::Prefs;
 use lucem_views::data::store::Store;
@@ -12,7 +12,9 @@ fn main() {
     #[cfg(feature = "tracy")]
     {
         use tracing_subscriber::layer::SubscriberExt as _;
-        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(tracing_tracy::TracyLayer::default()));
+        let _ = tracing::subscriber::set_global_default(
+            tracing_subscriber::registry().with(tracing_tracy::TracyLayer::default()),
+        );
     }
     lucem_core::init();
     lucem_views::legacy::adopt();
@@ -39,7 +41,8 @@ fn main() {
             ..TitleBar::window_options()
         };
         let s = store.clone();
-        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| LucemApp::new(s, window, cx))).expect("failed to open the main window");
+        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| LucemApp::new(s, window, cx)))
+            .expect("failed to open the main window");
         cx.activate(true);
         match open.clone() {
             Some(p) => {

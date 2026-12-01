@@ -8,7 +8,7 @@ use std::f64::consts::PI;
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, cast, to_f64};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{complex_mag_sq_kernel, cross_power_spectrum_kernel};
@@ -28,10 +28,7 @@ pub struct PhaseCorrelation {
 
 impl Default for PhaseCorrelation {
     fn default() -> Self {
-        Self {
-            upsample_factor: 1,
-            normalize_phase: true,
-        }
+        Self { upsample_factor: 1, normalize_phase: true }
     }
 }
 
@@ -123,11 +120,7 @@ pub fn phase_correlation<F: ImageFloat>(
         .map(|d| {
             let n = dims[d];
             let k = (max_idx / strides[d]) % n;
-            if k <= n / 2 {
-                k as f64
-            } else {
-                (k as isize - n as isize) as f64
-            }
+            if k <= n / 2 { k as f64 } else { (k as isize - n as isize) as f64 }
         })
         .collect();
 
@@ -186,12 +179,8 @@ pub fn phase_correlation<F: ImageFloat>(
                 for m in -radius..=radius {
                     let cand_s = center_s + (m as f64) * step;
                     let n_ax = dims[ax];
-                    let ax_cos: Vec<f64> = (0..n_ax)
-                        .map(|k| (2.0 * PI * freqs[ax][k] * cand_s).cos())
-                        .collect();
-                    let ax_sin: Vec<f64> = (0..n_ax)
-                        .map(|k| (2.0 * PI * freqs[ax][k] * cand_s).sin())
-                        .collect();
+                    let ax_cos: Vec<f64> = (0..n_ax).map(|k| (2.0 * PI * freqs[ax][k] * cand_s).cos()).collect();
+                    let ax_sin: Vec<f64> = (0..n_ax).map(|k| (2.0 * PI * freqs[ax][k] * cand_s).sin()).collect();
 
                     let mut sum_re = 0.0;
                     let mut sum_im = 0.0;
@@ -255,11 +244,7 @@ pub fn phase_correlation<F: ImageFloat>(
         (1.0 - (cc_amp2 / denom).clamp(0.0, 1.0)).sqrt()
     };
 
-    Ok(PhaseCorrelationResult {
-        shift,
-        error,
-        phasediff,
-    })
+    Ok(PhaseCorrelationResult { shift, error, phasediff })
 }
 
 #[cfg(test)]
@@ -267,8 +252,8 @@ mod tests {
     use super::*;
     use crate::filter::spectral::fourier_shift_into;
     use crate::test_support::{assert_close, runtime_test, sample_positive_f64};
-    use lucem_core::element::cast_all;
     use lucem_core::Shape;
+    use lucem_core::element::cast_all;
 
     fn phase_correlation_recovers_integer_and_subpixel_shifts(client: &Client) {
         let shape = Shape::new([16, 16]);
@@ -290,10 +275,7 @@ mod tests {
             client,
             &ref_img,
             &mov_re,
-            &PhaseCorrelation {
-                upsample_factor: 20,
-                normalize_phase: true,
-            },
+            &PhaseCorrelation { upsample_factor: 20, normalize_phase: true },
         )
         .unwrap();
         // Shift to align `moving` (shifted by +2.25, -1.5) back onto `reference` is (-2.25, +1.5)

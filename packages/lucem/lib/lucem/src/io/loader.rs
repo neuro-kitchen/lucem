@@ -5,7 +5,7 @@
 //! goes through a bounded amount of it.
 
 use std::collections::BTreeMap;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 
@@ -47,34 +47,49 @@ pub struct BlockLoader {
 impl BlockLoader {
     /// Starts reading `blocks` of `channels` at `level` on `threads` threads, holding at most
     /// `read_ahead` finished blocks.
-    pub fn new(pyramid: Arc<Pyramid>, level: usize, channels: Vec<usize>, blocks: Vec<Block>, read_ahead: usize, threads: usize) -> Self {
+    pub fn new(
+        pyramid: Arc<Pyramid>,
+        level: usize,
+        channels: Vec<usize>,
+        blocks: Vec<Block>,
+        read_ahead: usize,
+        threads: usize,
+    ) -> Self {
         let total = blocks.len() * channels.len();
-        let shared = Arc::new(Shared { progress: Mutex::new(Progress { next_job: 0, consumed: 0, stopped: false }), wake: Condvar::new() });
+        let shared = Arc::new(Shared {
+            progress: Mutex::new(Progress { next_job: 0, consumed: 0, stopped: false }),
+            wake: Condvar::new(),
+        });
         let (tx, rx) = channel();
         let read_ahead = read_ahead.max(1);
-        let jobs: Arc<Vec<(Block, usize)>> = Arc::new(blocks.iter().flat_map(|b| channels.iter().map(move |c| (*b, *c))).collect());
+        let jobs: Arc<Vec<(Block, usize)>> =
+            Arc::new(blocks.iter().flat_map(|b| channels.iter().map(move |c| (*b, *c))).collect());
         let workers = (0..threads.clamp(1, 32))
             .map(|_| {
                 let (pyramid, shared, tx, jobs) = (pyramid.clone(), shared.clone(), tx.clone(), jobs.clone());
-                thread::spawn(move || loop {
-                    let job = {
-                        let mut p = shared.progress.lock().unwrap_or_else(|e| e.into_inner());
-                        loop {
-                            if p.stopped || p.next_job >= total {
-                                return;
+                thread::spawn(move || {
+                    loop {
+                        let job = {
+                            let mut p = shared.progress.lock().unwrap_or_else(|e| e.into_inner());
+                            loop {
+                                if p.stopped || p.next_job >= total {
+                                    return;
+                                }
+                                if p.next_job < p.consumed + read_ahead {
+                                    break;
+                                }
+                                p = shared.wake.wait(p).unwrap_or_else(|e| e.into_inner());
                             }
-                            if p.next_job < p.consumed + read_ahead {
-                                break;
-                            }
-                            p = shared.wake.wait(p).unwrap_or_else(|e| e.into_inner());
+                            p.next_job += 1;
+                            p.next_job - 1
+                        };
+                        let (block, channel) = jobs[job];
+                        let read = pyramid
+                            .read_block(level, channel, block.read_origin, block.read_size)
+                            .map(|data| LoadedBlock { block, channel, data });
+                        if tx.send((job, read)).is_err() {
+                            return;
                         }
-                        p.next_job += 1;
-                        p.next_job - 1
-                    };
-                    let (block, channel) = jobs[job];
-                    let read = pyramid.read_block(level, channel, block.read_origin, block.read_size).map(|data| LoadedBlock { block, channel, data });
-                    if tx.send((job, read)).is_err() {
-                        return;
                     }
                 })
             })
@@ -129,7 +144,15 @@ mod tests {
     #[test]
     fn blocks_arrive_in_order_whatever_thread_read_them() {
         let (d, h, w) = (4usize, 64usize, 64usize);
-        let info: Vec<ChannelInfo> = (0..2).map(|_| ChannelInfo { label: "c".into(), color: [255, 255, 255], window: (0.0, 1.0), range: (0.0, 1.0), active: true }).collect();
+        let info: Vec<ChannelInfo> = (0..2)
+            .map(|_| ChannelInfo {
+                label: "c".into(),
+                color: [255, 255, 255],
+                window: (0.0, 1.0),
+                range: (0.0, 1.0),
+                active: true,
+            })
+            .collect();
         let a: Vec<f32> = (0..d * h * w).map(|i| i as f32).collect();
         let b: Vec<f32> = a.iter().map(|v| v + 0.5).collect();
         let py = Arc::new(Pyramid::from_volume("v", info, vec![a, b], [d, h, w], None, None, "float32").unwrap());
@@ -146,8 +169,15 @@ mod tests {
 
     #[test]
     fn dropping_a_loader_early_stops_its_threads() {
-        let info = vec![ChannelInfo { label: "c".into(), color: [255, 255, 255], window: (0.0, 1.0), range: (0.0, 1.0), active: true }];
-        let py = Arc::new(Pyramid::from_volume("v", info, vec![vec![0.0; 256]], [4, 8, 8], None, None, "float32").unwrap());
+        let info = vec![ChannelInfo {
+            label: "c".into(),
+            color: [255, 255, 255],
+            window: (0.0, 1.0),
+            range: (0.0, 1.0),
+            active: true,
+        }];
+        let py =
+            Arc::new(Pyramid::from_volume("v", info, vec![vec![0.0; 256]], [4, 8, 8], None, None, "float32").unwrap());
         let mut loader = BlockLoader::new(py, 0, vec![0], schedule([4, 8, 8], [1, 2, 2], [0; 3]), 1, 2);
         assert!(loader.next().is_some());
         drop(loader);

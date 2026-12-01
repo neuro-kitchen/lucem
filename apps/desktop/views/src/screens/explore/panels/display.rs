@@ -17,11 +17,13 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu};
-use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    canvas, div, fill, point, px, size, AnyElement, AppContext as _, Bounds, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    AnyElement, AppContext as _, Bounds, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div, fill, point, px,
+    size,
 };
 use lucem_operations::PortType;
 
@@ -31,7 +33,7 @@ use crate::domain::annotation::ClassDoc;
 use crate::domain::command::Command;
 use crate::domain::graph::{NodeKind, ViewStyle};
 use crate::domain::project::ChannelDoc;
-use crate::screens::pipeline::catalog::{family_icon, operations, summary, Template};
+use crate::screens::pipeline::catalog::{Template, family_icon, operations, summary};
 use crate::ui::color_wheel::{ColorWheel, WheelEvent};
 use crate::ui::param_editor::{Commit, EditOps as _, ParamEditor};
 use crate::ui::theme::{self, color};
@@ -41,11 +43,24 @@ use crate::ui::widgets::{row, scrub_label, slider, swatch};
 const HIST_H: f32 = 84.;
 
 /// Colours offered for a channel (the usual fluorescence and brightfield ones).
-pub const CHANNEL_COLORS: [(&str, [u8; 3]); 7] = [("Red", [255, 0, 0]), ("Green", [0, 255, 0]), ("Blue", [0, 0, 255]), ("Cyan", [0, 255, 255]), ("Magenta", [255, 0, 255]), ("Yellow", [255, 255, 0]), ("White", [255, 255, 255])];
+pub const CHANNEL_COLORS: [(&str, [u8; 3]); 7] = [
+    ("Red", [255, 0, 0]),
+    ("Green", [0, 255, 0]),
+    ("Blue", [0, 0, 255]),
+    ("Cyan", [0, 255, 255]),
+    ("Magenta", [255, 0, 255]),
+    ("Yellow", [255, 255, 0]),
+    ("White", [255, 255, 255]),
+];
 
 /// One row of colour presets that share the width (they narrow with the panel, never wrap),
 /// the current one outlined; `pick` gets the colour.
-fn preset_row(id: &str, presets: &[(&'static str, [u8; 3])], current: [u8; 3], pick: impl Fn([u8; 3], &mut gpui_kit::App) + 'static) -> gpui_kit::Div {
+fn preset_row(
+    id: &str,
+    presets: &[(&'static str, [u8; 3])],
+    current: [u8; 3],
+    pick: impl Fn([u8; 3], &mut gpui_kit::App) + 'static,
+) -> gpui_kit::Div {
     let pick = Rc::new(pick);
     h_flex().w_full().gap(px(theme::XS)).children(presets.iter().map(|(name, rgb)| {
         let (pick, rgb, name) = (pick.clone(), *rgb, *name);
@@ -65,7 +80,16 @@ fn preset_row(id: &str, presets: &[(&'static str, [u8; 3])], current: [u8; 3], p
 }
 
 /// Colours offered for a shape class.
-pub const CLASS_COLORS: [(&str, [u8; 3]); 8] = [("Yellow", [255, 196, 0]), ("Red", [230, 70, 70]), ("Green", [70, 190, 100]), ("Blue", [70, 130, 240]), ("Purple", [170, 90, 230]), ("Cyan", [0, 200, 220]), ("Orange", [240, 140, 40]), ("Grey", [150, 150, 150])];
+pub const CLASS_COLORS: [(&str, [u8; 3]); 8] = [
+    ("Yellow", [255, 196, 0]),
+    ("Red", [230, 70, 70]),
+    ("Green", [70, 190, 100]),
+    ("Blue", [70, 130, 240]),
+    ("Purple", [170, 90, 230]),
+    ("Cyan", [0, 200, 220]),
+    ("Orange", [240, 140, 40]),
+    ("Grey", [150, 150, 150]),
+];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Marker {
@@ -139,22 +163,29 @@ enum ChannelPage {
 }
 
 /// A row of page tabs (Affinity's panel tabs): the chosen one bold and underlined.
-fn page_tabs<T: Copy + PartialEq + 'static>(id: &'static str, pages: Vec<(T, String)>, current: T, pick: impl Fn(T, &mut gpui_kit::App) + 'static) -> impl IntoElement {
+fn page_tabs<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    pages: Vec<(T, String)>,
+    current: T,
+    pick: impl Fn(T, &mut gpui_kit::App) + 'static,
+) -> impl IntoElement {
     let pick = Rc::new(pick);
-    h_flex().gap(px(theme::MD)).border_b_1().border_color(color::border()).children(pages.into_iter().enumerate().map(|(i, (p, label))| {
-        let (on, pick) = (p == current, pick.clone());
-        div()
-            .id((id, i))
-            .pb(px(4.))
-            .text_sm()
-            .cursor_pointer()
-            .border_b_2()
-            .border_color(if on { color::accent() } else { gpui_kit::transparent_black() })
-            .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
-            .when(!on, |d| d.text_color(color::text_muted()).hover(|d| d.text_color(color::text())))
-            .child(label.clone())
-            .on_click(move |_, _, cx| pick(p, cx))
-    }))
+    h_flex().gap(px(theme::MD)).border_b_1().border_color(color::border()).children(pages.into_iter().enumerate().map(
+        |(i, (p, label))| {
+            let (on, pick) = (p == current, pick.clone());
+            div()
+                .id((id, i))
+                .pb(px(4.))
+                .text_sm()
+                .cursor_pointer()
+                .border_b_2()
+                .border_color(if on { color::accent() } else { gpui_kit::transparent_black() })
+                .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
+                .when(!on, |d| d.text_color(color::text_muted()).hover(|d| d.text_color(color::text())))
+                .child(label.clone())
+                .on_click(move |_, _, cx| pick(p, cx))
+        },
+    ))
 }
 
 impl DisplayPanel {
@@ -164,7 +195,18 @@ impl DisplayPanel {
                 cx.notify();
             }
         })];
-        Self { store, bounds: Vec::new(), drag: None, wheel: None, sliding: None, params: cx.new(|_| ParamEditor::new()), page: ChannelPage::Colour, hist_log: true, starters_dismissed: false, _subs: subs }
+        Self {
+            store,
+            bounds: Vec::new(),
+            drag: None,
+            wheel: None,
+            sliding: None,
+            params: cx.new(|_| ParamEditor::new()),
+            page: ChannelPage::Colour,
+            hist_log: true,
+            starters_dismissed: false,
+            _subs: subs,
+        }
     }
 
     fn channel(&self, c: usize, cx: &Context<Self>) -> Option<(String, ChannelDoc)> {
@@ -268,7 +310,14 @@ impl DisplayPanel {
         cx.notify();
     }
 
-    fn histogram(&self, c: usize, h: Option<ChannelHistogram>, ch: &ChannelDoc, (lo, hi): (f32, f32), cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn histogram(
+        &self,
+        c: usize,
+        h: Option<ChannelHistogram>,
+        ch: &ChannelDoc,
+        (lo, hi): (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let cell = self.bounds[c].clone();
         let col = theme::rgb8(ch.color);
         let (min, max, gamma) = (ch.min, ch.max, ch.gamma.max(0.05));
@@ -284,7 +333,10 @@ impl DisplayPanel {
                 // Subtle horizontal reference grid lines (25%, 50%, 75%)
                 for frac in [0.25, 0.5, 0.75] {
                     let gy = o.y + px(plot_h * frac);
-                    window.paint_quad(fill(Bounds { origin: point(o.x, gy), size: size(px(w), px(1.)) }, gpui_kit::white().opacity(0.06)));
+                    window.paint_quad(fill(
+                        Bounds { origin: point(o.x, gy), size: size(px(w), px(1.)) },
+                        gpui_kit::white().opacity(0.06),
+                    ));
                 }
                 let span = (hi - lo).max(1e-12);
                 let xf = |v: f32| ((v - lo) / span * w).clamp(0.0, w);
@@ -304,12 +356,24 @@ impl DisplayPanel {
                         let bh = (val(count) / peak * (plot_h - 4.0)).max(1.0);
                         let inside = x1 >= mx0 && x0 <= mx1;
                         let alpha = if inside { 0.85 } else { 0.28 };
-                        window.paint_quad(fill(Bounds { origin: point(o.x + px(x0), o.y + px(plot_h - bh)), size: size(px(x1 - x0), px(bh)) }, col.opacity(alpha)));
+                        window.paint_quad(fill(
+                            Bounds {
+                                origin: point(o.x + px(x0), o.y + px(plot_h - bh)),
+                                size: size(px(x1 - x0), px(bh)),
+                            },
+                            col.opacity(alpha),
+                        ));
                     }
                 }
                 // Outside the window: subtle dark mask
-                window.paint_quad(fill(Bounds { origin: o, size: size(px(mx0), px(plot_h)) }, gpui_kit::black().opacity(0.32)));
-                window.paint_quad(fill(Bounds { origin: point(o.x + px(mx1), o.y), size: size(px((w - mx1).max(0.0)), px(plot_h)) }, gpui_kit::black().opacity(0.32)));
+                window.paint_quad(fill(
+                    Bounds { origin: o, size: size(px(mx0), px(plot_h)) },
+                    gpui_kit::black().opacity(0.32),
+                ));
+                window.paint_quad(fill(
+                    Bounds { origin: point(o.x + px(mx1), o.y), size: size(px((w - mx1).max(0.0)), px(plot_h)) },
+                    gpui_kit::black().opacity(0.32),
+                ));
                 // Gamma transfer curve across [mx0..mx1]
                 let mut curve = PathBuilder::stroke(px(1.5));
                 let steps = 24;
@@ -328,9 +392,15 @@ impl DisplayPanel {
                     window.paint_path(path, gpui_kit::white().opacity(0.85));
                 }
                 // Vertical window bounds + bottom rail
-                window.paint_quad(fill(Bounds { origin: point(o.x, o.y + px(plot_h)), size: size(px(w), px(rail_h)) }, color::control()));
+                window.paint_quad(fill(
+                    Bounds { origin: point(o.x, o.y + px(plot_h)), size: size(px(w), px(rail_h)) },
+                    color::control(),
+                ));
                 for x in [mx0, mx1] {
-                    window.paint_quad(fill(Bounds { origin: point(o.x + px(x - 0.5), o.y), size: size(px(1.5), px(plot_h)) }, gpui_kit::white().opacity(0.8)));
+                    window.paint_quad(fill(
+                        Bounds { origin: point(o.x + px(x - 0.5), o.y), size: size(px(1.5), px(plot_h)) },
+                        gpui_kit::white().opacity(0.8),
+                    ));
                 }
                 // Draggable black & white handle triangles on the bottom rail
                 for (x, is_white) in [(mx0, false), (mx1, true)] {
@@ -346,7 +416,10 @@ impl DisplayPanel {
                     let mut outline = PathBuilder::stroke(px(1.0));
                     outline.add_polygon(&[tip, br, bl], true);
                     if let Ok(p) = outline.build() {
-                        window.paint_path(p, if is_white { gpui_kit::black().opacity(0.75) } else { gpui_kit::white().opacity(0.9) });
+                        window.paint_path(
+                            p,
+                            if is_white { gpui_kit::black().opacity(0.75) } else { gpui_kit::white().opacity(0.9) },
+                        );
                     }
                 }
             },
@@ -361,7 +434,10 @@ impl DisplayPanel {
             .border_1()
             .border_color(color::border())
             .cursor_ew_resize()
-            .on_mouse_down(MouseButton::Left, cx.listener(move |this, e: &MouseDownEvent, _, cx| this.on_hist_down(c, e, cx)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, e: &MouseDownEvent, _, cx| this.on_hist_down(c, e, cx)),
+            )
             .child(plot)
     }
 
@@ -390,9 +466,21 @@ impl DisplayPanel {
             .filter_map(|id| {
                 let n = s.doc.graph.node(id)?;
                 Some(match &n.kind {
-                    NodeKind::Op { op, enabled } => (id.clone(), op.title().to_string(), summary(op), family_icon(op.family()), *enabled),
-                    NodeKind::Script { path, .. } => (id.clone(), std::path::Path::new(path).file_name().map_or(path.clone(), |f| f.to_string_lossy().into_owned()), "script".into(), IconName::SquareTerminal, true),
-                    NodeKind::Model { model, enabled, .. } => (id.clone(), model.clone(), "model".into(), IconName::BrainCircuit, *enabled),
+                    NodeKind::Op { op, enabled } => {
+                        (id.clone(), op.title().to_string(), summary(op), family_icon(op.family()), *enabled)
+                    }
+                    NodeKind::Script { path, .. } => (
+                        id.clone(),
+                        std::path::Path::new(path)
+                            .file_name()
+                            .map_or(path.clone(), |f| f.to_string_lossy().into_owned()),
+                        "script".into(),
+                        IconName::SquareTerminal,
+                        true,
+                    ),
+                    NodeKind::Model { model, enabled, .. } => {
+                        (id.clone(), model.clone(), "model".into(), IconName::BrainCircuit, *enabled)
+                    }
                     _ => return None,
                 })
             })
@@ -433,7 +521,9 @@ impl DisplayPanel {
             .gap(px(theme::SM))
             .items_center()
             .child(div().flex_none().size(px(10.)).rounded_full().bg(theme::rgb8(ch.color)))
-            .child(div().flex_1().min_w_0().truncate().text_sm().font_weight(FontWeight::SEMIBOLD).child(ch.label.clone()))
+            .child(
+                div().flex_1().min_w_0().truncate().text_sm().font_weight(FontWeight::SEMIBOLD).child(ch.label.clone()),
+            )
             .child(div().flex_none().text_xs().font_family("monospace").text_color(color::text_muted()).child(hex));
         let me = cx.entity().downgrade();
         let tabs = page_tabs(
@@ -448,7 +538,8 @@ impl DisplayPanel {
             },
         );
         // Colour: the wheel
-        let colour = v_flex().gap(px(theme::SM)).children(wheel_open.map(|w| h_flex().w_full().justify_center().child(w)));
+        let colour =
+            v_flex().gap(px(theme::SM)).children(wheel_open.map(|w| h_flex().w_full().justify_center().child(w)));
         // Levels: Log/Lin toggle + Auto, upgraded histogram with gamma curve & handles, scrubbable black/white, gamma slider
         let hist_log = self.hist_log;
         let span = (range.1 - range.0).max(1e-6);
@@ -472,7 +563,14 @@ impl DisplayPanel {
                             })),
                     )
                     .child(div().flex_1())
-                    .child(Button::new(SharedString::from(format!("ch-auto-{c}"))).ghost().xsmall().label("Auto").tooltip("Black and white points from the 0.1–99.8 % percentiles").on_click(auto)),
+                    .child(
+                        Button::new(SharedString::from(format!("ch-auto-{c}")))
+                            .ghost()
+                            .xsmall()
+                            .label("Auto")
+                            .tooltip("Black and white points from the 0.1–99.8 % percentiles")
+                            .on_click(auto),
+                    ),
             )
             .child(self.histogram(c, hist, &ch, range, cx))
             .child(
@@ -502,58 +600,74 @@ impl DisplayPanel {
             )
             .child(row("Gamma", {
                 let (store, id, ch) = (store.clone(), id.clone(), ch.clone());
-                slider(format!("ch-gamma-{c}"), ch.gamma, (0.2, 3.0), |v| format!("{v:.2}"), move |v, done, _, cx| {
-                    let d = ChannelDoc { gamma: v, ..ch.clone() };
-                    let id = id.clone();
-                    store.update(cx, |s, cx| {
-                        s.set_channel_live(&id, c, d, cx);
-                        if done {
-                            s.commit_live(cx);
-                        }
-                    });
-                })
+                slider(
+                    format!("ch-gamma-{c}"),
+                    ch.gamma,
+                    (0.2, 3.0),
+                    |v| format!("{v:.2}"),
+                    move |v, done, _, cx| {
+                        let d = ChannelDoc { gamma: v, ..ch.clone() };
+                        let id = id.clone();
+                        store.update(cx, |s, cx| {
+                            s.set_channel_live(&id, c, d, cx);
+                            if done {
+                                s.commit_live(cx);
+                            }
+                        });
+                    },
+                )
             }));
         // M3 Expressive Split Button: left half opens the non-blocking Visual Strip in 1 click,
         // right chevron opens the categorized op menu for power users.
         let (st_add, img_add, view_add) = (store.clone(), img.id.clone(), view.clone());
-        let menu_chevron = Button::new("proc-add").ghost().xsmall().icon(Icon::new(IconName::ChevronDown)).tooltip("Browse all operations by category").dropdown_menu(move |menu: PopupMenu, window, cx| {
-            let mut m = menu;
-            for cat in operations() {
-                let (st, image, view) = (st_add.clone(), img_add.clone(), view_add.clone());
-                let items: Vec<_> = cat.items.into_iter().filter_map(|it| match it.template {
-                    Template::Op(op) => Some((it.label, op)),
-                    _ => None,
-                }).collect();
-                if items.is_empty() {
-                    continue;
-                }
-                let icon = cat.icon;
-                m = m.submenu(cat.name, window, cx, move |mut sub, _, _| {
-                    for (label, op) in &items {
-                        let (st, image, view, op_click, op_hov) = (st.clone(), image.clone(), view.clone(), op.clone(), op.clone());
-                        let st_menu = st.clone();
-                        sub = sub.item(crate::ui::op_gallery::op_menu_item(
-                            format!("disp-op-{}", op_hov.tag()),
-                            label.clone(),
-                            icon,
-                            op_hov,
-                            st_menu,
-                            move |_, cx| {
-                                let (op, image, view) = (op_click.clone(), image.clone(), view.clone());
-                                st.update(cx, |s, cx| {
-                                    let title = op.title();
-                                    if s.execute(Command::ApplyOp { op, view, image, channel: c }, cx).is_ok() {
-                                        s.set_status(format!("{title} added to this channel's processing"), cx);
-                                    }
-                                });
-                            },
-                        ));
+        let menu_chevron = Button::new("proc-add")
+            .ghost()
+            .xsmall()
+            .icon(Icon::new(IconName::ChevronDown))
+            .tooltip("Browse all operations by category")
+            .dropdown_menu(move |menu: PopupMenu, window, cx| {
+                let mut m = menu;
+                for cat in operations() {
+                    let (st, image, view) = (st_add.clone(), img_add.clone(), view_add.clone());
+                    let items: Vec<_> = cat
+                        .items
+                        .into_iter()
+                        .filter_map(|it| match it.template {
+                            Template::Op(op) => Some((it.label, op)),
+                            _ => None,
+                        })
+                        .collect();
+                    if items.is_empty() {
+                        continue;
                     }
-                    sub
-                });
-            }
-            m
-        });
+                    let icon = cat.icon;
+                    m = m.submenu(cat.name, window, cx, move |mut sub, _, _| {
+                        for (label, op) in &items {
+                            let (st, image, view, op_click, op_hov) =
+                                (st.clone(), image.clone(), view.clone(), op.clone(), op.clone());
+                            let st_menu = st.clone();
+                            sub = sub.item(crate::ui::op_gallery::op_menu_item(
+                                format!("disp-op-{}", op_hov.tag()),
+                                label.clone(),
+                                icon,
+                                op_hov,
+                                st_menu,
+                                move |_, cx| {
+                                    let (op, image, view) = (op_click.clone(), image.clone(), view.clone());
+                                    st.update(cx, |s, cx| {
+                                        let title = op.title();
+                                        if s.execute(Command::ApplyOp { op, view, image, channel: c }, cx).is_ok() {
+                                            s.set_status(format!("{title} added to this channel's processing"), cx);
+                                        }
+                                    });
+                                },
+                            ));
+                        }
+                        sub
+                    });
+                }
+                m
+            });
         let st_gal = store.clone();
         let split_add = h_flex()
             .items_center()
@@ -569,15 +683,14 @@ impl DisplayPanel {
                     .icon(Icon::new(IconName::Sparkles))
                     .label("Visual strip")
                     .tooltip("Open the live non-blocking Visual Effect Strip over the canvas")
-                    .on_click(move |_, _, cx| st_gal.update(cx, |_, cx| cx.emit(crate::data::store::AppEvent::OpenOpGallery))),
+                    .on_click(move |_, _, cx| {
+                        st_gal.update(cx, |_, cx| cx.emit(crate::data::store::AppEvent::OpenOpGallery))
+                    }),
             )
             .child(div().w(px(1.)).h(px(14.)).bg(color::border()))
             .child(menu_chevron);
-        let proc_bar = h_flex()
-            .gap(px(theme::XS))
-            .child(split_add)
-            .child(div().flex_1())
-            .children(view_style.clone().zip(view.clone()).map(|((name, style), vid)| {
+        let proc_bar = h_flex().gap(px(theme::XS)).child(split_add).child(div().flex_1()).children(
+            view_style.clone().zip(view.clone()).map(|((name, style), vid)| {
                 let (a, b) = (store.clone(), store.clone());
                 let (n1, n2, s1, s2, v1, v2) = (name.clone(), name, style.clone(), style.clone(), vid.clone(), vid);
                 h_flex()
@@ -585,21 +698,31 @@ impl DisplayPanel {
                     .p(px(2.))
                     .rounded(px(6.))
                     .bg(color::control())
-                    .child(Button::new("proc-processed").ghost().xsmall().label("Processed").selected(style.visible).on_click(move |_, _, cx| {
-                        let style = ViewStyle { visible: true, ..s1.clone() };
-                        let (id, name) = (v1.clone(), n1.clone());
-                        a.update(cx, |s, cx| {
-                            let _ = s.execute(Command::SetView { id, name, style }, cx);
-                        });
-                    }))
-                    .child(Button::new("proc-raw").ghost().xsmall().label("Raw").selected(!style.visible).on_click(move |_, _, cx| {
-                        let style = ViewStyle { visible: false, ..s2.clone() };
-                        let (id, name) = (v2.clone(), n2.clone());
-                        b.update(cx, |s, cx| {
-                            let _ = s.execute(Command::SetView { id, name, style }, cx);
-                        });
-                    }))
-            }));
+                    .child(
+                        Button::new("proc-processed")
+                            .ghost()
+                            .xsmall()
+                            .label("Processed")
+                            .selected(style.visible)
+                            .on_click(move |_, _, cx| {
+                                let style = ViewStyle { visible: true, ..s1.clone() };
+                                let (id, name) = (v1.clone(), n1.clone());
+                                a.update(cx, |s, cx| {
+                                    let _ = s.execute(Command::SetView { id, name, style }, cx);
+                                });
+                            }),
+                    )
+                    .child(Button::new("proc-raw").ghost().xsmall().label("Raw").selected(!style.visible).on_click(
+                        move |_, _, cx| {
+                            let style = ViewStyle { visible: false, ..s2.clone() };
+                            let (id, name) = (v2.clone(), n2.clone());
+                            b.update(cx, |s, cx| {
+                                let _ = s.execute(Command::SetView { id, name, style }, cx);
+                            });
+                        },
+                    ))
+            }),
+        );
         // M3 Expressive "What's next?" tonal card with hover Before <-> After live preview
         let last_op = {
             let s = self.store.read(cx);
@@ -708,60 +831,94 @@ impl DisplayPanel {
                     let _ = s.execute(Command::SetClass { class }, cx);
                 });
             }))
-            .child(Button::new("class-custom").ghost().xsmall().icon(Icon::new(IconName::Palette)).tooltip("Any colour").selected(wheel_open.is_some()).on_click(cx.listener(move |this, _, _, cx| this.toggle_wheel(wk.clone(), rgb, cx))));
+            .child(
+                Button::new("class-custom")
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(IconName::Palette))
+                    .tooltip("Any colour")
+                    .selected(wheel_open.is_some())
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_wheel(wk.clone(), rgb, cx))),
+            );
         let opacity_key = format!("{key}/opacity");
         let shown = self.shown(&opacity_key, class.opacity);
         let (st_op, cls_op, me) = (store.clone(), class.clone(), cx.entity().downgrade());
-        let (st_vis, cls_vis, st_draw, name_draw, st_fill) = (store.clone(), class.clone(), store.clone(), class.name.clone(), store);
+        let (st_vis, cls_vis, st_draw, name_draw, st_fill) =
+            (store.clone(), class.clone(), store.clone(), class.name.clone(), store);
         v_flex()
             .gap(px(theme::MD))
             .child(
                 h_flex()
                     .gap(px(theme::SM))
-                    .child(Checkbox::new("class-visible").checked(class.visible).tooltip("Shown").on_click(move |on: &bool, _, cx| {
-                        let class = ClassDoc { visible: *on, ..cls_vis.clone() };
-                        st_vis.update(cx, |s, cx| {
-                            let _ = s.execute(Command::SetClass { class }, cx);
-                        });
-                    }))
+                    .child(Checkbox::new("class-visible").checked(class.visible).tooltip("Shown").on_click(
+                        move |on: &bool, _, cx| {
+                            let class = ClassDoc { visible: *on, ..cls_vis.clone() };
+                            st_vis.update(cx, |s, cx| {
+                                let _ = s.execute(Command::SetClass { class }, cx);
+                            });
+                        },
+                    ))
                     .child(swatch(class.color, 20.))
-                    .child(div().flex_1().min_w_0().text_sm().font_weight(FontWeight::SEMIBOLD).child(class.name.clone()))
+                    .child(
+                        div().flex_1().min_w_0().text_sm().font_weight(FontWeight::SEMIBOLD).child(class.name.clone()),
+                    )
                     .child(div().text_xs().text_color(color::text_muted()).child(format!("{count} shape(s)"))),
             )
             .child(presets)
             .children(wheel_open.map(|w| h_flex().w_full().justify_center().child(w)))
             .child(row(
                 "Opacity",
-                slider(opacity_key.clone(), shown, (0.0, 1.0), |v| format!("{:.0} %", v * 100.0), move |v, done, _, cx| {
-                    let ok = opacity_key.clone();
-                    let _ = me.update(cx, |p, cx| {
-                        p.sliding = (!done).then(|| (ok, v));
-                        cx.notify();
-                    });
-                    if done {
-                        let class = ClassDoc { opacity: v, ..cls_op.clone() };
-                        st_op.update(cx, |s, cx| {
-                            let _ = s.execute(Command::SetClass { class }, cx);
+                slider(
+                    opacity_key.clone(),
+                    shown,
+                    (0.0, 1.0),
+                    |v| format!("{:.0} %", v * 100.0),
+                    move |v, done, _, cx| {
+                        let ok = opacity_key.clone();
+                        let _ = me.update(cx, |p, cx| {
+                            p.sliding = (!done).then(|| (ok, v));
+                            cx.notify();
                         });
-                    }
-                }),
+                        if done {
+                            let class = ClassDoc { opacity: v, ..cls_op.clone() };
+                            st_op.update(cx, |s, cx| {
+                                let _ = s.execute(Command::SetClass { class }, cx);
+                            });
+                        }
+                    },
+                ),
             ))
             .child(
                 h_flex()
                     .gap(px(theme::SM))
-                    .child(Checkbox::new("class-fill").checked(fill_on).label("Fill regions").on_click(move |_, _, cx| st_fill.update(cx, |s, cx| s.update_tool(|t| t.fill_annotations = !t.fill_annotations, cx))))
+                    .child(Checkbox::new("class-fill").checked(fill_on).label("Fill regions").on_click(
+                        move |_, _, cx| {
+                            st_fill.update(cx, |s, cx| s.update_tool(|t| t.fill_annotations = !t.fill_annotations, cx))
+                        },
+                    ))
                     .child(div().flex_1())
-                    .child(Button::new("class-draw").small().when(drawing, |b| b.ghost()).when(!drawing, |b| b.outline()).icon(Icon::new(IconName::Pencil)).label(if drawing { "Drawing with it" } else { "Draw with it" }).disabled(drawing).on_click(move |_, _, cx| {
-                        let n = name_draw.clone();
-                        st_draw.update(cx, |s, cx| s.update_tool(|t| t.class = n, cx));
-                    })),
+                    .child(
+                        Button::new("class-draw")
+                            .small()
+                            .when(drawing, |b| b.ghost())
+                            .when(!drawing, |b| b.outline())
+                            .icon(Icon::new(IconName::Pencil))
+                            .label(if drawing { "Drawing with it" } else { "Draw with it" })
+                            .disabled(drawing)
+                            .on_click(move |_, _, cx| {
+                                let n = name_draw.clone();
+                                st_draw.update(cx, |s, cx| s.update_tool(|t| t.class = n, cx));
+                            }),
+                    ),
             )
             .into_any_element()
     }
 
     fn view_editor(&mut self, id: &str, cx: &mut Context<Self>) -> AnyElement {
         let s = self.store.read(cx);
-        let Some(NodeKind::View { name, style }) = s.doc.graph.node(id).map(|n| n.kind.clone()) else { return hint("That result is gone.") };
+        let Some(NodeKind::View { name, style }) = s.doc.graph.node(id).map(|n| n.kind.clone()) else {
+            return hint("That result is gone.");
+        };
         let port = s.doc.graph.input(id, 0).and_then(|i| s.doc.graph.node(i)).and_then(|n| n.kind.output());
         let store = self.store.clone();
         let set = {
@@ -799,10 +956,12 @@ impl DisplayPanel {
                     let set = set.clone();
                     let lut = crate::data::results::lut(m);
                     // A strip of the map, then its name
-                    let strip = h_flex().w(px(48.)).h(px(10.)).rounded(px(2.)).overflow_hidden().children((0..12).map(move |i| {
-                        let [r, g, b] = lut.sample_rgb(i as f32 / 11.0);
-                        div().flex_1().h_full().bg(theme::rgb8([r, g, b]))
-                    }));
+                    let strip = h_flex().w(px(48.)).h(px(10.)).rounded(px(2.)).overflow_hidden().children((0..12).map(
+                        move |i| {
+                            let [r, g, b] = lut.sample_rgb(i as f32 / 11.0);
+                            div().flex_1().h_full().bg(theme::rgb8([r, g, b]))
+                        },
+                    ));
                     chips = chips.child(
                         v_flex()
                             .id(SharedString::from(format!("view-lut-{m}")))
@@ -819,7 +978,11 @@ impl DisplayPanel {
                 }
                 chips.into_any_element()
             }
-            _ => div().text_xs().text_color(color::text_muted()).child("Labels: each object in its own colour.").into_any_element(),
+            _ => div()
+                .text_xs()
+                .text_color(color::text_muted())
+                .child("Labels: each object in its own colour.")
+                .into_any_element(),
         };
         let key = format!("view:{id}/opacity");
         let shown = self.shown(&key, style.opacity);
@@ -831,26 +994,36 @@ impl DisplayPanel {
             .child(
                 h_flex()
                     .gap(px(theme::SM))
-                    .child(Checkbox::new("view-visible").checked(style.visible).tooltip("Drawn over the image").on_click(move |on: &bool, _, cx| {
-                        let on = *on;
-                        set_vis(&move |st: &mut ViewStyle| st.visible = on, cx)
-                    }))
+                    .child(
+                        Checkbox::new("view-visible").checked(style.visible).tooltip("Drawn over the image").on_click(
+                            move |on: &bool, _, cx| {
+                                let on = *on;
+                                set_vis(&move |st: &mut ViewStyle| st.visible = on, cx)
+                            },
+                        ),
+                    )
                     .child(div().flex_1().min_w_0().text_sm().font_weight(FontWeight::SEMIBOLD).child(name))
                     .child(div().text_xs().text_color(color::text_muted()).child(port.map_or("—", PortType::name))),
             )
             .child(colours)
             .child(row(
                 "Opacity",
-                slider(key.clone(), shown, (0.0, 1.0), |v| format!("{:.0} %", v * 100.0), move |v, done, _, cx| {
-                    let k = key.clone();
-                    let _ = me.update(cx, |p, cx| {
-                        p.sliding = (!done).then(|| (k, v));
-                        cx.notify();
-                    });
-                    if done {
-                        set_op(&move |st: &mut ViewStyle| st.opacity = v, cx);
-                    }
-                }),
+                slider(
+                    key.clone(),
+                    shown,
+                    (0.0, 1.0),
+                    |v| format!("{:.0} %", v * 100.0),
+                    move |v, done, _, cx| {
+                        let k = key.clone();
+                        let _ = me.update(cx, |p, cx| {
+                            p.sliding = (!done).then(|| (k, v));
+                            cx.notify();
+                        });
+                        if done {
+                            set_op(&move |st: &mut ViewStyle| st.opacity = v, cx);
+                        }
+                    },
+                ),
             ))
             .into_any_element()
     }
@@ -863,7 +1036,12 @@ impl DisplayPanel {
             NodeKind::Op { op, enabled } => {
                 let commit: Commit = {
                     let (store, id) = (store.clone(), id.to_string());
-                    Rc::new(move |op, cx| store.update(cx, |s, cx| s.execute(Command::SetOp { id: id.clone(), op }, cx)).map(|_| ()).map_err(|e| e.to_string()))
+                    Rc::new(move |op, cx| {
+                        store
+                            .update(cx, |s, cx| s.execute(Command::SetOp { id: id.clone(), op }, cx))
+                            .map(|_| ())
+                            .map_err(|e| e.to_string())
+                    })
                 };
                 self.params.update(cx, |p, cx| p.set_op(id, op, commit, window, cx));
                 let (st, id2, on) = (store, id.to_string(), *enabled);
@@ -876,7 +1054,15 @@ impl DisplayPanel {
                             .gap(px(theme::SM))
                             .items_center()
                             .child(Icon::new(family_icon(op.family())).small())
-                            .child(div().flex_1().min_w_0().truncate().text_sm().font_weight(FontWeight::SEMIBOLD).child(op.title()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(op.title()),
+                            )
                             .child(
                                 Button::new("step-docs")
                                     .ghost()
@@ -888,12 +1074,14 @@ impl DisplayPanel {
                             ),
                     )
                     .child(div().text_xs().text_color(color::text_muted()).child(desc))
-                    .child(Checkbox::new("step-on").checked(on).label("On (off: passes its input through)").on_click(move |v: &bool, _, cx| {
-                        let (id, enabled) = (id2.clone(), *v);
-                        st.update(cx, |s, cx| {
-                            let _ = s.execute(Command::EnableNode { id, enabled }, cx);
-                        });
-                    }))
+                    .child(Checkbox::new("step-on").checked(on).label("On (off: passes its input through)").on_click(
+                        move |v: &bool, _, cx| {
+                            let (id, enabled) = (id2.clone(), *v);
+                            st.update(cx, |s, cx| {
+                                let _ = s.execute(Command::EnableNode { id, enabled }, cx);
+                            });
+                        },
+                    ))
                     .child(self.params.clone())
                     .into_any_element()
             }
@@ -902,7 +1090,18 @@ impl DisplayPanel {
                 v_flex()
                     .gap(px(theme::SM))
                     .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(id.to_string()))
-                    .child(Button::new("step-open-pipeline").outline().small().icon(Icon::new(IconName::Workflow)).label("Edit in Pipeline").on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_workspace(crate::navigation::route::Workspace::Pipeline, cx))))
+                    .child(
+                        Button::new("step-open-pipeline")
+                            .outline()
+                            .small()
+                            .icon(Icon::new(IconName::Workflow))
+                            .label("Edit in Pipeline")
+                            .on_click(move |_, _, cx| {
+                                st.update(cx, |s, cx| {
+                                    s.set_workspace(crate::navigation::route::Workspace::Pipeline, cx)
+                                })
+                            }),
+                    )
                     .into_any_element()
             }
         }
@@ -919,29 +1118,30 @@ impl DisplayPanel {
         let is_volume = s.active_pyramid().is_some_and(|p| p.is_volume());
         let store = self.store.clone();
         let img_id = img.id.clone();
-        let apply = |id: &'static str, icon: IconName, title: &'static str, sub: &'static str, op: lucem_operations::Op| {
-            let (st, img_id) = (store.clone(), img_id.clone());
-            Button::new(id)
-                .ghost()
-                .small()
-                .w_full()
-                .justify_start()
-                .icon(Icon::new(icon))
-                .label(title)
-                .tooltip(sub)
-                .on_click(move |_, _, cx| {
-                    let (op, image) = (op.clone(), img_id.clone());
-                    st.update(cx, |s, cx| {
-                        let (_, view) = s.doc.graph.channel_chain(&image, 0);
-                        let name = op.title();
-                        if s.execute(Command::ApplyOp { op, view, image, channel: 0 }, cx).is_ok() {
-                            s.select_layer("channel:0".into(), false, cx);
-                            s.set_status(format!("{name} applied to channel 0"), cx);
-                        }
-                    });
-                })
-                .into_any_element()
-        };
+        let apply =
+            |id: &'static str, icon: IconName, title: &'static str, sub: &'static str, op: lucem_operations::Op| {
+                let (st, img_id) = (store.clone(), img_id.clone());
+                Button::new(id)
+                    .ghost()
+                    .small()
+                    .w_full()
+                    .justify_start()
+                    .icon(Icon::new(icon))
+                    .label(title)
+                    .tooltip(sub)
+                    .on_click(move |_, _, cx| {
+                        let (op, image) = (op.clone(), img_id.clone());
+                        st.update(cx, |s, cx| {
+                            let (_, view) = s.doc.graph.channel_chain(&image, 0);
+                            let name = op.title();
+                            if s.execute(Command::ApplyOp { op, view, image, channel: 0 }, cx).is_ok() {
+                                s.select_layer("channel:0".into(), false, cx);
+                                s.set_status(format!("{name} applied to channel 0"), cx);
+                            }
+                        });
+                    })
+                    .into_any_element()
+            };
         let mut actions: Vec<AnyElement> = Vec::new();
         if is_volume {
             let st_vol = store.clone();
@@ -955,22 +1155,58 @@ impl DisplayPanel {
                     .label("Open 3D Volume View")
                     .tooltip("Inspect this 3D stack with clipping planes and depth-cued MIP")
                     .on_click(move |_, _, cx| {
-                        st_vol.update(cx, |s, cx| s.request_view(crate::data::store::ViewRequest::Add(crate::data::store::ViewKind::Volume), cx));
+                        st_vol.update(cx, |s, cx| {
+                            s.request_view(
+                                crate::data::store::ViewRequest::Add(crate::data::store::ViewKind::Volume),
+                                cx,
+                            )
+                        });
                     })
                     .into_any_element(),
             );
-            actions.push(apply("starter-frangi", IconName::SlidersHorizontal, "Enhance vessels / neurites", "Frangi multi-scale ridge filter on channel 0", lucem_operations::Op::Frangi { sigma_min: 1.0, sigma_max: 5.0, black_ridges: false }));
+            actions.push(apply(
+                "starter-frangi",
+                IconName::SlidersHorizontal,
+                "Enhance vessels / neurites",
+                "Frangi multi-scale ridge filter on channel 0",
+                lucem_operations::Op::Frangi { sigma_min: 1.0, sigma_max: 5.0, black_ridges: false },
+            ));
         } else {
-            actions.push(apply("starter-bg", IconName::Sparkles, "Subtract background", "Rolling ball illumination correction on channel 0", lucem_operations::Op::RollingBall { radius: 25.0 }));
-            actions.push(apply("starter-li", IconName::Contrast, "Auto-threshold nuclei", "Li minimum cross-entropy segmentation on channel 0", lucem_operations::Op::LiThreshold { bins: 256 }));
+            actions.push(apply(
+                "starter-bg",
+                IconName::Sparkles,
+                "Subtract background",
+                "Rolling ball illumination correction on channel 0",
+                lucem_operations::Op::RollingBall { radius: 25.0 },
+            ));
+            actions.push(apply(
+                "starter-li",
+                IconName::Contrast,
+                "Auto-threshold nuclei",
+                "Li minimum cross-entropy segmentation on channel 0",
+                lucem_operations::Op::LiThreshold { bins: 256 },
+            ));
         }
-        actions.push(apply("starter-blur", IconName::SlidersHorizontal, "Denoise & smooth", "Gaussian blur (sigma 2) on channel 0", lucem_operations::Op::GaussianBlur { sigma: 2.0 }));
+        actions.push(apply(
+            "starter-blur",
+            IconName::SlidersHorizontal,
+            "Denoise & smooth",
+            "Gaussian blur (sigma 2) on channel 0",
+            lucem_operations::Op::GaussianBlur { sigma: 2.0 },
+        ));
         v_flex()
             .gap(px(theme::XS))
             .child(
                 h_flex()
                     .items_center()
-                    .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("QUICK START"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(color::text_muted())
+                            .child("QUICK START"),
+                    )
                     .child(
                         Button::new("starter-dismiss")
                             .ghost()
@@ -984,7 +1220,13 @@ impl DisplayPanel {
                     ),
             )
             .children(actions)
-            .child(div().pt(px(2.)).text_xs().text_color(color::text_muted()).child("Or pick a channel below, or press F3 to search 52 GPU ops."))
+            .child(
+                div()
+                    .pt(px(2.))
+                    .text_xs()
+                    .text_color(color::text_muted())
+                    .child("Or pick a channel below, or press F3 to search 52 GPU ops."),
+            )
             .into_any_element()
     }
 }

@@ -20,5 +20,5 @@ pub mod output;
 pub mod service;
 pub mod session;
 
-pub use lucem_hist::{HistError, HistResult};
 pub use lucem::objects::{HistObject, IntensityClass, ObjectKind, Point, Polygon};
+pub use lucem_hist::{HistError, HistResult};

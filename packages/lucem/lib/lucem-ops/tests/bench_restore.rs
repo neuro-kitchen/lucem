@@ -1,17 +1,12 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::restore`, `lucem_ops::register`, and `lucem_ops::metric`.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
 use lucem_ops::{
-    metric::{psnr, ssim, Ssim},
-    register::{ilk_flow, phase_correlation, IlkFlow, PhaseCorrelation},
+    metric::{Ssim, psnr, ssim},
+    register::{IlkFlow, PhaseCorrelation, ilk_flow, phase_correlation},
     restore::{
-        bilateral, non_local_means, richardson_lucy, tv_chambolle, wiener_deconvolve, Bilateral,
-        NonLocalMeans, RichardsonLucy, TvChambolle, WienerDeconvolve,
+        Bilateral, NonLocalMeans, RichardsonLucy, TvChambolle, WienerDeconvolve, bilateral, non_local_means,
+        richardson_lucy, tv_chambolle, wiener_deconvolve,
     },
 };
 
@@ -25,15 +20,7 @@ fn bench_restore_suite(client: &Client) {
     let psf = DeviceArray::from_host(client, Shape::new([3, 3]), psf_data).unwrap();
 
     let tv_t = time_device(client, iters, || {
-        let _ = tv_chambolle(
-            client,
-            &arr,
-            &TvChambolle {
-                max_num_iter: 5,
-                ..TvChambolle::default()
-            },
-        )
-        .unwrap();
+        let _ = tv_chambolle(client, &arr, &TvChambolle { max_num_iter: 5, ..TvChambolle::default() }).unwrap();
     });
     let bil_t = time_device(client, iters, || {
         let _ = bilateral(client, &arr, &Bilateral::default()).unwrap();
@@ -42,25 +29,13 @@ fn bench_restore_suite(client: &Client) {
         let _ = non_local_means(
             client,
             &arr,
-            &NonLocalMeans {
-                patch_size: 3,
-                patch_distance: 3,
-                ..NonLocalMeans::default()
-            },
+            &NonLocalMeans { patch_size: 3, patch_distance: 3, ..NonLocalMeans::default() },
         )
         .unwrap();
     });
     let rl_t = time_device(client, iters, || {
-        let _ = richardson_lucy(
-            client,
-            &arr,
-            &psf,
-            &RichardsonLucy {
-                num_iter: 3,
-                ..RichardsonLucy::default()
-            },
-        )
-        .unwrap();
+        let _ =
+            richardson_lucy(client, &arr, &psf, &RichardsonLucy { num_iter: 3, ..RichardsonLucy::default() }).unwrap();
     });
     let wiener_t = time_device(client, iters, || {
         let _ = wiener_deconvolve(client, &arr, &psf, &WienerDeconvolve::default()).unwrap();
@@ -69,17 +44,7 @@ fn bench_restore_suite(client: &Client) {
         let _ = phase_correlation(client, &arr, &arr, &PhaseCorrelation::default()).unwrap();
     });
     let ilk_t = time_device(client, iters, || {
-        let _ = ilk_flow(
-            client,
-            &arr,
-            &arr,
-            &IlkFlow {
-                radius: 3,
-                num_warp: 2,
-                ..IlkFlow::default()
-            },
-        )
-        .unwrap();
+        let _ = ilk_flow(client, &arr, &arr, &IlkFlow { radius: 3, num_warp: 2, ..IlkFlow::default() }).unwrap();
     });
     let ssim_t = time_device(client, iters, || {
         let _ = psnr(client, &arr, &arr, Some(1.0)).unwrap();

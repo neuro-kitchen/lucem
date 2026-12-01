@@ -34,7 +34,11 @@ pub fn zyx(v: Vec<usize>, what: &str) -> PyResult<[usize; 3]> {
 }
 
 /// `data` as a NumPy array of shape `dims`.
-pub fn array_of<'py, T: numpy::Element>(py: Python<'py>, dims: &[usize], data: Vec<T>) -> PyResult<Bound<'py, PyArrayDyn<T>>> {
+pub fn array_of<'py, T: numpy::Element>(
+    py: Python<'py>,
+    dims: &[usize],
+    data: Vec<T>,
+) -> PyResult<Bound<'py, PyArrayDyn<T>>> {
     Ok(ArrayD::from_shape_vec(IxDyn(dims), data).map_err(py_err)?.into_pyarray(py))
 }
 

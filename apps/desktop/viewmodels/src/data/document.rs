@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::Context;
 
-use crate::domain::command::{apply, Changed, Command, CommandError};
+use crate::domain::command::{Changed, Command, CommandError, apply};
 use crate::domain::graph::NodeKind;
 use crate::domain::project::ProjectDoc;
 
@@ -154,13 +154,15 @@ impl Store {
                 self.sel.shapes.retain(|id| self.doc.annotations.iter().any(|a| &a.id == id));
                 // A deleted or renamed class: draw with one that exists, unselect its layer
                 if self.doc.class(&self.tool.class).is_none()
-                    && let Some(c) = self.doc.classes.iter().find(|c| c.name != crate::domain::command::MEASUREMENT) {
-                        self.tool.class = c.name.clone();
-                    }
+                    && let Some(c) = self.doc.classes.iter().find(|c| c.name != crate::domain::command::MEASUREMENT)
+                {
+                    self.tool.class = c.name.clone();
+                }
                 let classes: Vec<String> = self.doc.classes.iter().map(|c| format!("class:{}", c.name)).collect();
                 self.sel.layers.retain(|k| !k.starts_with("class:") || classes.contains(k));
                 self.results.retain(|v, _| self.doc.graph.contains(v));
-                let reads_annotations = self.doc.graph.nodes.iter().any(|n| matches!(n.kind, NodeKind::Annotations { .. }));
+                let reads_annotations =
+                    self.doc.graph.nodes.iter().any(|n| matches!(n.kind, NodeKind::Annotations { .. }));
                 if reads_annotations {
                     self.recompute(cx);
                 }
@@ -183,9 +185,10 @@ impl Store {
     /// Writes the project file when the project has a folder.
     pub(crate) fn save(&mut self) {
         if let Some(path) = &self.project_file
-            && let Err(e) = self.doc.save(path) {
-                self.status = format!("Project not saved: {e}");
-            }
+            && let Err(e) = self.doc.save(path)
+        {
+            self.status = format!("Project not saved: {e}");
+        }
     }
 
     /// The project's folder.
@@ -260,7 +263,10 @@ impl Store {
     /// Opens the session the last run kept, when there is one with something in it; whether it
     /// did. (Not when a file was asked for at start: that is opened instead.)
     pub fn restore_session(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(kept) = crate::platform::kept_session().and_then(|t| serde_json::from_str::<KeptSession>(&t).ok()) else { return false };
+        let Some(kept) = crate::platform::kept_session().and_then(|t| serde_json::from_str::<KeptSession>(&t).ok())
+        else {
+            return false;
+        };
         let Ok(doc) = ProjectDoc::from_json(&kept.doc.to_string()) else { return false };
         if doc.images.is_empty() && doc.annotations.is_empty() && doc.graph.nodes.is_empty() {
             return false;

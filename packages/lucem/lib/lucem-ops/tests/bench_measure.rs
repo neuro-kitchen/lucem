@@ -1,14 +1,9 @@
 //! Kernel vs. end-to-end benchmarks for `lucem_ops::measure`.
 
-use lucem_core::{
-    compute::bench::time_device,
-    cubecl::prelude::Client,
-    memory::DeviceArray,
-    Shape,
-};
+use lucem_core::{Shape, compute::bench::time_device, cubecl::prelude::Client, memory::DeviceArray};
 use lucem_ops::measure::{
-    blur_score, euler_number, hu_moments, label_components, marching_squares, moments, pearson_r,
-    perimeter, shannon_entropy,
+    blur_score, euler_number, hu_moments, label_components, marching_squares, moments, pearson_r, perimeter,
+    shannon_entropy,
 };
 
 fn bench_measure_suite(client: &Client) {

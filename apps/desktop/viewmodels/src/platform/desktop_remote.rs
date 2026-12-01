@@ -57,7 +57,9 @@ pub fn connection(addr: &str) -> Result<Arc<Remote>, String> {
     if let Some(r) = lock(connections()).get(addr) {
         return Ok(r.clone());
     }
-    let server = paired().into_iter().find(|s| s.addr == addr).ok_or_else(|| format!("this computer is not paired with {addr}: `lucem pair <url> <code> --certificate HEX` pairs it"))?;
+    let server = paired().into_iter().find(|s| s.addr == addr).ok_or_else(|| {
+        format!("this computer is not paired with {addr}: `lucem pair <url> <code> --certificate HEX` pairs it")
+    })?;
     let remote = Arc::new(server.connect()?);
     lock(connections()).insert(addr.to_string(), remote.clone());
     Ok(remote)
@@ -79,16 +81,31 @@ struct RemoteTiles {
 }
 
 impl TileSource for RemoteTiles {
-    fn tile(&self, level: usize, channel: usize, z: usize, tx: usize, ty: usize) -> Result<(usize, usize, Vec<f32>), String> {
+    fn tile(
+        &self,
+        level: usize,
+        channel: usize,
+        z: usize,
+        tx: usize,
+        ty: usize,
+    ) -> Result<(usize, usize, Vec<f32>), String> {
         let l = self.levels.get(level).ok_or_else(|| format!("no level {level}"))?;
         let (x0, y0) = (tx * l.tile_w, ty * l.tile_h);
         if x0 >= l.width || y0 >= l.height {
             return Err(format!("tile {tx},{ty} is outside level {level}"));
         }
         let (w, h) = ((l.width - x0).min(l.tile_w), (l.height - y0).min(l.tile_h));
-        let request = Request::SourceRange { path: self.path.clone(), array: format!("{level}/{channel}"), start: vec![z as u64, y0 as u64, x0 as u64], size: vec![1, h as u64, w as u64], compression: String::new() };
+        let request = Request::SourceRange {
+            path: self.path.clone(),
+            array: format!("{level}/{channel}"),
+            start: vec![z as u64, y0 as u64, x0 as u64],
+            size: vec![1, h as u64, w as u64],
+            compression: String::new(),
+        };
         match self.remote.call(&caller(), request).map_err(|e| e.to_string())? {
-            Answer::Region { data, .. } => Ok((w, h, data.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())),
+            Answer::Region { data, .. } => {
+                Ok((w, h, data.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()))
+            }
             other => Err(format!("unexpected answer to a tile: {other:?}")),
         }
     }
@@ -96,7 +113,8 @@ impl TileSource for RemoteTiles {
 
 /// Opens `lucem://<addr>/<path>` (blocking).
 pub fn open(name: &str) -> Result<Pyramid, String> {
-    let (addr, path) = split_remote(name).ok_or_else(|| format!("{name}: not a served image (lucem://host:port/path)"))?;
+    let (addr, path) =
+        split_remote(name).ok_or_else(|| format!("{name}: not a served image (lucem://host:port/path)"))?;
     let remote = connection(addr)?;
     let described = remote.call(&caller(), Request::SourceDescribe { path: path.into() }).map_err(|e| {
         // A dropped connection is made again next time
@@ -107,13 +125,24 @@ pub fn open(name: &str) -> Result<Pyramid, String> {
         Answer::Described { description } => description,
         other => return Err(format!("{name}: unexpected answer to source.describe: {other:?}")),
     };
-    let info: lucem::io::description::ImageInfo = serde_json::from_value(description).map_err(|e| format!("{name}: {e}"))?;
+    let info: lucem::io::description::ImageInfo =
+        serde_json::from_value(description).map_err(|e| format!("{name}: {e}"))?;
     if info.levels.is_empty() {
         return Err(format!("{name}: no levels"));
     }
     let (levels, channels) = lucem::io::description::pyramid_parts(&info);
     let source = Arc::new(RemoteTiles { remote, path: path.into(), levels: levels.clone() });
-    Pyramid::from_source(info.name.clone(), Some(PathBuf::from(remote_name(addr, path))), levels, channels, info.pixel_size_um, info.z_spacing_um, info.dtype.clone(), source).map_err(|e| e.to_string())
+    Pyramid::from_source(
+        info.name.clone(),
+        Some(PathBuf::from(remote_name(addr, path))),
+        levels,
+        channels,
+        info.pixel_size_um,
+        info.z_spacing_um,
+        info.dtype.clone(),
+        source,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// Asks every paired runtime for its images (blocking); a summary of what was found.

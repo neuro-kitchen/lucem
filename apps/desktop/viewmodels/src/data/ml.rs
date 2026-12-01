@@ -80,7 +80,15 @@ impl MlState {
     pub fn nucleus_models(&self) -> Vec<(String, lucem_ml::ModelInfo)> {
         self.plugins
             .iter()
-            .flat_map(|p| p.models.iter().filter(|m| m.task == lucem_ml::Task::Segmentation && m.domains.iter().any(|d| d == "histology" || d == "fluorescence")).map(move |m| (p.program.clone(), m.clone())))
+            .flat_map(|p| {
+                p.models
+                    .iter()
+                    .filter(|m| {
+                        m.task == lucem_ml::Task::Segmentation
+                            && m.domains.iter().any(|d| d == "histology" || d == "fluorescence")
+                    })
+                    .map(move |m| (p.program.clone(), m.clone()))
+            })
             .collect()
     }
 
@@ -89,7 +97,11 @@ impl MlState {
     pub fn nucleus_models_for(&self, brightfield: bool) -> Vec<(String, lucem_ml::ModelInfo)> {
         self.nucleus_models()
             .into_iter()
-            .filter(|(_, m)| m.domains.iter().any(|d| if brightfield { d == "histology" || d == "brightfield" } else { d == "fluorescence" }))
+            .filter(|(_, m)| {
+                m.domains
+                    .iter()
+                    .any(|d| if brightfield { d == "histology" || d == "brightfield" } else { d == "fluorescence" })
+            })
             .collect()
     }
 
@@ -105,13 +117,25 @@ impl MlState {
                 }
             }
         }
-        self.plugins.iter().find_map(|p| p.models.iter().filter(interactive).find(|m| m.default).or_else(|| p.models.iter().find(interactive)).map(|m| pick(p, m)))
+        self.plugins.iter().find_map(|p| {
+            p.models
+                .iter()
+                .filter(interactive)
+                .find(|m| m.default)
+                .or_else(|| p.models.iter().find(interactive))
+                .map(|m| pick(p, m))
+        })
     }
 }
 
 /// Runs `req` on `program`'s server (starting it if needed, or again on the app's runtime when it
 /// runs on another); `progress` sees its progress.
-pub fn request(server: &Server, program: &str, req: &Request, progress: &mut dyn FnMut(&str, Option<f32>)) -> Result<serde_json::Value, String> {
+pub fn request(
+    server: &Server,
+    program: &str,
+    req: &Request,
+    progress: &mut dyn FnMut(&str, Option<f32>),
+) -> Result<serde_json::Value, String> {
     let mut slot = crate::platform::lock(server);
     let p = PluginProcess::ensure(&mut slot, program)?;
     let r = p.request(req, progress);
@@ -142,21 +166,33 @@ pub struct SegmentJob {
 
 /// Sends the job, reads the best mask and traces it into level-0 regions (pieces under 5 % of
 /// the largest are dropped); the model's score.
-pub fn segment(server: &Server, program: &str, model: &str, job: &SegmentJob, progress: &mut dyn FnMut(&str, Option<f32>)) -> Result<(Vec<Shape>, f32, SegmentResult), String> {
+pub fn segment(
+    server: &Server,
+    program: &str,
+    model: &str,
+    job: &SegmentJob,
+    progress: &mut dyn FnMut(&str, Option<f32>),
+) -> Result<(Vec<Shape>, f32, SegmentResult), String> {
     let dir = std::env::temp_dir().join(format!("lucem-sam-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let image = dir.join("region.rgb");
     std::fs::write(&image, &job.rgb).map_err(|e| e.to_string())?;
     let req = Request::Segment {
         model: model.to_string(),
-        image: RasterRef { path: image.to_string_lossy().into_owned(), width: job.width, height: job.height, channels: 3 },
+        image: RasterRef {
+            path: image.to_string_lossy().into_owned(),
+            width: job.width,
+            height: job.height,
+            channels: 3,
+        },
         image_key: job.key.clone(),
         prompts: job.prompts.clone(),
         multimask: false,
         out_dir: dir.to_string_lossy().into_owned(),
     };
     let value = request(server, program, &req, progress)?;
-    let result: SegmentResult = serde_json::from_value(value).map_err(|e| format!("the plugin's answer does not read: {e}"))?;
+    let result: SegmentResult =
+        serde_json::from_value(value).map_err(|e| format!("the plugin's answer does not read: {e}"))?;
     let best = result.masks.first().ok_or("the model gave no mask")?;
     let bytes = std::fs::read(&best.raster.path).map_err(|e| e.to_string())?;
     let (w, h) = (best.raster.width as usize, best.raster.height as usize);
@@ -204,7 +240,15 @@ fn region_box(shapes: &[Shape], job: &SegmentJob) -> Option<[f32; 4]> {
 /// below: each plane is prompted with the box of the one before it (10 % larger), and the run
 /// stops where the model's score falls under [`MIN_Z_SCORE`], the mask empties, or its box grows
 /// or shrinks more than three times. Returns the regions of each plane (level-0 plane, shapes).
-pub fn carry_through_z(server: &Server, program: &str, model: &str, job: &SegmentJob, first: &[Shape], run: &ZRun, progress: &mut dyn FnMut(usize)) -> Result<Vec<(usize, Vec<Shape>)>, String> {
+pub fn carry_through_z(
+    server: &Server,
+    program: &str,
+    model: &str,
+    job: &SegmentJob,
+    first: &[Shape],
+    run: &ZRun,
+    progress: &mut dyn FnMut(usize),
+) -> Result<Vec<(usize, Vec<Shape>)>, String> {
     let start = region_box(first, job).ok_or("the first plane gave no region")?;
     let (w, h) = (job.width as usize, job.height as usize);
     let area = |b: &[f32; 4]| ((b[2] - b[0]) * (b[3] - b[1])).max(1.0);
@@ -219,12 +263,24 @@ pub fn carry_through_z(server: &Server, program: &str, model: &str, job: &Segmen
             for (c, d) in &run.displays {
                 planes.push((run.reader.read_region(run.level, plane, *c, run.x0, run.y0, w, h)?, *d));
             }
-            let refs: Vec<(&[f32], lucem_view::ChannelDisplay)> = planes.iter().map(|(p, d)| (p.as_slice(), *d)).collect();
+            let refs: Vec<(&[f32], lucem_view::ChannelDisplay)> =
+                planes.iter().map(|(p, d)| (p.as_slice(), *d)).collect();
             let bgra = lucem_view::composite_bgra(&refs, w * h);
             let pad = 0.1 * (bx[2] - bx[0]).max(bx[3] - bx[1]);
-            let prompt = Prompt::Box { x0: (bx[0] - pad).max(0.0), y0: (bx[1] - pad).max(0.0), x1: (bx[2] + pad).min(w as f32), y1: (bx[3] + pad).min(h as f32) };
+            let prompt = Prompt::Box {
+                x0: (bx[0] - pad).max(0.0),
+                y0: (bx[1] - pad).max(0.0),
+                x1: (bx[2] + pad).min(w as f32),
+                y1: (bx[3] + pad).min(h as f32),
+            };
             let z = (plane as f64 * run.z_downsample).round() as usize;
-            let next = SegmentJob { rgb: bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]).collect(), prompts: vec![prompt], key: format!("{}-z{plane}", job.key), z: Some(z), ..job.clone() };
+            let next = SegmentJob {
+                rgb: bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]).collect(),
+                prompts: vec![prompt],
+                key: format!("{}-z{plane}", job.key),
+                z: Some(z),
+                ..job.clone()
+            };
             let Ok((shapes, score, _)) = segment(server, program, model, &next, &mut |_, _| {}) else { break };
             let Some(nb) = region_box(&shapes, &next) else { break };
             let ratio = area(&nb) / area(&bx);
@@ -243,7 +299,9 @@ pub fn carry_through_z(server: &Server, program: &str, model: &str, job: &Segmen
 
 /// A 0 / 1 mask (region pixels) as level-0 polygons; pieces under 5 % of the largest are dropped.
 pub fn mask_to_regions(mask: &[u8], w: usize, h: usize, origin: [f64; 2], ds: f64) -> Vec<Shape> {
-    let area = |p: &Vec<[f64; 2]>| p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>().abs() / 2.0;
+    let area = |p: &Vec<[f64; 2]>| {
+        p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>().abs() / 2.0
+    };
     let polys = geometry::mask_to_polygons(mask, w, h, 8);
     let largest = polys.iter().map(area).fold(0.0, f64::max);
     polys
@@ -251,7 +309,9 @@ pub fn mask_to_regions(mask: &[u8], w: usize, h: usize, origin: [f64; 2], ds: f6
         .filter(|p| area(p) >= largest * 0.05)
         .map(|p| geometry::simplify(&p, 0.75))
         .filter(|p| p.len() >= 3)
-        .map(|p| Shape::Polygon { points: p.into_iter().map(|[x, y]| [origin[0] + x * ds, origin[1] + y * ds]).collect() })
+        .map(|p| Shape::Polygon {
+            points: p.into_iter().map(|[x, y]| [origin[0] + x * ds, origin[1] + y * ds]).collect(),
+        })
         .collect()
 }
 
@@ -291,12 +351,16 @@ mod tests {
         let server: Server = Arc::new(Mutex::new(None));
         let (first, score, _) = segment(&server, &program, "sam2-hiera-tiny", &job, &mut |_, _| {}).unwrap();
         assert!(score > 0.5, "first plane: score {score}");
-        let run = ZRun { reader, level: 0, plane, depth: 32, z_downsample: 1.0, x0: 0, y0: 0, displays: vec![(0, display)] };
+        let run =
+            ZRun { reader, level: 0, plane, depth: 32, z_downsample: 1.0, x0: 0, y0: 0, displays: vec![(0, display)] };
         let planes = carry_through_z(&server, &program, "sam2-hiera-tiny", &job, &first, &run, &mut |_| {}).unwrap();
         let zs: Vec<usize> = planes.iter().map(|(z, _)| *z).collect();
         eprintln!("object at ({px}, {py_}) z {plane}: followed on planes {zs:?}");
         assert!(!zs.is_empty() && zs.len() < 31, "{zs:?}");
-        assert!(zs.iter().all(|&z| z != plane) && zs.iter().any(|&z| z > plane) && zs.iter().any(|&z| z < plane), "{zs:?}");
+        assert!(
+            zs.iter().all(|&z| z != plane) && zs.iter().any(|&z| z > plane) && zs.iter().any(|&z| z < plane),
+            "{zs:?}"
+        );
         crate::platform::lock(&server).take();
     }
 
@@ -314,13 +378,43 @@ mod tests {
         let shapes = mask_to_regions(&mask, w, h, [100.0, 50.0], 2.0);
         assert_eq!(shapes.len(), 1);
         let (x0, y0, x1, y1) = shapes[0].bounds();
-        assert!((x0 - 108.0).abs() <= 2.0 && (y0 - 54.0).abs() <= 2.0 && (x1 - 128.0).abs() <= 2.0 && (y1 - 66.0).abs() <= 2.0, "{:?}", shapes[0].bounds());
+        assert!(
+            (x0 - 108.0).abs() <= 2.0
+                && (y0 - 54.0).abs() <= 2.0
+                && (x1 - 128.0).abs() <= 2.0
+                && (y1 - 66.0).abs() <= 2.0,
+            "{:?}",
+            shapes[0].bounds()
+        );
     }
 
     #[test]
     fn the_chosen_model_wins_over_the_default() {
-        let model = |id: &str, default: bool| lucem_ml::ModelInfo { id: id.into(), name: id.into(), family: "sam".into(), task: lucem_ml::Task::InteractiveSegmentation, domains: vec![], description: String::new(), licence: "Apache-2.0".into(), paper: None, code: None, weights: vec![], installed: id == "b", default, channels: 3, parameters: None, defaults: None };
-        let plugin = PluginInfo { name: "SAM".into(), version: "0".into(), licence: "Apache-2.0".into(), runtime: lucem_ml::RuntimeStatus { ready: true, detail: String::new(), gpu: None }, models: vec![model("a", true), model("b", false)], program: "/p".into() };
+        let model = |id: &str, default: bool| lucem_ml::ModelInfo {
+            id: id.into(),
+            name: id.into(),
+            family: "sam".into(),
+            task: lucem_ml::Task::InteractiveSegmentation,
+            domains: vec![],
+            description: String::new(),
+            licence: "Apache-2.0".into(),
+            paper: None,
+            code: None,
+            weights: vec![],
+            installed: id == "b",
+            default,
+            channels: 3,
+            parameters: None,
+            defaults: None,
+        };
+        let plugin = PluginInfo {
+            name: "SAM".into(),
+            version: "0".into(),
+            licence: "Apache-2.0".into(),
+            runtime: lucem_ml::RuntimeStatus { ready: true, detail: String::new(), gpu: None },
+            models: vec![model("a", true), model("b", false)],
+            program: "/p".into(),
+        };
         let ml = MlState { plugins: vec![plugin], ..Default::default() };
         assert_eq!(ml.segmenter(None), Some(("/p".into(), "a".into(), false)));
         assert_eq!(ml.segmenter(Some("b")), Some(("/p".into(), "b".into(), true)));

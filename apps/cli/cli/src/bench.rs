@@ -36,7 +36,12 @@ impl Score {
     fn line(&self, name: &str) -> String {
         let mb = self.raw as f64 / 1e6;
         let rate = |d: Duration| if d.is_zero() { f64::INFINITY } else { mb / d.as_secs_f64() };
-        format!("{name:<16} {:>7.2}×  {:>9.0} MB/s  {:>9.0} MB/s", self.raw as f64 / self.packed.max(1) as f64, rate(self.encode), rate(self.decode))
+        format!(
+            "{name:<16} {:>7.2}×  {:>9.0} MB/s  {:>9.0} MB/s",
+            self.raw as f64 / self.packed.max(1) as f64,
+            rate(self.encode),
+            rate(self.decode)
+        )
     }
 }
 
@@ -57,7 +62,11 @@ fn sample(py: &Pyramid, level: usize, count: usize) -> Result<Vec<Values>, Strin
     for c in 0..py.channels.len() {
         for &(tx, ty) in all.iter().step_by(step).take(per_channel) {
             let t = py.read_tile(level, c, tx, ty).map_err(|e| e.to_string())?;
-            out.push(if integer && t.data.iter().all(|v| *v >= 0.0 && *v <= 65535.0 && v.fract() == 0.0) { Values::U16(t.data.iter().map(|v| *v as u16).collect()) } else { Values::F32(t.data) });
+            out.push(if integer && t.data.iter().all(|v| *v >= 0.0 && *v <= 65535.0 && v.fract() == 0.0) {
+                Values::U16(t.data.iter().map(|v| *v as u16).collect())
+            } else {
+                Values::F32(t.data)
+            });
         }
     }
     Ok(out)
@@ -70,7 +79,8 @@ pub fn bench_codecs(image: &Path, level: usize, count: usize) -> Result<String, 
     if tiles.is_empty() {
         return Err("no tiles to measure".into());
     }
-    let (mut zstd3, mut zstd_rs, mut lz4, mut pcodec) = (Score::default(), Score::default(), Score::default(), Score::default());
+    let (mut zstd3, mut zstd_rs, mut lz4, mut pcodec) =
+        (Score::default(), Score::default(), Score::default(), Score::default());
     for t in &tiles {
         let raw = t.bytes();
         // zstd, level 3 (zarr's default), C decoder and ruzstd
@@ -80,24 +90,42 @@ pub fn bench_codecs(image: &Path, level: usize, count: usize) -> Result<String, 
         if back? != raw {
             return Err("zstd did not give the tile back".into());
         }
-        zstd3 = Score { raw: zstd3.raw + raw.len(), packed: zstd3.packed + z.len(), encode: zstd3.encode + e, decode: zstd3.decode + d };
+        zstd3 = Score {
+            raw: zstd3.raw + raw.len(),
+            packed: zstd3.packed + z.len(),
+            encode: zstd3.encode + e,
+            decode: zstd3.decode + d,
+        };
         let (back, d) = timed(|| {
             use std::io::Read as _;
             let mut out = Vec::with_capacity(raw.len());
-            ruzstd::decoding::StreamingDecoder::new(&mut z.as_slice()).map_err(|e| e.to_string())?.read_to_end(&mut out).map_err(|e| e.to_string())?;
+            ruzstd::decoding::StreamingDecoder::new(&mut z.as_slice())
+                .map_err(|e| e.to_string())?
+                .read_to_end(&mut out)
+                .map_err(|e| e.to_string())?;
             Ok::<_, String>(out)
         });
         if back? != raw {
             return Err("ruzstd did not give the tile back".into());
         }
-        zstd_rs = Score { raw: zstd_rs.raw + raw.len(), packed: zstd_rs.packed + z.len(), encode: zstd_rs.encode + e, decode: zstd_rs.decode + d };
+        zstd_rs = Score {
+            raw: zstd_rs.raw + raw.len(),
+            packed: zstd_rs.packed + z.len(),
+            encode: zstd_rs.encode + e,
+            decode: zstd_rs.decode + d,
+        };
         // LZ4
         let (z, e) = timed(|| lz4_flex::compress_prepend_size(&raw));
         let (back, d) = timed(|| lz4_flex::decompress_size_prepended(&z).map_err(|e| e.to_string()));
         if back? != raw {
             return Err("LZ4 did not give the tile back".into());
         }
-        lz4 = Score { raw: lz4.raw + raw.len(), packed: lz4.packed + z.len(), encode: lz4.encode + e, decode: lz4.decode + d };
+        lz4 = Score {
+            raw: lz4.raw + raw.len(),
+            packed: lz4.packed + z.len(),
+            encode: lz4.encode + e,
+            decode: lz4.decode + d,
+        };
         // Pcodec, on the numbers themselves
         let config = pco::ChunkConfig::default();
         let (z, e, d, same) = match t {
@@ -119,14 +147,27 @@ pub fn bench_codecs(image: &Path, level: usize, count: usize) -> Result<String, 
         if !same {
             return Err("Pcodec did not give the tile back".into());
         }
-        pcodec = Score { raw: pcodec.raw + raw.len(), packed: pcodec.packed + z.len(), encode: pcodec.encode + e, decode: pcodec.decode + d };
+        pcodec = Score {
+            raw: pcodec.raw + raw.len(),
+            packed: pcodec.packed + z.len(),
+            encode: pcodec.encode + e,
+            decode: pcodec.decode + d,
+        };
     }
     let kind = match &tiles[0] {
         Values::U16(_) => "integers (u16)",
         Values::F32(_) => "f32",
     };
     let l = &py.levels[level];
-    let mut out = format!("{}: {} tile(s) of {} × {} at level {level}, {} channel(s), {kind}; {:.1} MB raw\n", py.name, tiles.len(), l.tile_w, l.tile_h, py.channels.len(), zstd3.raw as f64 / 1e6);
+    let mut out = format!(
+        "{}: {} tile(s) of {} × {} at level {level}, {} channel(s), {kind}; {:.1} MB raw\n",
+        py.name,
+        tiles.len(),
+        l.tile_w,
+        l.tile_h,
+        py.channels.len(),
+        zstd3.raw as f64 / 1e6
+    );
     out.push_str(&format!("{:<16} {:>8}  {:>14}  {:>14}\n", "codec", "ratio", "encode", "decode"));
     for (name, s) in [("zstd 3", &zstd3), ("zstd 3 (ruzstd)", &zstd_rs), ("LZ4", &lz4), ("Pcodec", &pcodec)] {
         out.push_str(&s.line(name));

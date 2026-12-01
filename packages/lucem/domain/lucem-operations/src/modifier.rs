@@ -124,12 +124,6 @@ pub struct ModifierNode {
 impl ModifierNode {
     pub fn new(id: u64, kind: ModifierKind) -> Self {
         let (p1, p2) = kind.default_params();
-        Self {
-            id,
-            kind,
-            enabled: true,
-            primary_param: p1,
-            secondary_param: p2,
-        }
+        Self { id, kind, enabled: true, primary_param: p1, secondary_param: p2 }
     }
 }

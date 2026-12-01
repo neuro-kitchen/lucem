@@ -3,10 +3,10 @@
 //! random-walker segmentation (`random_walker`).
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, to_f64, ImageFloat};
-use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, to_f64};
+use lucem_core::memory::DeviceArray;
 
 use super::kernels::slic_assign_2d_kernel;
 use crate::core::check;
@@ -23,11 +23,7 @@ pub struct SlicOptions {
 
 impl Default for SlicOptions {
     fn default() -> Self {
-        Self {
-            n_segments: 64,
-            compactness: 10.0,
-            max_iter: 10,
-        }
+        Self { n_segments: 64, compactness: 10.0, max_iter: 10 }
     }
 }
 
@@ -40,10 +36,7 @@ pub fn slic<F: ImageFloat>(
 ) -> OpsResult<DeviceArray<u32>> {
     check::ndim_in("slic", image.shape(), &[2], "2")?;
     if options.n_segments == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "n_segments",
-            reason: "n_segments must be >= 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "n_segments", reason: "n_segments must be >= 1".to_string() });
     }
     if options.compactness <= 0.0 || !options.compactness.is_finite() {
         return Err(OpsError::InvalidParameter {
@@ -92,8 +85,7 @@ pub fn slic<F: ImageFloat>(
             flat_centers.push(cast::<F>(cx));
             flat_centers.push(cast::<F>(cv));
         }
-        let centers_dev =
-            DeviceArray::from_host(client, Shape::new([num_clusters, 3]), flat_centers)?;
+        let centers_dev = DeviceArray::from_host(client, Shape::new([num_clusters, 3]), flat_centers)?;
 
         unsafe {
             slic_assign_2d_kernel::launch::<F>(
@@ -145,10 +137,7 @@ pub fn felzenszwalb<F: ImageFloat>(
 ) -> OpsResult<DeviceArray<u32>> {
     check::ndim_in("felzenszwalb", image.shape(), &[2], "2")?;
     if scale <= 0.0 || !scale.is_finite() {
-        return Err(OpsError::InvalidParameter {
-            name: "scale",
-            reason: "scale must be finite and > 0".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "scale", reason: "scale must be finite and > 0".to_string() });
     }
     let (h, w) = (image.dims()[0], image.dims()[1]);
     let n = h * w;
@@ -334,10 +323,7 @@ pub fn random_walker<F: ImageFloat>(
     check::ndim_in("random_walker", image.shape(), &[2], "2")?;
     check::same_shape("image", image, "markers", markers)?;
     if beta < 0.0 || !beta.is_finite() {
-        return Err(OpsError::InvalidParameter {
-            name: "beta",
-            reason: "beta must be finite and >= 0".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "beta", reason: "beta must be finite and >= 0".to_string() });
     }
     let (h, w) = (image.dims()[0], image.dims()[1]);
     let n = h * w;
@@ -478,17 +464,8 @@ mod tests {
         }
         let arr = DeviceArray::from_host(client, Shape::new([6, 6]), img).unwrap();
 
-        let s_lbl = slic(
-            client,
-            &arr,
-            &SlicOptions {
-                n_segments: 2,
-                compactness: 1.0,
-                max_iter: 5,
-            },
-        )
-        .unwrap()
-        .to_host(client);
+        let s_lbl =
+            slic(client, &arr, &SlicOptions { n_segments: 2, compactness: 1.0, max_iter: 5 }).unwrap().to_host(client);
         assert_ne!(s_lbl[0], s_lbl[5], "{}", client.name());
 
         let f_lbl = felzenszwalb(client, &arr, 1.0, 2).unwrap().to_host(client);
@@ -502,9 +479,7 @@ mod tests {
         seeds[0] = 1;
         seeds[5] = 2;
         let seeds_dev = DeviceArray::from_host(client, Shape::new([6, 6]), seeds).unwrap();
-        let rw = random_walker(client, &arr, &seeds_dev, 1.0, 1e-4, 200)
-            .unwrap()
-            .to_host(client);
+        let rw = random_walker(client, &arr, &seeds_dev, 1.0, 1e-4, 200).unwrap().to_host(client);
         assert_eq!(rw[1], 1);
         assert_eq!(rw[4], 2);
     }

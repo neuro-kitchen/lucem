@@ -34,11 +34,7 @@ pub fn rl_mul_clamp_kernel<F: lucem_core::element::ImageFloat>(
     let i = element_position();
     if (i as u32) < len {
         let val = est_in[i] * corr[i];
-        est_out[i] = if comptime!(clip) {
-            F::min(F::max(val, F::new(-1.0f32)), F::new(1.0f32))
-        } else {
-            val
-        };
+        est_out[i] = if comptime!(clip) { F::min(F::max(val, F::new(-1.0f32)), F::new(1.0f32)) } else { val };
     }
 }
 

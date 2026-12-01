@@ -22,14 +22,7 @@ pub struct ViewportCamera {
 
 impl Default for ViewportCamera {
     fn default() -> Self {
-        Self {
-            zoom: 1.0,
-            pan_x: 0.0,
-            pan_y: 0.0,
-            show_grid: true,
-            show_contours: false,
-            show_region_boxes: false,
-        }
+        Self { zoom: 1.0, pan_x: 0.0, pan_y: 0.0, show_grid: true, show_contours: false, show_region_boxes: false }
     }
 }
 

@@ -12,15 +12,37 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Shape {
-    Rect { x: f64, y: f64, w: f64, h: f64 },
-    Ellipse { cx: f64, cy: f64, rx: f64, ry: f64 },
+    Rect {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    },
+    Ellipse {
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+    },
     /// A closed polygon.
-    Polygon { points: Vec<[f64; 2]> },
+    Polygon {
+        points: Vec<[f64; 2]>,
+    },
     /// A closed region drawn freehand.
-    Freehand { points: Vec<[f64; 2]> },
-    Point { x: f64, y: f64 },
+    Freehand {
+        points: Vec<[f64; 2]>,
+    },
+    Point {
+        x: f64,
+        y: f64,
+    },
     /// A measurement line (the ruler).
-    Line { x0: f64, y0: f64, x1: f64, y1: f64 },
+    Line {
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+    },
     /// A brush stroke of `radius` px; an eraser stroke (`erase`) clears its class's mask.
     Stroke {
         points: Vec<[f64; 2]>,
@@ -121,10 +143,12 @@ impl Shape {
             Shape::Rect { x, y, w, h } => vec![[*x, *y], [x + w, *y], [x + w, y + h], [*x, y + h]],
             Shape::Ellipse { cx, cy, rx, ry } => {
                 let n = 72;
-                (0..n).map(|i| {
-                    let t = i as f64 / n as f64 * std::f64::consts::TAU;
-                    [cx + rx * t.cos(), cy + ry * t.sin()]
-                }).collect()
+                (0..n)
+                    .map(|i| {
+                        let t = i as f64 / n as f64 * std::f64::consts::TAU;
+                        [cx + rx * t.cos(), cy + ry * t.sin()]
+                    })
+                    .collect()
             }
             Shape::Polygon { points } | Shape::Freehand { points } | Shape::Stroke { points, .. } => points.clone(),
             Shape::Point { x, y } => vec![[*x, *y]],
@@ -183,7 +207,9 @@ impl Shape {
             Shape::Freehand { points } => Shape::Freehand { points: mv(points) },
             Shape::Point { x, y } => Shape::Point { x: x + dx, y: y + dy },
             Shape::Line { x0, y0, x1, y1 } => Shape::Line { x0: x0 + dx, y0: y0 + dy, x1: x1 + dx, y1: y1 + dy },
-            Shape::Stroke { points, radius, erase } => Shape::Stroke { points: mv(points), radius: *radius, erase: *erase },
+            Shape::Stroke { points, radius, erase } => {
+                Shape::Stroke { points: mv(points), radius: *radius, erase: *erase }
+            }
         }
     }
 
@@ -208,8 +234,12 @@ impl Shape {
             return Err("annotation coordinates must be numbers".into());
         }
         match self {
-            Shape::Polygon { points } | Shape::Freehand { points } if points.len() < 3 => Err("a region needs at least 3 points".into()),
-            Shape::Stroke { points, radius, .. } if points.is_empty() || radius.is_nan() || *radius <= 0.0 => Err("a stroke needs points and a radius".into()),
+            Shape::Polygon { points } | Shape::Freehand { points } if points.len() < 3 => {
+                Err("a region needs at least 3 points".into())
+            }
+            Shape::Stroke { points, radius, .. } if points.is_empty() || radius.is_nan() || *radius <= 0.0 => {
+                Err("a stroke needs points and a radius".into())
+            }
             Shape::Rect { w, h, .. } if *w <= 0.0 || *h <= 0.0 => Err("a rectangle needs a size".into()),
             Shape::Ellipse { rx, ry, .. } if *rx <= 0.0 || *ry <= 0.0 => Err("an ellipse needs a size".into()),
             _ => Ok(()),
@@ -278,19 +308,36 @@ fn stroke_area(points: &[[f64; 2]], radius: f64) -> f64 {
     if points.is_empty() || radius <= 0.0 {
         return 0.0;
     }
-    let (x0, y0, x1, y1) = points.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1])));
+    let (x0, y0, x1, y1) = points.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
+        (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1]))
+    });
     let (bw, bh) = (x1 - x0 + 2.0 * radius + 2.0, y1 - y0 + 2.0 * radius + 2.0);
     let ds = (radius / 4.0).max(bw.max(bh) / 2048.0).max(1e-3);
     let (w, h) = (((bw / ds).ceil() as usize).max(1), ((bh / ds).ceil() as usize).max(1));
     let moved: Vec<[f64; 2]> = points.iter().map(|p| [p[0] - x0 + radius + 1.0, p[1] - y0 + radius + 1.0]).collect();
-    let a = Annotation { id: String::new(), image: String::new(), shape: Shape::Stroke { points: moved, radius, erase: false }, class: String::new(), note: String::new(), z: None };
+    let a = Annotation {
+        id: String::new(),
+        image: String::new(),
+        shape: Shape::Stroke { points: moved, radius, erase: false },
+        class: String::new(),
+        note: String::new(),
+        z: None,
+    };
     rasterize(&[&a], None, 0, 0, w, h, ds).iter().filter(|&&v| v != 0).count() as f64 * ds * ds
 }
 
 /// A mask (`width × height`, 0 / 1) of the annotations of `class` (all regions and strokes when
 /// `None`) over the region `(x0, y0)` of a level whose pixels are `downsample` level-0 px.
 /// Regions and brush strokes fill it in drawing order; eraser strokes (of any class) clear it.
-pub fn rasterize(annotations: &[&Annotation], class: Option<&str>, x0: usize, y0: usize, width: usize, height: usize, downsample: f64) -> Vec<u32> {
+pub fn rasterize(
+    annotations: &[&Annotation],
+    class: Option<&str>,
+    x0: usize,
+    y0: usize,
+    width: usize,
+    height: usize,
+    downsample: f64,
+) -> Vec<u32> {
     let mut mask = vec![0u32; width * height];
     let ds = downsample.max(1e-9);
     // Level-0 point → region pixel (fractional)

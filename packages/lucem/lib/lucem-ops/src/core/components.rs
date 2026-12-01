@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use cubecl::prelude::*;
-use lucem_core::element::{to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, to_f64};
 use lucem_core::memory::DeviceArray;
 
 use super::compact::flag_nonzero;
@@ -164,10 +164,7 @@ pub fn relabel_sequential(
     for (i, val) in forward.values_mut().enumerate() {
         *val = offset + (i as u32);
     }
-    let mapped: Vec<u32> = host
-        .into_iter()
-        .map(|l| if l == 0 { 0 } else { forward[&l] })
-        .collect();
+    let mapped: Vec<u32> = host.into_iter().map(|l| if l == 0 { 0 } else { forward[&l] }).collect();
     Ok((DeviceArray::from_host(client, labels.shape().clone(), mapped)?, forward))
 }
 

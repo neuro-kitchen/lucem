@@ -189,7 +189,9 @@ fn read_objects(path: &Path) -> Result<ObjectsDoc, String> {
 fn read_old(path: &Path) -> Result<ObjectsDoc, String> {
     use std::io::Read as _;
     let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(std::fs::File::open(path).map_err(|e| e.to_string())?).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    flate2::read::GzDecoder::new(std::fs::File::open(path).map_err(|e| e.to_string())?)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
     /// What `<image>.objects.json.gz` held.
     #[derive(Default, Deserialize)]
     #[serde(default)]
@@ -284,7 +286,11 @@ pub fn cells_raster(
         .enumerate()
         .filter_map(|(i, c)| {
             let (x0, y0, x1, y1) = lucem::objects::polygon::bounds(&c.roi);
-            (x1 >= rect[0] && y1 >= rect[1] && x0 <= rect[0] + rect[2] && y0 <= rect[1] + rect[3]).then_some((i, c, [x0, y0, x1, y1]))
+            (x1 >= rect[0] && y1 >= rect[1] && x0 <= rect[0] + rect[2] && y0 <= rect[1] + rect[3]).then_some((
+                i,
+                c,
+                [x0, y0, x1, y1],
+            ))
         })
         .collect();
     if inside.is_empty() {
@@ -459,7 +465,9 @@ pub fn cells_raster(
         if effective != CellStyle::Outlines {
             match &c.nucleus {
                 Some(n) => lucem::objects::polygon::fill(n, &mut nuc, w, h, origin, ds, id),
-                None if c.class.is_some() || c.intensity.is_some() => lucem::objects::polygon::fill(&c.roi, &mut nuc, w, h, origin, ds, id),
+                None if c.class.is_some() || c.intensity.is_some() => {
+                    lucem::objects::polygon::fill(&c.roi, &mut nuc, w, h, origin, ds, id)
+                }
                 None => {}
             }
         }
@@ -515,7 +523,14 @@ pub fn cells_raster(
             }
             let is_nuc_edge = n != 0
                 && effective != CellStyle::Outlines
-                && (x == 0 || y == 0 || x + 1 == w || y + 1 == h || nuc[i - 1] != n || nuc[i + 1] != n || nuc[i - w] != n || nuc[i + w] != n);
+                && (x == 0
+                    || y == 0
+                    || x + 1 == w
+                    || y + 1 == h
+                    || nuc[i - 1] != n
+                    || nuc[i + 1] != n
+                    || nuc[i - w] != n
+                    || nuc[i + w] != n);
 
             let (id, a) = if is_edge {
                 (c, a_line)
@@ -533,7 +548,14 @@ pub fn cells_raster(
                 ([255, 255, 255], 255)
             } else if picked {
                 let base = color(&cells[id as usize - 1]);
-                ([(base[0] as u16 + 120).min(255) as u8, (base[1] as u16 + 120).min(255) as u8, (base[2] as u16 + 120).min(255) as u8], a.max(120))
+                (
+                    [
+                        (base[0] as u16 + 120).min(255) as u8,
+                        (base[1] as u16 + 120).min(255) as u8,
+                        (base[2] as u16 + 120).min(255) as u8,
+                    ],
+                    a.max(120),
+                )
             } else {
                 (color(&cells[id as usize - 1]), a)
             };
@@ -575,7 +597,11 @@ impl Store {
         let Some(img) = self.doc.active_image.clone() else { return };
         let sel: std::collections::HashSet<&str> = self.sel.objects.iter().map(String::as_str).collect();
         let Some(cells) = self.objects.cells.get_mut(&img).map(Arc::make_mut) else { return };
-        let picked: Vec<usize> = cells.iter().enumerate().filter_map(|(i, o)| sel.contains(format!("c{}", o.id).as_str()).then_some(i)).collect();
+        let picked: Vec<usize> = cells
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| sel.contains(format!("c{}", o.id).as_str()).then_some(i))
+            .collect();
         if picked.len() < 2 {
             return;
         }
@@ -586,7 +612,8 @@ impl Store {
         if pts.len() < 3 {
             return;
         }
-        let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        let cross =
+            |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
         let mut lower: Vec<[f64; 2]> = Vec::new();
         for &p in &pts {
             while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
@@ -620,7 +647,6 @@ impl Store {
         cx.notify();
     }
 
-
     /// The colour a cell is drawn in: its intensity class, else its class's colour.
     pub fn object_color(&self) -> impl Fn(&HistObject) -> [u8; 3] + use<> {
         let classes: HashMap<String, [u8; 3]> = self.doc.classes.iter().map(|c| (c.name.clone(), c.color)).collect();
@@ -639,7 +665,10 @@ impl Store {
         let objects: Vec<(String, ObjectsDoc)> = images
             .into_iter()
             .map(|i| {
-                let d = ObjectsDoc { cells: self.objects.cells.get(&i).cloned().unwrap_or_default(), tiles: self.objects.tiles.get(&i).cloned().unwrap_or_default() };
+                let d = ObjectsDoc {
+                    cells: self.objects.cells.get(&i).cloned().unwrap_or_default(),
+                    tiles: self.objects.tiles.get(&i).cloned().unwrap_or_default(),
+                };
                 (i, d)
             })
             .collect();
@@ -680,7 +709,8 @@ impl Store {
             let _ = this.update(cx, |s, cx| {
                 let n: usize = st.cells.values().map(|c| c.len()).sum();
                 // Keep the drawing choices made before the objects were read
-                let (show, style, stroke, rev) = (s.objects.show, s.objects.cell_style, s.objects.cell_stroke_px, s.objects.rev);
+                let (show, style, stroke, rev) =
+                    (s.objects.show, s.objects.cell_style, s.objects.cell_stroke_px, s.objects.rev);
                 s.objects = ObjectLayers { show, cell_style: style, cell_stroke_px: stroke, rev: rev + 1, ..st };
                 if !errors.is_empty() {
                     s.set_status(format!("Objects not read: {}", errors.join("; ")), cx);
@@ -699,7 +729,8 @@ mod tests {
     use super::*;
 
     fn cell() -> HistObject {
-        let mut cell = HistObject::new(1, lucem::objects::ObjectKind::Cell, vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]]);
+        let mut cell =
+            HistObject::new(1, lucem::objects::ObjectKind::Cell, vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]]);
         cell.class = Some("Tumor".into());
         cell.measurements.insert("Nucleus: Area µm^2".into(), 12.5);
         cell
@@ -728,11 +759,15 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("lucem-objects-convert-{}", std::process::id()));
         std::fs::create_dir_all(objects_dir(&folder)).unwrap();
         let json = serde_json::to_vec(&serde_json::json!({"cells": [cell()], "tiles": []})).unwrap();
-        let mut gz = flate2::write::GzEncoder::new(std::fs::File::create(old_objects_file(&folder, "img1")).unwrap(), flate2::Compression::fast());
+        let mut gz = flate2::write::GzEncoder::new(
+            std::fs::File::create(old_objects_file(&folder, "img1")).unwrap(),
+            flate2::Compression::fast(),
+        );
         gz.write_all(&json).unwrap();
         gz.finish().unwrap();
         let (st, errors) = load_folder(&folder, &["img1".to_string()]);
-        let (converted, old_left) = (objects_file(&folder, "img1").is_file(), old_objects_file(&folder, "img1").exists());
+        let (converted, old_left) =
+            (objects_file(&folder, "img1").is_file(), old_objects_file(&folder, "img1").exists());
         std::fs::remove_dir_all(&folder).ok();
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(st.cells.get("img1").map(|c| c.as_slice()), Some(&[cell()][..]));

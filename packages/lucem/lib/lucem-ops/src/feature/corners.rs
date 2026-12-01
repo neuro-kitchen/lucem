@@ -3,18 +3,18 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, to_f64, ImageFloat};
+use lucem_core::element::{ImageFloat, cast, to_f64};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{
-    fast9_score_kernel, foerstner_2d_kernel, harris_2d_kernel, kitchen_rosenfeld_2d_kernel,
-    moravec_2d_kernel, shi_tomasi_2d_kernel,
+    fast9_score_kernel, foerstner_2d_kernel, harris_2d_kernel, kitchen_rosenfeld_2d_kernel, moravec_2d_kernel,
+    shi_tomasi_2d_kernel,
 };
 use super::structure::structure_tensor;
-use crate::core::{check, PadMode};
+use crate::core::{PadMode, check};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::gaussian::{gaussian_blur_into, GaussianBlur};
-use crate::filter::gradient::{directional_stencil_into, StencilKind};
+use crate::filter::gaussian::{GaussianBlur, gaussian_blur_into};
+use crate::filter::gradient::{StencilKind, directional_stencil_into};
 
 /// Harris corner response variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,11 +41,7 @@ impl Default for Harris {
 }
 
 /// Computes the 2-D Harris corner response image.
-pub fn harris<F: ImageFloat>(
-    client: &Client,
-    image: &DeviceArray<F>,
-    settings: &Harris,
-) -> OpsResult<DeviceArray<F>> {
+pub fn harris<F: ImageFloat>(client: &Client, image: &DeviceArray<F>, settings: &Harris) -> OpsResult<DeviceArray<F>> {
     let (ayy, ayx, axx) = structure_tensor(client, image, settings.sigma, PadMode::Reflect, 0.0)?;
     let out = DeviceArray::<F>::empty(client, image.shape().clone())?;
     if image.is_empty() {
@@ -71,11 +67,7 @@ pub fn harris<F: ImageFloat>(
 }
 
 /// Computes the 2-D Shi-Tomasi (Kanade-Tomasi) minimum-eigenvalue corner response at scale `sigma`.
-pub fn shi_tomasi<F: ImageFloat>(
-    client: &Client,
-    image: &DeviceArray<F>,
-    sigma: f64,
-) -> OpsResult<DeviceArray<F>> {
+pub fn shi_tomasi<F: ImageFloat>(client: &Client, image: &DeviceArray<F>, sigma: f64) -> OpsResult<DeviceArray<F>> {
     let (ayy, ayx, axx) = structure_tensor(client, image, sigma, PadMode::Reflect, 0.0)?;
     let out = DeviceArray::<F>::empty(client, image.shape().clone())?;
     if image.is_empty() {

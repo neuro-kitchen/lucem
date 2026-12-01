@@ -4,24 +4,24 @@
 use std::time::Instant;
 
 use arrow::record_batch::RecordBatch;
+use kitchen_table::Table;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_ops::analytics::{histogram_to_table, regions_to_record_batch, regions_to_table};
-use lucem_ops::core::{elementwise, histogram, reduce, StructuringElement};
+use lucem_ops::core::{StructuringElement, elementwise, histogram, reduce};
 use lucem_ops::error::OpsResult;
-use lucem_ops::feature::canny::{canny, Canny};
-use lucem_ops::filter::gaussian::{gaussian_blur, GaussianBlur};
-use lucem_ops::filter::gradient::{sobel, GradientFilter};
+use lucem_ops::feature::canny::{Canny, canny};
+use lucem_ops::filter::gaussian::{GaussianBlur, gaussian_blur};
+use lucem_ops::filter::gradient::{GradientFilter, sobel};
 use lucem_ops::intensity::contrast::adjust_gamma;
-use lucem_ops::intensity::equalize::{clahe, ClaheSettings};
-use lucem_ops::measure::contour::{marching_squares, Contour2d};
-use lucem_ops::measure::regions::{label_components, region_features, RegionFeatures};
+use lucem_ops::intensity::equalize::{ClaheSettings, clahe};
+use lucem_ops::measure::contour::{Contour2d, marching_squares};
+use lucem_ops::measure::regions::{RegionFeatures, label_components, region_features};
 use lucem_ops::measure::topology::{blur_score, shannon_entropy};
-use lucem_ops::morphology::grayscale::{morph_gradient, GrayMorphology};
-use lucem_ops::restore::background::{rolling_ball, RollingBall};
-use lucem_ops::restore::denoise::{tv_chambolle, TvChambolle};
+use lucem_ops::morphology::grayscale::{GrayMorphology, morph_gradient};
+use lucem_ops::restore::background::{RollingBall, rolling_ball};
+use lucem_ops::restore::denoise::{TvChambolle, tv_chambolle};
 use lucem_ops::threshold::global::otsu;
-use kitchen_table::Table;
 
 use crate::modifier::{ModifierKind, ModifierNode};
 
@@ -91,15 +91,7 @@ impl PipelineExecutor {
                 ModifierKind::ClaheContrast => {
                     let clip = node.primary_param.clamp(0.002, 0.5);
                     let grid = (node.secondary_param.round() as usize).clamp(2, 16);
-                    clahe(
-                        client,
-                        &current,
-                        ClaheSettings {
-                            grid_size: (grid, grid),
-                            clip_limit: clip,
-                            num_bins: 128,
-                        },
-                    )?
+                    clahe(client, &current, ClaheSettings { grid_size: (grid, grid), clip_limit: clip, num_bins: 128 })?
                 }
                 ModifierKind::GammaCurve => {
                     let gamma = node.primary_param.clamp(0.1, 5.0);
@@ -112,24 +104,12 @@ impl PipelineExecutor {
                     tv_chambolle(
                         client,
                         &current,
-                        &TvChambolle {
-                            weight,
-                            eps: 2e-4,
-                            max_num_iter: iters,
-                            isotropic: true,
-                        },
+                        &TvChambolle { weight, eps: 2e-4, max_num_iter: iters, isotropic: true },
                     )?
                 }
                 ModifierKind::RollingBallBackground => {
                     let radius = node.primary_param.clamp(1.0, 64.0);
-                    let bg = rolling_ball(
-                        client,
-                        &current,
-                        &RollingBall {
-                            radius,
-                            ..RollingBall::default()
-                        },
-                    )?;
+                    let bg = rolling_ball(client, &current, &RollingBall { radius, ..RollingBall::default() })?;
                     // Subtract rolling-ball background from current
                     let sub = DeviceArray::<f32>::empty(client, current.shape().clone())?;
                     elementwise::linear_combination_into(client, &current, &bg, &sub, 1.0, -1.0, 0.0)?;
@@ -139,14 +119,7 @@ impl PipelineExecutor {
                 }
                 ModifierKind::CannyEdges => {
                     let sigma = node.primary_param.clamp(0.3, 10.0);
-                    let edges_u32 = canny(
-                        client,
-                        &current,
-                        &Canny {
-                            sigma,
-                            ..Canny::default()
-                        },
-                    )?;
+                    let edges_u32 = canny(client, &current, &Canny { sigma, ..Canny::default() })?;
                     elementwise::cast::<u32, f32>(client, &edges_u32)?
                 }
                 ModifierKind::OtsuThreshold => {
@@ -175,11 +148,7 @@ impl PipelineExecutor {
         let otsu_level = otsu(client, &current, 64).unwrap_or(0.5 * (s.min + s.max));
         let entropy_bits = shannon_entropy(client, &current, 64, 2.0).unwrap_or(0.0);
         let n_pixels = width * height;
-        let sharpness_score = if n_pixels <= 1_200_000 {
-            blur_score(client, &current).unwrap_or(0.0)
-        } else {
-            0.0
-        };
+        let sharpness_score = if n_pixels <= 1_200_000 { blur_score(client, &current).unwrap_or(0.0) } else { 0.0 };
 
         let contours = if extract_contours {
             marching_squares(client, &current, otsu_level).unwrap_or_default()

@@ -24,10 +24,6 @@ pub fn mask_at_edt_kernel<M: Numeric, F: lucem_core::element::ImageFloat>(
 ) {
     let i = element_position();
     if (i as u32) < len {
-        out[i] = if mask[i] != M::from_int(0) {
-            edt[i]
-        } else {
-            F::new(0.0f32)
-        };
+        out[i] = if mask[i] != M::from_int(0) { edt[i] } else { F::new(0.0f32) };
     }
 }

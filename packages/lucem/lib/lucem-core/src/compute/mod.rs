@@ -17,5 +17,5 @@ pub mod pointwise;
 pub use kitchen_compute::*;
 pub use kitchen_compute::{bench, launch, limits, pinning, tune};
 
-pub use batch::{canonical_batch_size, canonical_tile_side, plan_tile_grid, TileSlice};
-pub use pointwise::{apply_pointwise, POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_GAMMA, POINTWISE_RESCALE};
+pub use batch::{TileSlice, canonical_batch_size, canonical_tile_side, plan_tile_grid};
+pub use pointwise::{POINTWISE_AFFINE, POINTWISE_CLAMP, POINTWISE_GAMMA, POINTWISE_RESCALE, apply_pointwise};

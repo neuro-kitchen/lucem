@@ -7,26 +7,24 @@ pub mod overlay;
 pub mod space;
 pub mod stain;
 
-pub use delta::{cie76, ciede2000, ciede94, cmc};
+pub use delta::{cie76, ciede94, ciede2000, cmc};
 pub use overlay::colorize_labels;
 pub use space::{
-    gray_to_rgb, hsv_to_rgb, lab_to_lch, lab_to_rgb, lab_to_xyz, lch_to_lab, luv_to_rgb,
-    rgb_to_gray, rgb_to_hsv, rgb_to_lab, rgb_to_luv, rgb_to_xyz, rgb_to_ycbcr, rgb_to_yuv,
-    rgba_to_rgb, xyz_to_lab, xyz_to_rgb, ycbcr_to_rgb, yuv_to_rgb,
+    gray_to_rgb, hsv_to_rgb, lab_to_lch, lab_to_rgb, lab_to_xyz, lch_to_lab, luv_to_rgb, rgb_to_gray, rgb_to_hsv,
+    rgb_to_lab, rgb_to_luv, rgb_to_xyz, rgb_to_ycbcr, rgb_to_yuv, rgba_to_rgb, xyz_to_lab, xyz_to_rgb, ycbcr_to_rgb,
+    yuv_to_rgb,
 };
-pub use stain::{mix_stains, unmix_stains, StainPreset};
+pub use stain::{StainPreset, mix_stains, unmix_stains};
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::runtime_test;
     use cubecl::prelude::Client;
-    use lucem_core::{memory::DeviceArray, Shape};
+    use lucem_core::{Shape, memory::DeviceArray};
 
     fn color_roundtrips_work(client: &Client) {
-        let rgb_data: Vec<f32> = vec![
-            1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.5, 0.5,
-        ];
+        let rgb_data: Vec<f32> = vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.5, 0.5];
         let rgb = DeviceArray::from_host(client, Shape::new([2, 2, 3]), rgb_data.clone()).unwrap();
 
         let hsv = rgb_to_hsv(client, &rgb).unwrap();

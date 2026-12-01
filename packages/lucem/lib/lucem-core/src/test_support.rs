@@ -36,7 +36,10 @@ macro_rules! runtime_test {
             }
             let _shared = $crate::test_support::DEVICE_TESTS.read().unwrap_or_else(|e| e.into_inner());
             let targets = $crate::test_support::test_targets();
-            assert!(!targets.is_empty(), "no CubeCL backend to test (compiled in, usable and allowed by LUCEM_TEST_BACKENDS)");
+            assert!(
+                !targets.is_empty(),
+                "no CubeCL backend to test (compiled in, usable and allowed by LUCEM_TEST_BACKENDS)"
+            );
             for target in targets {
                 target.run(Task).expect("compiled-in runtime");
             }

@@ -2,19 +2,19 @@
 
 use std::path::Path;
 
+use lucem::io::Pyramid;
+use lucem::objects::{HistObject, Polygon};
+use lucem_core::ComputeTarget;
 use lucem_core::compute::ComputeTask;
 use lucem_core::cubecl::prelude::Client;
-use lucem_core::ComputeTarget;
 use lucem_hist::cells::CellDetection;
 use lucem_hist::classify::ObjectClassifier;
 use lucem_hist::export::{geojson, measurements_table, region_summary};
-use lucem_hist::intensity::{classify as classify_intensity, IntensityThresholds};
+use lucem_hist::intensity::{IntensityThresholds, classify as classify_intensity};
 use lucem_hist::raster::Grid;
-use lucem_hist::slide::{detect_cells_in_region, SlideRegion, Staining, Tiling};
-use lucem_hist::stains::{estimate_background, estimate_macenko, StainVectors};
-use lucem_hist::tissue::{detect as detect_tissue, TissueSettings};
-use lucem::objects::{HistObject, Polygon};
-use lucem::io::Pyramid;
+use lucem_hist::slide::{SlideRegion, Staining, Tiling, detect_cells_in_region};
+use lucem_hist::stains::{StainVectors, estimate_background, estimate_macenko};
+use lucem_hist::tissue::{TissueSettings, detect as detect_tissue};
 
 use crate::Args;
 
@@ -38,7 +38,11 @@ fn number<T: std::str::FromStr>(args: &mut Args, name: &str) -> Result<Option<T>
 }
 
 fn rect(v: &str) -> Result<[usize; 4], String> {
-    let p: Vec<usize> = v.split(',').map(|s| s.trim().parse::<usize>()).collect::<Result<_, _>>().map_err(|_| format!("--region {v:?}: X,Y,W,H in pixels"))?;
+    let p: Vec<usize> = v
+        .split(',')
+        .map(|s| s.trim().parse::<usize>())
+        .collect::<Result<_, _>>()
+        .map_err(|_| format!("--region {v:?}: X,Y,W,H in pixels"))?;
     match p.as_slice() {
         [x, y, w, h] if *w > 0 && *h > 0 => Ok([*x, *y, *w, *h]),
         _ => Err(format!("--region {v:?}: X,Y,W,H in pixels")),
@@ -66,9 +70,14 @@ fn read_rgb(p: &Pyramid, level: usize, [x, y, w, h]: [usize; 4]) -> Result<Vec<u
     if p.channels.len() < 3 {
         return Err("a brightfield image has 3 channels (RGB)".into());
     }
-    let planes: Vec<Vec<f32>> = (0..3).map(|c| p.read_region_at(level, c, 0, x, y, w, h).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
+    let planes: Vec<Vec<f32>> = (0..3)
+        .map(|c| p.read_region_at(level, c, 0, x, y, w, h).map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
     let scale: Vec<f32> = (0..3).map(|c| 255.0 / p.channels[c].range.1.max(1e-6)).collect();
-    Ok((0..w * h).flat_map(|i| (0..3).map(move |c| (i, c))).map(|(i, c)| (planes[c][i] * scale[c]).round().clamp(0.0, 255.0) as u8).collect())
+    Ok((0..w * h)
+        .flat_map(|i| (0..3).map(move |c| (i, c)))
+        .map(|(i, c)| (planes[c][i] * scale[c]).round().clamp(0.0, 255.0) as u8)
+        .collect())
 }
 
 fn write_out(path: &str, objects: &[HistObject], image: &str, pixel_um: f64) -> Result<(), String> {
@@ -141,15 +150,33 @@ fn tissue(mut args: Args) -> Result<(), String> {
     let p = Pyramid::open(Path::new(&a[0])).map_err(|e| e.to_string())?;
     let um = pixel_um(&p)?;
     // The finest level that fits 4096 px a side
-    let level = (0..p.levels.len()).find(|&l| p.levels[l].width.max(p.levels[l].height) <= 4096).unwrap_or(p.coarsest());
+    let level =
+        (0..p.levels.len()).find(|&l| p.levels[l].width.max(p.levels[l].height) <= 4096).unwrap_or(p.coarsest());
     let l = p.levels[level].clone();
     let channels = if fluorescence { p.channels.len() } else { 3.min(p.channels.len()) };
-    let planes: Vec<Vec<f32>> = (0..channels).map(|c| p.read_region_at(level, c, 0, 0, 0, l.width, l.height).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
-    let scale: Vec<f32> = (0..channels).map(|c| if fluorescence { 1.0 } else { 255.0 / p.channels[c].range.1.max(1e-6) }).collect();
+    let planes: Vec<Vec<f32>> = (0..channels)
+        .map(|c| p.read_region_at(level, c, 0, 0, 0, l.width, l.height).map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
+    let scale: Vec<f32> =
+        (0..channels).map(|c| if fluorescence { 1.0 } else { 255.0 / p.channels[c].range.1.max(1e-6) }).collect();
     let n = l.width * l.height;
-    let image: Vec<f32> = (0..n).flat_map(|i| (0..channels).map(move |c| (i, c))).map(|(i, c)| planes[c][i] * scale[c]).collect();
-    let t = detect_tissue(&image, channels, Grid::new(l.width, l.height, [0.0, 0.0], l.downsample), um, &TissueSettings { brightfield: !fluorescence, threshold, ..TissueSettings::default() });
-    println!("level {level} ({} × {} px), threshold {:.3}: {} tissue region(s), {:.2} mm²", l.width, l.height, t.threshold, t.regions.len(), t.regions.iter().filter_map(|r| r.get("Area µm^2")).sum::<f64>() / 1e6);
+    let image: Vec<f32> =
+        (0..n).flat_map(|i| (0..channels).map(move |c| (i, c))).map(|(i, c)| planes[c][i] * scale[c]).collect();
+    let t = detect_tissue(
+        &image,
+        channels,
+        Grid::new(l.width, l.height, [0.0, 0.0], l.downsample),
+        um,
+        &TissueSettings { brightfield: !fluorescence, threshold, ..TissueSettings::default() },
+    );
+    println!(
+        "level {level} ({} × {} px), threshold {:.3}: {} tissue region(s), {:.2} mm²",
+        l.width,
+        l.height,
+        t.threshold,
+        t.regions.len(),
+        t.regions.iter().filter_map(|r| r.get("Area µm^2")).sum::<f64>() / 1e6
+    );
     write_out(&out, &t.regions, &a[0], um)
 }
 
@@ -198,12 +225,23 @@ fn cells(mut args: Args) -> Result<(), String> {
         Some(v) => return Err(format!("--split {v:?}: gaps, shape or none")),
     }
     let tile: usize = number(&mut args, "--tile")?.unwrap_or(1024);
-    let classifier = args.take_value("--classifier")?.map(|p| std::fs::read_to_string(&p).map_err(|e| format!("{p}: {e}")).and_then(|t| ObjectClassifier::from_json(&t).map_err(|e| e.to_string()))).transpose()?;
+    let classifier = args
+        .take_value("--classifier")?
+        .map(|p| {
+            std::fs::read_to_string(&p)
+                .map_err(|e| format!("{p}: {e}"))
+                .and_then(|t| ObjectClassifier::from_json(&t).map_err(|e| e.to_string()))
+        })
+        .transpose()?;
     let intensity = args
         .take_value("--intensity")?
         .map(|v| -> Result<IntensityThresholds, String> {
             let (m, t) = v.rsplit_once('=').ok_or(format!("--intensity {v:?}: MEASUREMENT=T1[,T2,T3]"))?;
-            let thresholds: Vec<f64> = t.split(',').map(|x| x.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| format!("--intensity {v:?}: thresholds are numbers"))?;
+            let thresholds: Vec<f64> = t
+                .split(',')
+                .map(|x| x.trim().parse::<f64>())
+                .collect::<Result<_, _>>()
+                .map_err(|_| format!("--intensity {v:?}: thresholds are numbers"))?;
             Ok(IntensityThresholds { measurement: m.trim().into(), thresholds, filter: None })
         })
         .transpose()?;
@@ -215,40 +253,69 @@ fn cells(mut args: Args) -> Result<(), String> {
     let p = Pyramid::open(Path::new(&a[0])).map_err(|e| e.to_string())?;
     let um = pixel_um(&p)?;
     // A model reads at about its own scale unless a level is given
-    let level = level_given.unwrap_or_else(|| if model.is_some() { lucem_histology::models::model_level(&p.levels.iter().map(|l| l.downsample).collect::<Vec<_>>(), um) } else { 0 });
+    let level = level_given.unwrap_or_else(|| {
+        if model.is_some() {
+            lucem_histology::models::model_level(&p.levels.iter().map(|l| l.downsample).collect::<Vec<_>>(), um)
+        } else {
+            0
+        }
+    });
     let l = p.levels.get(level).ok_or(format!("--level {level}: the image has {} levels", p.levels.len()))?.clone();
     // The model's plugin, started once for the whole run
     let mut plugin = match &model {
         None => None,
         Some(id) => {
-            let program = lucem_ml::discover().into_iter().filter_map(Result::ok).find(|p| p.models.iter().any(|m| &m.id == id)).map(|p| p.program).ok_or(format!("--model {id}: no plugin offers it (lucem-ml-* programs next to lucem or on PATH)"))?;
+            let program = lucem_ml::discover()
+                .into_iter()
+                .filter_map(Result::ok)
+                .find(|p| p.models.iter().any(|m| &m.id == id))
+                .map(|p| p.program)
+                .ok_or(format!("--model {id}: no plugin offers it (lucem-ml-* programs next to lucem or on PATH)"))?;
             eprintln!("nuclei from {id} ({program})");
             Some(lucem_ml::PluginProcess::start(&program)?)
         }
     };
-    let staining = match (stains, nuclear) {
-        (Some(_), Some(_)) => return Err("--stains (brightfield) or --nuclear (fluorescence), not both".into()),
-        (_, Some(c)) => Staining::Fluorescence { nuclear: c },
-        (Some(v), None) => Staining::Brightfield { stains: stains_named(&v)? },
-        (None, None) if p.channels.len() == 3 => Staining::Brightfield { stains: StainVectors::h_dab() },
-        (None, None) => return Err("say how nuclei show: --stains h-dab|h-e|FILE.json (brightfield) or --nuclear CHANNEL (fluorescence)".into()),
-    };
+    let staining =
+        match (stains, nuclear) {
+            (Some(_), Some(_)) => return Err("--stains (brightfield) or --nuclear (fluorescence), not both".into()),
+            (_, Some(c)) => Staining::Fluorescence { nuclear: c },
+            (Some(v), None) => Staining::Brightfield { stains: stains_named(&v)? },
+            (None, None) if p.channels.len() == 3 => Staining::Brightfield { stains: StainVectors::h_dab() },
+            (None, None) => return Err(
+                "say how nuclei show: --stains h-dab|h-e|FILE.json (brightfield) or --nuclear CHANNEL (fluorescence)"
+                    .into(),
+            ),
+        };
     // The region in level-0 px: given, the drawn outlines' bounds, or the whole image
     let r0 = match (&region, &within) {
         (Some(r), _) => *r,
         (None, Some(outlines)) => {
-            let b = outlines.iter().map(|o| lucem::objects::polygon::bounds(o)).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
-            [b.0.max(0.0) as usize, b.1.max(0.0) as usize, (b.2 - b.0.max(0.0)).ceil() as usize, (b.3 - b.1.max(0.0)).ceil() as usize]
+            let b = outlines
+                .iter()
+                .map(|o| lucem::objects::polygon::bounds(o))
+                .fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |a, b| {
+                    (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
+                });
+            [
+                b.0.max(0.0) as usize,
+                b.1.max(0.0) as usize,
+                (b.2 - b.0.max(0.0)).ceil() as usize,
+                (b.3 - b.1.max(0.0)).ceil() as usize,
+            ]
         }
         (None, None) => [0, 0, p.width(), p.height()],
     };
     // Fluorescence without a threshold: Otsu's of the region at a coarse level, above its median
     // (the background the rolling ball takes away)
     if let (Staining::Fluorescence { nuclear }, None, None) = (&staining, threshold, &model) {
-        let cl = (0..p.levels.len()).find(|&k| p.levels[k].width.max(p.levels[k].height) <= 2048).unwrap_or(p.coarsest());
+        let cl =
+            (0..p.levels.len()).find(|&k| p.levels[k].width.max(p.levels[k].height) <= 2048).unwrap_or(p.coarsest());
         let c = &p.levels[cl];
         let (x, y) = ((r0[0] as f64 / c.downsample) as usize, (r0[1] as f64 / c.downsample) as usize);
-        let (w, h) = (((r0[2] as f64 / c.downsample).ceil() as usize).max(1).min(c.width.saturating_sub(x)), ((r0[3] as f64 / c.downsample).ceil() as usize).max(1).min(c.height.saturating_sub(y)));
+        let (w, h) = (
+            ((r0[2] as f64 / c.downsample).ceil() as usize).max(1).min(c.width.saturating_sub(x)),
+            ((r0[3] as f64 / c.downsample).ceil() as usize).max(1).min(c.height.saturating_sub(y)),
+        );
         let v = p.read_region_at(cl, *nuclear, 0, x, y, w, h).map_err(|e| e.to_string())?;
         let (t, otsu, median) = lucem_hist::slide::auto_threshold(&v, s.background_radius_um > 0.0);
         s.threshold = t;
@@ -261,7 +328,14 @@ fn cells(mut args: Args) -> Result<(), String> {
         Some(r) => ComputeTarget::parse(&r).and_then(ComputeTarget::checked).map_err(|e| e.to_string())?,
         None => ComputeTarget::from_env().map_err(|e| e.to_string())?,
     };
-    let outlines = within.clone().unwrap_or_else(|| vec![vec![[r0[0] as f64, r0[1] as f64], [(r0[0] + r0[2]) as f64, r0[1] as f64], [(r0[0] + r0[2]) as f64, (r0[1] + r0[3]) as f64], [r0[0] as f64, (r0[1] + r0[3]) as f64]]]);
+    let outlines = within.clone().unwrap_or_else(|| {
+        vec![vec![
+            [r0[0] as f64, r0[1] as f64],
+            [(r0[0] + r0[2]) as f64, r0[1] as f64],
+            [(r0[0] + r0[2]) as f64, (r0[1] + r0[3]) as f64],
+            [r0[0] as f64, (r0[1] + r0[3]) as f64],
+        ]]
+    });
     target
         .run(Job(|client: &Client| -> Result<(), String> {
             let mut all: Vec<HistObject> = Vec::new();
@@ -269,8 +343,23 @@ fn cells(mut args: Args) -> Result<(), String> {
                 let b = lucem::objects::polygon::bounds(outline);
                 let (x0, y0) = ((b.0.max(0.0) / ds) as usize, (b.1.max(0.0) / ds) as usize);
                 let (x1, y1) = (((b.2 / ds).ceil() as usize).min(l.width), ((b.3 / ds).ceil() as usize).min(l.height));
-                let region = SlideRegion { x0, y0, width: x1.saturating_sub(x0), height: y1.saturating_sub(y0), downsample: ds, pixel_um: um, within: within.as_ref().map(|_| outline.clone()) };
-                let mut read = |x: usize, y: usize, w: usize, h: usize| -> lucem_hist::HistResult<Vec<Vec<f32>>> { (0..p.channels.len()).map(|c| p.read_region_at(level, c, 0, x, y, w, h).map_err(|e| lucem_hist::HistError::Invalid(e.to_string()))).collect() };
+                let region = SlideRegion {
+                    x0,
+                    y0,
+                    width: x1.saturating_sub(x0),
+                    height: y1.saturating_sub(y0),
+                    downsample: ds,
+                    pixel_um: um,
+                    within: within.as_ref().map(|_| outline.clone()),
+                };
+                let mut read = |x: usize, y: usize, w: usize, h: usize| -> lucem_hist::HistResult<Vec<Vec<f32>>> {
+                    (0..p.channels.len())
+                        .map(|c| {
+                            p.read_region_at(level, c, 0, x, y, w, h)
+                                .map_err(|e| lucem_hist::HistError::Invalid(e.to_string()))
+                        })
+                        .collect()
+                };
                 let mut progress = |d: usize, t: usize| {
                     if d == t || d.is_multiple_of(8) {
                         eprintln!("region {}: {d} / {t} tiles", k + 1);
@@ -283,10 +372,43 @@ fn cells(mut args: Args) -> Result<(), String> {
                             Staining::Fluorescence { nuclear } => (*nuclear, 1),
                             Staining::Brightfield { .. } => (0, 3),
                         };
-                        let mut labeller = |raw: &[Vec<f32>], w: usize, h: usize| lucem_histology::models::model_nuclei(&mut send, id, channels, nuclear, raw, &ranges, w, h, um * ds);
-                        lucem_hist::slide::cells_in_region(client, &mut read, &names, &ranges, &staining, &region, &s, Tiling { tile: tile.max(2048), overlap: 64 }, Some(&mut labeller), &mut progress)
+                        let mut labeller = |raw: &[Vec<f32>], w: usize, h: usize| {
+                            lucem_histology::models::model_nuclei(
+                                &mut send,
+                                id,
+                                channels,
+                                nuclear,
+                                raw,
+                                &ranges,
+                                w,
+                                h,
+                                um * ds,
+                            )
+                        };
+                        lucem_hist::slide::cells_in_region(
+                            client,
+                            &mut read,
+                            &names,
+                            &ranges,
+                            &staining,
+                            &region,
+                            &s,
+                            Tiling { tile: tile.max(2048), overlap: 64 },
+                            Some(&mut labeller),
+                            &mut progress,
+                        )
                     }
-                    _ => detect_cells_in_region(client, &mut read, &names, &ranges, &staining, &region, &s, Tiling { tile, overlap: 64 }, &mut progress),
+                    _ => detect_cells_in_region(
+                        client,
+                        &mut read,
+                        &names,
+                        &ranges,
+                        &staining,
+                        &region,
+                        &s,
+                        Tiling { tile, overlap: 64 },
+                        &mut progress,
+                    ),
                 }
                 .map_err(|e| e.to_string())?;
                 for o in &mut found {
@@ -303,7 +425,12 @@ fn cells(mut args: Args) -> Result<(), String> {
             println!("{} cells", all.len());
             for (k, outline) in outlines.iter().enumerate() {
                 let m = region_summary(outline, &all, um);
-                let line: Vec<String> = m.iter().map(|(k, v)| format!("{k}: {}", if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v:.2}") })).collect();
+                let line: Vec<String> = m
+                    .iter()
+                    .map(|(k, v)| {
+                        format!("{k}: {}", if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v:.2}") })
+                    })
+                    .collect();
                 println!("region {}: {}", k + 1, line.join(" · "));
             }
             if let Some(path) = &out {
@@ -324,7 +451,14 @@ fn cells(mut args: Args) -> Result<(), String> {
 
 /// The region (level-0 `x, y, w, h`, read at `level`, at most 4096 px a side) of one channel in
 /// grey (1st–99.8th percentile), nucleus outlines yellow, cell outlines cyan.
-fn write_preview(path: &str, p: &Pyramid, level: usize, channel: usize, r0: [usize; 4], cells: &[HistObject]) -> Result<(), String> {
+fn write_preview(
+    path: &str,
+    p: &Pyramid,
+    level: usize,
+    channel: usize,
+    r0: [usize; 4],
+    cells: &[HistObject],
+) -> Result<(), String> {
     let mut level = level;
     while level < p.coarsest() && (r0[2].max(r0[3]) as f64 / p.levels[level].downsample) > 4096.0 {
         level += 1;
@@ -335,7 +469,10 @@ fn write_preview(path: &str, p: &Pyramid, level: usize, channel: usize, r0: [usi
     let v = p.read_region_at(level, channel, 0, x, y, w, h).map_err(|e| e.to_string())?;
     let mut sorted = v.clone();
     sorted.sort_by(f32::total_cmp);
-    let (lo, hi) = (sorted[sorted.len() / 100], sorted[(sorted.len() as f64 * 0.998) as usize].max(sorted[sorted.len() / 100] + 1e-6));
+    let (lo, hi) = (
+        sorted[sorted.len() / 100],
+        sorted[(sorted.len() as f64 * 0.998) as usize].max(sorted[sorted.len() / 100] + 1e-6),
+    );
     let mut rgb = image::RgbImage::new(w as u32, h as u32);
     for (i, &val) in v.iter().enumerate() {
         let g = (((val - lo) / (hi - lo)).clamp(0.0, 1.0) * 255.0) as u8;
@@ -351,10 +488,19 @@ fn write_preview(path: &str, p: &Pyramid, level: usize, channel: usize, r0: [usi
     }
     let edge = |m: &[u32], i: usize| {
         let (px, py) = (i % w, i / w);
-        m[i] != 0 && [(px.wrapping_sub(1), py), (px + 1, py), (px, py.wrapping_sub(1)), (px, py + 1)].iter().any(|&(nx, ny)| nx >= w || ny >= h || m[ny * w + nx] != m[i])
+        m[i] != 0
+            && [(px.wrapping_sub(1), py), (px + 1, py), (px, py.wrapping_sub(1)), (px, py + 1)]
+                .iter()
+                .any(|&(nx, ny)| nx >= w || ny >= h || m[ny * w + nx] != m[i])
     };
     for i in 0..w * h {
-        let colour = if edge(&nuc, i) { Some([255, 220, 40]) } else if edge(&cell, i) { Some([40, 200, 255]) } else { None };
+        let colour = if edge(&nuc, i) {
+            Some([255, 220, 40])
+        } else if edge(&cell, i) {
+            Some([40, 200, 255])
+        } else {
+            None
+        };
         if let Some(c) = colour {
             rgb.put_pixel((i % w) as u32, (i / w) as u32, image::Rgb(c));
         }

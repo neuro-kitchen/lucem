@@ -3,14 +3,14 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{mul_kernel, sq_diff_kernel, ssim_map_kernel};
-use crate::core::{check, reduce, PadMode};
+use crate::core::{PadMode, check, reduce};
 use crate::error::{OpsError, OpsResult};
-use crate::filter::box_blur::{box_blur_into, BoxBlur};
-use crate::filter::gaussian::{gaussian_blur_into, GaussianBlur};
+use crate::filter::box_blur::{BoxBlur, box_blur_into};
+use crate::filter::gaussian::{GaussianBlur, gaussian_blur_into};
 
 /// Normalization denominator for [`nrmse`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -26,11 +26,7 @@ pub enum NrmseNormalization {
 
 /// Computes the Mean Squared Error (MSE) between `image_true` and `image_test`:
 /// $$\operatorname{MSE}(I, J) = \frac{1}{N} \sum_{i=1}^{N} (I_i - J_i)^2$$
-pub fn mse<F: ImageFloat>(
-    client: &Client,
-    image_true: &DeviceArray<F>,
-    image_test: &DeviceArray<F>,
-) -> OpsResult<f64> {
+pub fn mse<F: ImageFloat>(client: &Client, image_true: &DeviceArray<F>, image_test: &DeviceArray<F>) -> OpsResult<f64> {
     check::same_shape("image_true", image_true, "image_test", image_test)?;
     if image_true.is_empty() {
         return Err(OpsError::EmptyInput("mse"));
@@ -78,11 +74,7 @@ pub fn nrmse<F: ImageFloat>(
             mean.abs()
         }
     };
-    if denom <= f64::EPSILON {
-        Ok(f64::INFINITY)
-    } else {
-        Ok(rmse / denom)
-    }
+    if denom <= f64::EPSILON { Ok(f64::INFINITY) } else { Ok(rmse / denom) }
 }
 
 /// Computes the Peak Signal-to-Noise Ratio (PSNR) in decibels (dB) between `image_true` and
@@ -114,11 +106,7 @@ pub fn psnr<F: ImageFloat>(
             if span > f64::EPSILON { span } else { 1.0 }
         }
     };
-    if err_mse <= 0.0 {
-        Ok(f64::INFINITY)
-    } else {
-        Ok(10.0 * ((range * range) / err_mse).log10())
-    }
+    if err_mse <= 0.0 { Ok(f64::INFINITY) } else { Ok(10.0 * ((range * range) / err_mse).log10()) }
 }
 
 /// Settings for the Structural Similarity Index ([`ssim`]).
@@ -171,25 +159,11 @@ fn filter_ssim_moment<F: ImageFloat>(
             src,
             &[settings.sigma],
             dst,
-            &GaussianBlur {
-                mode: PadMode::Reflect,
-                radii: Some(vec![radius]),
-                ..Default::default()
-            },
+            &GaussianBlur { mode: PadMode::Reflect, radii: Some(vec![radius]), ..Default::default() },
             ws,
         )
     } else {
-        box_blur_into(
-            client,
-            src,
-            &[win_size],
-            dst,
-            &BoxBlur {
-                mode: PadMode::Reflect,
-                ..Default::default()
-            },
-            ws,
-        )
+        box_blur_into(client, src, &[win_size], dst, &BoxBlur { mode: PadMode::Reflect, ..Default::default() }, ws)
     }
 }
 
@@ -299,11 +273,7 @@ pub fn ssim_with_map<F: ImageFloat>(
     filter_ssim_moment(client, &xy, &uxy, win_size, settings, &mut ws)?;
 
     let win_vol = (win_size as f64).powi(ndim as i32);
-    let cov_norm = if settings.use_sample_covariance && win_vol > 1.0 {
-        win_vol / (win_vol - 1.0)
-    } else {
-        1.0
-    };
+    let cov_norm = if settings.use_sample_covariance && win_vol > 1.0 { win_vol / (win_vol - 1.0) } else { 1.0 };
     let c1 = (settings.k1 * range).powi(2);
     let c2 = (settings.k2 * range).powi(2);
 
@@ -347,8 +317,8 @@ pub fn ssim<F: ImageFloat>(
 mod tests {
     use super::*;
     use crate::test_support::{assert_close, runtime_test, sample_positive_f64};
-    use lucem_core::element::cast_all;
     use lucem_core::Shape;
+    use lucem_core::element::cast_all;
 
     fn fidelity_metrics_match_exact_identities(client: &Client) {
         let shape = Shape::new([16, 16]);
@@ -362,12 +332,7 @@ mod tests {
         assert!(psnr(client, &a, &a, Some(100.0)).unwrap().is_infinite());
 
         let want_psnr = 10.0 * (100.0f64 * 100.0 / 4.0).log10();
-        assert_close(
-            &[psnr(client, &a, &b, Some(100.0)).unwrap()],
-            &[want_psnr],
-            1e-4,
-            client.name(),
-        );
+        assert_close(&[psnr(client, &a, &b, Some(100.0)).unwrap()], &[want_psnr], 1e-4, client.name());
 
         let nrmse_mm = nrmse(client, &a, &b, NrmseNormalization::MinMax).unwrap();
         let min_x = x.iter().copied().fold(f64::INFINITY, f64::min);
@@ -377,17 +342,9 @@ mod tests {
         let ssim_ident = ssim(client, &a, &a, &Ssim::default()).unwrap();
         assert_close(&[ssim_ident], &[1.0], 1e-5, client.name());
 
-        let ssim_gauss = ssim(
-            client,
-            &a,
-            &b,
-            &Ssim {
-                gaussian_weights: true,
-                data_range: Some(100.0),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+        let ssim_gauss =
+            ssim(client, &a, &b, &Ssim { gaussian_weights: true, data_range: Some(100.0), ..Default::default() })
+                .unwrap();
         assert!(ssim_gauss > 0.95 && ssim_gauss < 1.0, "ssim_gauss = {ssim_gauss}");
     }
     runtime_test!(test_fidelity_metrics, fidelity_metrics_match_exact_identities);

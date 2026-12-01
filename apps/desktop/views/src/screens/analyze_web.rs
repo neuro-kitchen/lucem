@@ -8,10 +8,11 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{h_flex, v_flex, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::{Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
 use kitchen_shell::MenuSpec;
 
@@ -218,7 +219,14 @@ impl Render for AnalyzeWebView {
             .child(
                 h_flex()
                     .items_center()
-                    .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("SESSION TABLES"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(color::text_muted())
+                            .child("SESSION TABLES"),
+                    )
                     .child(
                         Button::new("an-side-collapse")
                             .ghost()
@@ -261,7 +269,14 @@ impl Render for AnalyzeWebView {
             .child(
                 h_flex()
                     .items_center()
-                    .child(div().flex_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text_muted()).child("SERVER TABLES"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(color::text_muted())
+                            .child("SERVER TABLES"),
+                    )
                     .when(!alone, |h| {
                         h.child(
                             Button::new("an-refresh")
@@ -275,9 +290,17 @@ impl Render for AnalyzeWebView {
             );
 
         if alone {
-            sidebar = sidebar.child(div().text_xs().text_color(color::text_muted()).child("Connect to lucem runtime --web or use the desktop app to query server CSV/Parquet tables."));
+            sidebar =
+                sidebar.child(div().text_xs().text_color(color::text_muted()).child(
+                    "Connect to lucem runtime --web or use the desktop app to query server CSV/Parquet tables.",
+                ));
         } else if self.server_tables.is_empty() {
-            sidebar = sidebar.child(div().text_xs().text_color(color::text_muted()).child("No CSV/TSV tables found in the server data folder yet."));
+            sidebar = sidebar.child(
+                div()
+                    .text_xs()
+                    .text_color(color::text_muted())
+                    .child("No CSV/TSV tables found in the server data folder yet."),
+            );
         } else {
             for (i, t) in self.server_tables.iter().enumerate() {
                 let name = t.name.clone();
@@ -305,38 +328,35 @@ impl Render for AnalyzeWebView {
                 .cursor(gpui_kit::CursorStyle::ResizeLeftRight)
                 .on_drag(AnalyzeSideResize, |_, _, _, cx| cx.new(|_| AnalyzeSideResize)),
         );
-        let header_row = h_flex()
-            .flex_none()
-            .w_full()
-            .border_b_1()
-            .border_color(color::border())
-            .bg(color::control())
-            .children(cols.iter().enumerate().map(|(ci, col)| {
-                let marker = match self.sort_col {
-                    Some((sc, true)) if sc == ci => " ↑",
-                    Some((sc, false)) if sc == ci => " ↓",
-                    _ => "",
-                };
-                div()
-                    .id(SharedString::from(format!("an-col-{ci}")))
-                    .flex_1()
-                    .min_w(px(100.))
-                    .px(px(theme::SM))
-                    .py(px(6.))
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color::text_muted())
-                    .cursor_pointer()
-                    .truncate()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.sort_col = match this.sort_col {
-                            Some((sc, true)) if sc == ci => Some((ci, false)),
-                            _ => Some((ci, true)),
-                        };
-                        cx.notify();
-                    }))
-                    .child(format!("{col}{marker}"))
-            }));
+        let header_row =
+            h_flex().flex_none().w_full().border_b_1().border_color(color::border()).bg(color::control()).children(
+                cols.iter().enumerate().map(|(ci, col)| {
+                    let marker = match self.sort_col {
+                        Some((sc, true)) if sc == ci => " ↑",
+                        Some((sc, false)) if sc == ci => " ↓",
+                        _ => "",
+                    };
+                    div()
+                        .id(SharedString::from(format!("an-col-{ci}")))
+                        .flex_1()
+                        .min_w(px(100.))
+                        .px(px(theme::SM))
+                        .py(px(6.))
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(color::text_muted())
+                        .cursor_pointer()
+                        .truncate()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.sort_col = match this.sort_col {
+                                Some((sc, true)) if sc == ci => Some((ci, false)),
+                                _ => Some((ci, true)),
+                            };
+                            cx.notify();
+                        }))
+                        .child(format!("{col}{marker}"))
+                }),
+            );
 
         let main = v_flex()
             .flex_1()
@@ -369,77 +389,104 @@ impl Render for AnalyzeWebView {
                     })
                     .child(Icon::new(IconName::Table2).small().text_color(color::accent_mark()))
                     .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(title))
-                    .child(div().text_xs().text_color(color::text_muted()).child(format!("{shown} / {total_rows} rows · {} cols", cols.len())))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(color::text_muted())
+                            .child(format!("{shown} / {total_rows} rows · {} cols", cols.len())),
+                    )
                     .child(div().flex_1())
                     .child(div().w(px(220.)).child(Input::new(&self.filter).small())),
             );
-        let cells_summary = (src == Source::Cells).then(|| {
-            let s = self.store.read(cx);
-            let active = s.doc.active_image.as_deref();
-            let cells = active.and_then(|id| s.objects.cells.get(id));
-            let um = active.and_then(|id| s.pyramids.get(id)).and_then(|p| p.pixel_size_um);
-            let list = cells.filter(|l| !l.is_empty())?;
-            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-            let mut by_class: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
-            for c in list.iter() {
-                x0 = x0.min(c.centroid[0]);
-                y0 = y0.min(c.centroid[1]);
-                x1 = x1.max(c.centroid[0]);
-                y1 = y1.max(c.centroid[1]);
-                *by_class.entry(c.class.clone().unwrap_or_else(|| "Unclassified".into())).or_default() += 1;
-            }
-            let (span_w, span_h) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
-            let (region_label, density_label) = match um {
-                Some(u) if u > 0.0 => {
-                    let w_mm = span_w * u / 1000.0;
-                    let h_mm = span_h * u / 1000.0;
-                    let area_mm2 = (w_mm * h_mm).max(1e-6);
-                    (format!("{w_mm:.2} × {h_mm:.2} mm"), format!("{:.0} cells/mm²", list.len() as f64 / area_mm2))
+        let cells_summary = (src == Source::Cells)
+            .then(|| {
+                let s = self.store.read(cx);
+                let active = s.doc.active_image.as_deref();
+                let cells = active.and_then(|id| s.objects.cells.get(id));
+                let um = active.and_then(|id| s.pyramids.get(id)).and_then(|p| p.pixel_size_um);
+                let list = cells.filter(|l| !l.is_empty())?;
+                let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                let mut by_class: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+                for c in list.iter() {
+                    x0 = x0.min(c.centroid[0]);
+                    y0 = y0.min(c.centroid[1]);
+                    x1 = x1.max(c.centroid[0]);
+                    y1 = y1.max(c.centroid[1]);
+                    *by_class.entry(c.class.clone().unwrap_or_else(|| "Unclassified".into())).or_default() += 1;
                 }
-                _ => (format!("{span_w:.0} × {span_h:.0} px"), "—".to_string()),
-            };
-            let chips: Vec<gpui_kit::AnyElement> = by_class
-                .into_iter()
-                .take(6)
-                .map(|(cls, n)| {
-                    h_flex()
-                        .px(px(8.))
-                        .h(px(22.))
-                        .rounded(px(999.))
-                        .bg(color::panel())
-                        .text_xs()
-                        .text_color(color::text_muted())
-                        .child(format!("{cls}: {n}"))
-                        .into_any_element()
-                })
-                .collect();
-            Some(
-                v_flex()
-                    .flex_none()
-                    .mx(px(theme::MD))
-                    .mt(px(theme::SM))
-                    .p(px(theme::SM))
-                    .gap(px(theme::XS))
-                    .rounded(px(10.))
-                    .bg(color::control())
-                    .child(
+                let (span_w, span_h) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
+                let (region_label, density_label) = match um {
+                    Some(u) if u > 0.0 => {
+                        let w_mm = span_w * u / 1000.0;
+                        let h_mm = span_h * u / 1000.0;
+                        let area_mm2 = (w_mm * h_mm).max(1e-6);
+                        (format!("{w_mm:.2} × {h_mm:.2} mm"), format!("{:.0} cells/mm²", list.len() as f64 / area_mm2))
+                    }
+                    _ => (format!("{span_w:.0} × {span_h:.0} px"), "—".to_string()),
+                };
+                let chips: Vec<gpui_kit::AnyElement> = by_class
+                    .into_iter()
+                    .take(6)
+                    .map(|(cls, n)| {
                         h_flex()
-                            .gap(px(theme::LG))
-                            .flex_wrap()
-                            .items_center()
-                            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(color::text()).child(format!("Region LOD summary · {} cells", list.len())))
-                            .child(div().text_xs().text_color(color::text_muted()).child(format!("Span: {region_label}")))
-                            .child(div().text_xs().text_color(color::text_muted()).child(format!("Density: {density_label}"))),
-                    )
-                    .child(h_flex().gap(px(6.)).flex_wrap().children(chips)),
-            )
-        }).flatten();
+                            .px(px(8.))
+                            .h(px(22.))
+                            .rounded(px(999.))
+                            .bg(color::panel())
+                            .text_xs()
+                            .text_color(color::text_muted())
+                            .child(format!("{cls}: {n}"))
+                            .into_any_element()
+                    })
+                    .collect();
+                Some(
+                    v_flex()
+                        .flex_none()
+                        .mx(px(theme::MD))
+                        .mt(px(theme::SM))
+                        .p(px(theme::SM))
+                        .gap(px(theme::XS))
+                        .rounded(px(10.))
+                        .bg(color::control())
+                        .child(
+                            h_flex()
+                                .gap(px(theme::LG))
+                                .flex_wrap()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(color::text())
+                                        .child(format!("Region LOD summary · {} cells", list.len())),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(color::text_muted())
+                                        .child(format!("Span: {region_label}")),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(color::text_muted())
+                                        .child(format!("Density: {density_label}")),
+                                ),
+                        )
+                        .child(h_flex().gap(px(6.)).flex_wrap().children(chips)),
+                )
+            })
+            .flatten();
         let main = main
             .children(cells_summary)
-            .when(self.loading, |v| v.child(div().p(px(theme::LG)).text_xs().text_color(color::text_muted()).child("Loading table…")))
+            .when(self.loading, |v| {
+                v.child(div().p(px(theme::LG)).text_xs().text_color(color::text_muted()).child("Loading table…"))
+            })
             .children(self.error.clone().map(|e| div().p(px(theme::MD)).text_xs().text_color(color::danger()).child(e)))
             .when(!self.loading && cols.is_empty(), |v| {
-                v.child(div().p(px(theme::LG)).text_sm().text_color(color::text_muted()).child("Select a table on the left, or draw shapes / detect cells in Explore to curate measurements here."))
+                v.child(div().p(px(theme::LG)).text_sm().text_color(color::text_muted()).child(
+                    "Select a table on the left, or draw shapes / detect cells in Explore to curate measurements here.",
+                ))
             })
             .when(!self.loading && !cols.is_empty(), |v| {
                 v.child(header_row).child(
@@ -448,7 +495,15 @@ impl Render for AnalyzeWebView {
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
-                        .when(rows.is_empty(), |b| b.child(div().p(px(theme::LG)).text_xs().text_color(color::text_muted()).child("No rows match the current filter.")))
+                        .when(rows.is_empty(), |b| {
+                            b.child(
+                                div()
+                                    .p(px(theme::LG))
+                                    .text_xs()
+                                    .text_color(color::text_muted())
+                                    .child("No rows match the current filter."),
+                            )
+                        })
                         .children(rows.into_iter().enumerate().map(|(ri, row)| {
                             h_flex()
                                 .w_full()

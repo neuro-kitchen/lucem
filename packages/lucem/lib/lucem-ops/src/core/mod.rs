@@ -36,5 +36,5 @@ pub mod separable;
 pub mod spline;
 pub mod structuring;
 
-pub use pad::{PadMode, PAD_CONSTANT, PAD_MIRROR, PAD_NEAREST, PAD_REFLECT, PAD_WRAP};
+pub use pad::{PAD_CONSTANT, PAD_MIRROR, PAD_NEAREST, PAD_REFLECT, PAD_WRAP, PadMode};
 pub use structuring::StructuringElement;

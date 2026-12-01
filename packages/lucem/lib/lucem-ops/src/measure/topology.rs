@@ -2,14 +2,14 @@
 //! block reduction, intensity line profiling, Shannon entropy, and Laplacian-variance blur score.
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
-use lucem_core::memory::{DeviceArray, Workspace};
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast};
+use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{block_reduce_2d_kernel, laplacian_energy_2d_kernel, perimeter_2d_contribs_kernel};
 use crate::core::reduce::{self, ReduceOp};
-use crate::core::{check, histogram, spline, PadMode};
+use crate::core::{PadMode, check, histogram, spline};
 use crate::error::{OpsError, OpsResult};
 
 /// Computes the boundary perimeter of non-zero foreground pixels in a 2-D binary image using
@@ -186,11 +186,7 @@ pub fn euler_number<E: Numeric + CubeElement>(
     }
 
     let is_8 = connectivity == 2 || connectivity == 8;
-    if is_8 {
-        Ok((q1 - q3 - 2 * qd) / 4)
-    } else {
-        Ok((q1 - q3 + 2 * qd) / 4)
-    }
+    if is_8 { Ok((q1 - q3 - 2 * qd) / 4) } else { Ok((q1 - q3 + 2 * qd) / 4) }
 }
 
 /// Downsamples a 2-D array by pooling non-overlapping `(block_h, block_w)` tiles with `op`
@@ -268,18 +264,7 @@ pub fn profile_line<F: ImageFloat>(
     let coords_x = DeviceArray::from_host(client, Shape::vector(n), cx)?;
     let output = DeviceArray::<F>::empty(client, Shape::vector(n))?;
     let mut ws = Workspace::new(client);
-    spline::sample_2d_into(
-        client,
-        image,
-        &coords_y,
-        &coords_x,
-        &output,
-        order,
-        mode,
-        cval,
-        true,
-        &mut ws,
-    )?;
+    spline::sample_2d_into(client, image, &coords_y, &coords_x, &output, order, mode, cval, true, &mut ws)?;
     Ok(output)
 }
 
@@ -385,7 +370,8 @@ mod tests {
         assert_close(&prof, &[0.0, 5.0, 10.0, 15.0], 1e-5, client.name());
 
         // Entropy of 2 equal halves = 1 bit
-        let bi = DeviceArray::from_host(client, Shape::vector(8), vec![0.0f32, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]).unwrap();
+        let bi =
+            DeviceArray::from_host(client, Shape::vector(8), vec![0.0f32, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]).unwrap();
         let ent = shannon_entropy(client, &bi, 2, 2.0).unwrap();
         assert_close(&[ent], &[1.0], 1e-5, client.name());
 

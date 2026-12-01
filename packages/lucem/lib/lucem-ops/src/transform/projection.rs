@@ -3,10 +3,10 @@
 //! Radon transforms (`radon`, `iradon`).
 
 use cubecl::prelude::*;
-use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, cast_all, to_f64, ImageFloat};
-use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
+use lucem_core::compute::LaunchGeometry;
+use lucem_core::element::{ImageFloat, cast, cast_all, to_f64};
+use lucem_core::memory::DeviceArray;
 
 use super::kernels::{iradon_backproject_kernel, radon_2d_kernel};
 use crate::core::check;
@@ -42,9 +42,7 @@ pub fn hough_lines<E: Numeric + CubeElement>(
             }
             a.to_vec()
         }
-        None => (0..180)
-            .map(|i| -std::f64::consts::FRAC_PI_2 + (i as f64) * std::f64::consts::PI / 180.0)
-            .collect(),
+        None => (0..180).map(|i| -std::f64::consts::FRAC_PI_2 + (i as f64) * std::f64::consts::PI / 180.0).collect(),
     };
 
     let (h, w) = (edges.dims()[0], edges.dims()[1]);
@@ -130,11 +128,7 @@ pub fn hough_line_peaks(
 
     Ok(peaks
         .into_iter()
-        .map(|(votes, r, a)| HoughLinePeak {
-            votes,
-            angle: hough.angles[a],
-            distance: hough.distances[r],
-        })
+        .map(|(votes, r, a)| HoughLinePeak { votes, angle: hough.angles[a], distance: hough.distances[r] })
         .collect())
 }
 
@@ -264,11 +258,12 @@ pub fn hough_ellipses<E: Numeric + CubeElement>(
             }
 
             if let Some((best_bin, &votes)) = bins.iter().enumerate().max_by_key(|&(_, &v)| v)
-                && votes >= threshold {
-                    let b = (best_bin as f64) * accuracy;
-                    let orientation = dy.atan2(dx);
-                    results.push(HoughEllipse { votes, yc, xc, a, b, orientation });
-                }
+                && votes >= threshold
+            {
+                let b = (best_bin as f64) * accuracy;
+                let orientation = dy.atan2(dx);
+                results.push(HoughEllipse { votes, yc, xc, a, b, orientation });
+            }
         }
     }
 
@@ -363,14 +358,10 @@ pub fn iradon<F: ImageFloat>(
             reason: format!("thetas_deg length ({}) must match sinogram columns ({n_angles})", thetas_deg.len()),
         });
     }
-    let out_size = output_size.unwrap_or_else(|| {
-        (((n_bins as f64) / std::f64::consts::SQRT_2).floor() as usize).max(1)
-    });
+    let out_size =
+        output_size.unwrap_or_else(|| (((n_bins as f64) / std::f64::consts::SQRT_2).floor() as usize).max(1));
     if out_size == 0 {
-        return Err(OpsError::InvalidParameter {
-            name: "output_size",
-            reason: "output_size must be >= 1".to_string(),
-        });
+        return Err(OpsError::InvalidParameter { name: "output_size", reason: "output_size must be >= 1".to_string() });
     }
 
     // Apply discrete spatial Ram-Lak (with optional spectral window) along the detector bin axis
@@ -414,8 +405,7 @@ pub fn iradon<F: ImageFloat>(
                 for k in -radius..=radius {
                     let sb = (b as isize) - k;
                     if sb >= 0 && sb < (n_bins as isize) {
-                        acc += to_f64(host_sino[(sb as usize) * n_angles + a])
-                            * kernel[(k + radius) as usize];
+                        acc += to_f64(host_sino[(sb as usize) * n_angles + a]) * kernel[(k + radius) as usize];
                     }
                 }
                 filtered[b * n_angles + a] = acc;
@@ -482,9 +472,7 @@ mod tests {
         let ph_dev = DeviceArray::from_host(client, Shape::new([h, w]), phantom).unwrap();
         let thetas: Vec<f64> = (0..60).map(|i| (i * 3) as f64).collect();
         let sino = radon(client, &ph_dev, Some(&thetas)).unwrap();
-        let recon = iradon(client, &sino, &thetas, Some(h), BackprojectionFilter::Ramp)
-            .unwrap()
-            .to_host(client);
+        let recon = iradon(client, &sino, &thetas, Some(h), BackprojectionFilter::Ramp).unwrap().to_host(client);
         assert!(recon[5 * w + 5] > recon[0], "center must exceed corner ({})", client.name());
     }
     runtime_test!(test_hough_and_radon, hough_and_radon_detect_lines_and_reconstruct_spot);

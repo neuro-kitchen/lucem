@@ -77,9 +77,7 @@ pub fn sym_eigvals_3x3_kernel<F: lucem_core::element::ImageFloat>(
             let c11 = b11 * inv_p;
             let c12 = m12 * inv_p;
             let c22 = b22 * inv_p;
-            let det_b = c00 * (c11 * c22 - c12 * c12)
-                - c01 * (c01 * c22 - c12 * c02)
-                + c02 * (c01 * c12 - c11 * c02);
+            let det_b = c00 * (c11 * c22 - c12 * c12) - c01 * (c01 * c22 - c12 * c02) + c02 * (c01 * c12 - c11 * c02);
             let r = f32::min(f32::max(0.5f32 * det_b, -1.0f32), 1.0f32);
             let phi = f32::acos(r) / 3.0f32;
             let two_pi_3 = 2.094_395_2f32;

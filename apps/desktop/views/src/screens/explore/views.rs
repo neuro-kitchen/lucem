@@ -16,18 +16,22 @@ use web_time::Instant;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex, Disableable as _, Icon, Selectable as _, Sizable as _};
+use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    canvas, div, fill, point, px, size, AppContext as _, Bounds, Context, Corners, Entity, Hsla, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
-    PathBuilder, Pixels, Render, RenderImage, ScrollDelta, ScrollEvent, Styled as _, Subscription, Task, Window,
+    AppContext as _, Bounds, Context, Corners, Entity, Hsla, InteractiveElement as _, IntoElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render, RenderImage,
+    ScrollDelta, ScrollEvent, Styled as _, Subscription, Task, Window, canvas, div, fill, point, px, size,
 };
-use lucem_core::memory::DeviceArray;
-use lucem_core::Shape;
 use lucem::io::{PlaneAxis, Pyramid};
-use lucem_view::{bgra_image, composite_bgra, project_point, ray_midpoint_frac, render_volume_rgba_clipped, render_volume_rgba_cpu, unpack_bgra, ChannelDisplay, OrbitCamera, VolumeChannel, VolumeClip, VolumeMode, VolumeQuality};
+use lucem_core::Shape;
+use lucem_core::memory::DeviceArray;
+use lucem_view::{
+    ChannelDisplay, OrbitCamera, VolumeChannel, VolumeClip, VolumeMode, VolumeQuality, bgra_image, composite_bgra,
+    project_point, ray_midpoint_frac, render_volume_rgba_clipped, render_volume_rgba_cpu, unpack_bgra,
+};
 
-use crate::data::labels::{plane_overlay, volume_labels, ClassColor};
+use crate::data::labels::{ClassColor, plane_overlay, volume_labels};
 use crate::data::store::{AppEvent, Store};
 use crate::domain::annotation::Annotation;
 use crate::ui::theme::{self, color};
@@ -66,21 +70,35 @@ fn displays_of(store: &Store) -> Vec<ChannelDisplay> {
     store
         .doc
         .active()
-        .map(|i| i.channels.iter().map(|c| ChannelDisplay { visible: c.visible, color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0], min: c.min, max: c.max, gamma: c.gamma }).collect())
+        .map(|i| {
+            i.channels
+                .iter()
+                .map(|c| ChannelDisplay {
+                    visible: c.visible,
+                    color: [c.color[0] as f32 / 255.0, c.color[1] as f32 / 255.0, c.color[2] as f32 / 255.0],
+                    min: c.min,
+                    max: c.max,
+                    gamma: c.gamma,
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
 /// The annotations of the shown image whose class is visible, and those classes.
 fn annotations_of(store: &Store) -> (Vec<Annotation>, Vec<ClassColor>) {
     let Some(id) = store.doc.active_image.as_deref() else { return (Vec::new(), Vec::new()) };
-    let classes: Vec<ClassColor> = store.doc.classes.iter().filter(|c| c.visible).map(|c| (c.name.clone(), c.color)).collect();
+    let classes: Vec<ClassColor> =
+        store.doc.classes.iter().filter(|c| c.visible).map(|c| (c.name.clone(), c.color)).collect();
     let anns = store.doc.annotations_of(id).filter(|a| classes.iter().any(|(n, _)| *n == a.class)).cloned().collect();
     (anns, classes)
 }
 
 /// The finest level whose longest side fits `side` (else the coarsest).
 fn level_under(py: &Pyramid, side: usize) -> usize {
-    (0..py.levels.len()).find(|&l| py.levels[l].width.max(py.levels[l].height).max(py.levels[l].depth) <= side).unwrap_or(py.coarsest())
+    (0..py.levels.len())
+        .find(|&l| py.levels[l].width.max(py.levels[l].height).max(py.levels[l].depth) <= side)
+        .unwrap_or(py.coarsest())
 }
 
 /// Paints a line with a dark halo.
@@ -100,7 +118,8 @@ fn paint_line(window: &mut Window, a: gpui_kit::Point<Pixels>, b: gpui_kit::Poin
 
 /// The three planes of the view, in order: XY, XZ, YZ, each with the axis it is across (index into
 /// `[z, y, x]`) and its two in-plane axes (horizontal, vertical).
-const AXES: [(PlaneAxis, usize, &str, usize, usize); 3] = [(PlaneAxis::Z, 0, "XY", 2, 1), (PlaneAxis::Y, 1, "XZ", 2, 0), (PlaneAxis::X, 2, "YZ", 1, 0)];
+const AXES: [(PlaneAxis, usize, &str, usize, usize); 3] =
+    [(PlaneAxis::Z, 0, "XY", 2, 1), (PlaneAxis::Y, 1, "XZ", 2, 0), (PlaneAxis::X, 2, "YZ", 1, 0)];
 
 #[derive(Default)]
 struct PlaneState {
@@ -128,7 +147,14 @@ pub struct OrthoView {
 impl OrthoView {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
         let subs = vec![cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify())];
-        Self { store, planes: Default::default(), drawn: std::array::from_fn(|_| Rc::new(Cell::new(Bounds::default()))), wheel: 0.0, drops: Vec::new(), _subs: subs }
+        Self {
+            store,
+            planes: Default::default(),
+            drawn: std::array::from_fn(|_| Rc::new(Cell::new(Bounds::default()))),
+            wheel: 0.0,
+            drops: Vec::new(),
+            _subs: subs,
+        }
     }
 
     /// Starts each plane (and its annotations) whose position, level, display or annotations
@@ -146,7 +172,11 @@ impl OrthoView {
         let rev = s.annotations_rev;
         let level = level_under(&py, PLANE_SIDE);
         let l = py.levels[level].clone();
-        let at = [((cursor[0] as f64 / l.z_downsample) as usize).min(l.depth - 1), ((cursor[1] as f64 / l.downsample) as usize).min(l.height - 1), ((cursor[2] as f64 / l.downsample) as usize).min(l.width - 1)];
+        let at = [
+            ((cursor[0] as f64 / l.z_downsample) as usize).min(l.depth - 1),
+            ((cursor[1] as f64 / l.downsample) as usize).min(l.height - 1),
+            ((cursor[2] as f64 / l.downsample) as usize).min(l.width - 1),
+        ];
         for (i, (axis, a, _, _, _)) in AXES.into_iter().enumerate() {
             let key = format!("{image:?}/{level}/{}/{displays:?}", at[a]);
             if self.planes[i].key != key {
@@ -180,7 +210,10 @@ impl OrthoView {
             if self.planes[i].overlay_key != overlay_key {
                 self.planes[i].overlay_key = overlay_key;
                 let (anns, classes, l, index) = (anns.clone(), classes.clone(), l.clone(), at[a]);
-                let work = cx.background_spawn(async move { plane_overlay(&anns, &classes, &l, axis, index, OVERLAY_ALPHA).map(|(bgra, w, h)| bgra_image(w, h, bgra)) });
+                let work = cx.background_spawn(async move {
+                    plane_overlay(&anns, &classes, &l, axis, index, OVERLAY_ALPHA)
+                        .map(|(bgra, w, h)| bgra_image(w, h, bgra))
+                });
                 self.planes[i].overlay_task = Some(cx.spawn(async move |this, cx| {
                     let done = work.await;
                     let _ = this.update(cx, |v, cx| {
@@ -222,7 +255,13 @@ impl OrthoView {
         cx.stop_propagation();
     }
 
-    fn pane(&self, i: usize, py: &Arc<Pyramid>, cursor: [usize; 3], cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn pane(
+        &self,
+        i: usize,
+        py: &Arc<Pyramid>,
+        cursor: [usize; 3],
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let (_, axis, title, ha, va) = AXES[i];
         let dims = [py.depth(), py.height(), py.width()];
         let (px_um, dz_um) = (py.pixel_size_um.unwrap_or(1.0), py.z_spacing_um.or(py.pixel_size_um).unwrap_or(1.0));
@@ -239,9 +278,13 @@ impl OrthoView {
             |_, _, _| {},
             move |bounds, _, window, _| {
                 window.paint_quad(fill(bounds, color::canvas()));
-                let scale = (bounds.size.width.as_f32() as f64 / phys_w).min(bounds.size.height.as_f32() as f64 / phys_h);
+                let scale =
+                    (bounds.size.width.as_f32() as f64 / phys_w).min(bounds.size.height.as_f32() as f64 / phys_h);
                 let (sw, sh) = ((phys_w * scale) as f32, (phys_h * scale) as f32);
-                let at = point(bounds.origin.x + px((bounds.size.width.as_f32() - sw) / 2.0), bounds.origin.y + px((bounds.size.height.as_f32() - sh) / 2.0));
+                let at = point(
+                    bounds.origin.x + px((bounds.size.width.as_f32() - sw) / 2.0),
+                    bounds.origin.y + px((bounds.size.height.as_f32() - sh) / 2.0),
+                );
                 let b = Bounds { origin: at, size: size(px(sw), px(sh)) };
                 drawn_paint.set(b);
                 if let Some(img) = image {
@@ -257,7 +300,12 @@ impl OrthoView {
             },
         )
         .size_full();
-        let hit = |e: gpui_kit::Point<Pixels>, b: Bounds<Pixels>| (((e.x - b.origin.x).as_f32() / b.size.width.as_f32().max(1.0)) as f64, ((e.y - b.origin.y).as_f32() / b.size.height.as_f32().max(1.0)) as f64);
+        let hit = |e: gpui_kit::Point<Pixels>, b: Bounds<Pixels>| {
+            (
+                ((e.x - b.origin.x).as_f32() / b.size.width.as_f32().max(1.0)) as f64,
+                ((e.y - b.origin.y).as_f32() / b.size.height.as_f32().max(1.0)) as f64,
+            )
+        };
         let (down, moved) = (drawn.clone(), drawn);
         let names = ["z", "y", "x"];
         v_flex()
@@ -273,9 +321,23 @@ impl OrthoView {
                     .px(px(theme::SM))
                     .gap(px(theme::SM))
                     .bg(color::chrome())
-                    .child(div().flex_none().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(axis_color(axis)).child(title))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .text_color(axis_color(axis))
+                            .child(title),
+                    )
                     .child(div().flex_1())
-                    .child(div().flex_none().text_xs().font_family("monospace").text_color(color::text_muted()).child(format!("{} {} / {}", names[axis], cursor[axis], dims[axis] - 1))),
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .font_family("monospace")
+                            .text_color(color::text_muted())
+                            .child(format!("{} {} / {}", names[axis], cursor[axis], dims[axis] - 1)),
+                    ),
             )
             .child(
                 div()
@@ -284,10 +346,13 @@ impl OrthoView {
                     .min_h_0()
                     .relative()
                     .cursor(gpui_kit::CursorStyle::Crosshair)
-                    .on_mouse_down(MouseButton::Left, cx.listener(move |v, e: &MouseDownEvent, _, cx| {
-                        let (fx, fy) = hit(e.position, down.get());
-                        v.point_at(i, fx, fy, cx);
-                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |v, e: &MouseDownEvent, _, cx| {
+                            let (fx, fy) = hit(e.position, down.get());
+                            v.point_at(i, fx, fy, cx);
+                        }),
+                    )
                     .on_mouse_move(cx.listener(move |v, e: &MouseMoveEvent, _, cx| {
                         if e.pressed_button == Some(MouseButton::Left) {
                             let (fx, fy) = hit(e.position, moved.get());
@@ -310,9 +375,20 @@ impl OrthoView {
             };
             h_flex()
                 .gap(px(theme::SM))
-                .child(div().w(px(14.)).text_sm().font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(axis_color(a)).child(name))
-                .child(stepper(&format!("cursor-{name}"), cursor[a].to_string(), move |d, _, cx| store.update(cx, |s, cx| s.nudge_cursor(a, d as i64, cx))))
-                .child(div().w(px(72.)).text_xs().font_family("monospace").text_color(color::text_muted()).child(position))
+                .child(
+                    div()
+                        .w(px(14.))
+                        .text_sm()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .text_color(axis_color(a))
+                        .child(name),
+                )
+                .child(stepper(&format!("cursor-{name}"), cursor[a].to_string(), move |d, _, cx| {
+                    store.update(cx, |s, cx| s.nudge_cursor(a, d as i64, cx))
+                }))
+                .child(
+                    div().w(px(72.)).text_xs().font_family("monospace").text_color(color::text_muted()).child(position),
+                )
         };
         let _ = cx;
         v_flex()
@@ -324,11 +400,24 @@ impl OrthoView {
             .gap(px(theme::SM))
             .border_1()
             .border_color(color::border())
-            .child(div().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(color::text_muted()).child("CURSOR"))
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .text_color(color::text_muted())
+                    .child("CURSOR"),
+            )
             .child(row(2, "x"))
             .child(row(1, "y"))
             .child(row(0, "z"))
-            .child(div().max_w(px(240.)).text_xs().text_center().text_color(color::text_muted()).child("Drag in a plane to move the cursor; the wheel moves through the plane under the pointer."))
+            .child(
+                div()
+                    .max_w(px(240.))
+                    .text_xs()
+                    .text_center()
+                    .text_color(color::text_muted())
+                    .child("Drag in a plane to move the cursor; the wheel moves through the plane under the pointer."),
+            )
     }
 }
 
@@ -339,16 +428,41 @@ impl Render for OrthoView {
         }
         self.sync(cx);
         let s = self.store.read(cx);
-        let (Some(py), Some(cursor)) = (s.active_pyramid().cloned(), s.cursor()) else { return v_flex().size_full().into_any_element() };
+        let (Some(py), Some(cursor)) = (s.active_pyramid().cloned(), s.cursor()) else {
+            return v_flex().size_full().into_any_element();
+        };
         if !py.is_volume() {
-            return v_flex().size_full().items_center().justify_center().text_sm().text_color(color::text_muted()).child("This image has no depth: the three-plane view needs a z axis").into_any_element();
+            return v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .text_sm()
+                .text_color(color::text_muted())
+                .child("This image has no depth: the three-plane view needs a z axis")
+                .into_any_element();
         }
         // Rows are plain flex rows: `h_flex` centres its children on the cross axis, which leaves
         // the planes 0 px tall; a plain row stretches them
         v_flex()
             .size_full()
-            .child(div().flex().flex_row().flex_1().min_h_0().child(self.pane(0, &py, cursor, cx)).child(self.pane(2, &py, cursor, cx)))
-            .child(div().flex().flex_row().flex_1().min_h_0().child(self.pane(1, &py, cursor, cx)).child(self.readout(&py, cursor, cx)))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.pane(0, &py, cursor, cx))
+                    .child(self.pane(2, &py, cursor, cx)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.pane(1, &py, cursor, cx))
+                    .child(self.readout(&py, cursor, cx)),
+            )
             .into_any_element()
     }
 }
@@ -489,7 +603,10 @@ impl VolumeView {
             let rest_cap = if self.high_res { VOLUME_RESTING_HI } else { VOLUME_RESTING };
             (if fast { VOLUME_MOVING } else { rest_cap }, if fast { IMAGE_MOVING } else { IMAGE_RESTING })
         } else {
-            (if fast { VOLUME_CPU_MOVING } else { VOLUME_CPU_RESTING }, if fast { IMAGE_CPU_MOVING } else { IMAGE_CPU_RESTING })
+            (
+                if fast { VOLUME_CPU_MOVING } else { VOLUME_CPU_RESTING },
+                if fast { IMAGE_CPU_MOVING } else { IMAGE_CPU_RESTING },
+            )
         };
         let level = level_under(&py, vol_cap);
         let l = py.levels[level].clone();
@@ -503,7 +620,10 @@ impl VolumeView {
         self.busy = true;
         let work = cx.background_spawn(async move {
             let t0 = Instant::now();
-            let (px_um, dz_um) = (py.pixel_size_um.unwrap_or(1.0) * l.downsample, py.z_spacing_um.or(py.pixel_size_um).unwrap_or(1.0) * l.z_downsample);
+            let (px_um, dz_um) = (
+                py.pixel_size_um.unwrap_or(1.0) * l.downsample,
+                py.z_spacing_um.or(py.pixel_size_um).unwrap_or(1.0) * l.z_downsample,
+            );
             let spacing = [dz_um as f32, px_um as f32, px_um as f32];
             let dims = [l.depth, l.height, l.width];
             let err = |e: &dyn std::fmt::Display| e.to_string();
@@ -520,7 +640,11 @@ impl VolumeView {
                         v.generation = generation;
                     }
                 }
-                let cached = crate::platform::lock(&volumes).image.as_ref().filter(|(k, _)| *k == image_key).map(|(_, v)| v.clone());
+                let cached = crate::platform::lock(&volumes)
+                    .image
+                    .as_ref()
+                    .filter(|(k, _)| *k == image_key)
+                    .map(|(_, v)| v.clone());
                 let volume = match cached {
                     Some(v) => v,
                     None => {
@@ -528,36 +652,87 @@ impl VolumeView {
                         for c in 0..displays.len() {
                             values.extend(py.read_block(level, c, [0, 0, 0], dims).map_err(|e| err(&e))?);
                         }
-                        let v = Arc::new(DeviceArray::from_host(client, Shape::new([displays.len() * dims[0], dims[1], dims[2]]), values).map_err(|e| err(&e))?);
+                        let v = Arc::new(
+                            DeviceArray::from_host(
+                                client,
+                                Shape::new([displays.len() * dims[0], dims[1], dims[2]]),
+                                values,
+                            )
+                            .map_err(|e| err(&e))?,
+                        );
                         crate::platform::lock(&volumes).image = Some((image_key, v.clone()));
                         v
                     }
                 };
                 // The annotation classes, rasterized again when the annotations change
-                let cached = crate::platform::lock(&volumes).labels.as_ref().filter(|(k, _, _)| *k == labels_key).map(|(_, v, c)| (v.clone(), c.clone()));
+                let cached = crate::platform::lock(&volumes)
+                    .labels
+                    .as_ref()
+                    .filter(|(k, _, _)| *k == labels_key)
+                    .map(|(_, v, c)| (v.clone(), c.clone()));
                 let (labels, label_colors) = match cached {
                     Some(l) => l,
                     None => {
                         let (values, colors) = volume_labels(&anns, &classes, &l);
-                        let v = if colors.is_empty() { None } else { Some(Arc::new(DeviceArray::from_host(client, Shape::new([colors.len() * dims[0], dims[1], dims[2]]), values).map_err(|e| err(&e))?)) };
+                        let v = if colors.is_empty() {
+                            None
+                        } else {
+                            Some(Arc::new(
+                                DeviceArray::from_host(
+                                    client,
+                                    Shape::new([colors.len() * dims[0], dims[1], dims[2]]),
+                                    values,
+                                )
+                                .map_err(|e| err(&e))?,
+                            ))
+                        };
                         crate::platform::lock(&volumes).labels = Some((labels_key, v.clone(), colors.clone()));
                         (v, colors)
                     }
                 };
-                let mut channels: Vec<VolumeChannel> = displays.iter().map(|d| VolumeChannel { visible: d.visible, window: (d.min, d.max), color: d.color, gamma: d.gamma }).collect();
+                let mut channels: Vec<VolumeChannel> = displays
+                    .iter()
+                    .map(|d| VolumeChannel {
+                        visible: d.visible,
+                        window: (d.min, d.max),
+                        color: d.color,
+                        gamma: d.gamma,
+                    })
+                    .collect();
                 if labels.is_some() {
-                    channels.extend(label_colors.iter().map(|c| VolumeChannel { visible: true, window: (0.0, 1.0), color: [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0], gamma: 1.0 }));
+                    channels.extend(label_colors.iter().map(|c| VolumeChannel {
+                        visible: true,
+                        window: (0.0, 1.0),
+                        color: [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0],
+                        gamma: 1.0,
+                    }));
                 }
                 if !channels.iter().any(|c| c.visible) {
                     return Err("No channel is visible".to_string());
                 }
                 let t_device = Instant::now();
-                let out = render_volume_rgba_clipped(client, &volume, labels.as_deref(), dims, spacing, camera, clip, (iw, ih), &channels, mode, quality)?;
+                let out = render_volume_rgba_clipped(
+                    client,
+                    &volume,
+                    labels.as_deref(),
+                    dims,
+                    spacing,
+                    camera,
+                    clip,
+                    (iw, ih),
+                    &channels,
+                    mode,
+                    quality,
+                )?;
                 let pixels = out.to_host(client);
                 (pixels, t_device.elapsed().as_secs_f64() * 1000.0)
             } else {
                 // Pure-CPU software ray-marcher fallback (browser / no local GPU).
-                let cached = crate::platform::lock(&volumes).host_image.as_ref().filter(|(k, _)| *k == image_key).map(|(_, v)| v.clone());
+                let cached = crate::platform::lock(&volumes)
+                    .host_image
+                    .as_ref()
+                    .filter(|(k, _)| *k == image_key)
+                    .map(|(_, v)| v.clone());
                 let volume = match cached {
                     Some(v) => v,
                     None => {
@@ -570,7 +745,11 @@ impl VolumeView {
                         v
                     }
                 };
-                let cached = crate::platform::lock(&volumes).host_labels.as_ref().filter(|(k, _, _)| *k == labels_key).map(|(_, v, c)| (v.clone(), c.clone()));
+                let cached = crate::platform::lock(&volumes)
+                    .host_labels
+                    .as_ref()
+                    .filter(|(k, _, _)| *k == labels_key)
+                    .map(|(_, v, c)| (v.clone(), c.clone()));
                 let (labels, label_colors) = match cached {
                     Some(l) => l,
                     None => {
@@ -580,15 +759,39 @@ impl VolumeView {
                         (v, colors)
                     }
                 };
-                let mut channels: Vec<VolumeChannel> = displays.iter().map(|d| VolumeChannel { visible: d.visible, window: (d.min, d.max), color: d.color, gamma: d.gamma }).collect();
+                let mut channels: Vec<VolumeChannel> = displays
+                    .iter()
+                    .map(|d| VolumeChannel {
+                        visible: d.visible,
+                        window: (d.min, d.max),
+                        color: d.color,
+                        gamma: d.gamma,
+                    })
+                    .collect();
                 if labels.is_some() {
-                    channels.extend(label_colors.iter().map(|c| VolumeChannel { visible: true, window: (0.0, 1.0), color: [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0], gamma: 1.0 }));
+                    channels.extend(label_colors.iter().map(|c| VolumeChannel {
+                        visible: true,
+                        window: (0.0, 1.0),
+                        color: [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0],
+                        gamma: 1.0,
+                    }));
                 }
                 if !channels.iter().any(|c| c.visible) {
                     return Err("No channel is visible".to_string());
                 }
                 let t_cpu = Instant::now();
-                let pixels = render_volume_rgba_cpu(&volume, labels.as_deref().map(|v| v.as_slice()), dims, spacing, camera, clip, (iw, ih), &channels, mode, quality)?;
+                let pixels = render_volume_rgba_cpu(
+                    &volume,
+                    labels.as_deref().map(|v| v.as_slice()),
+                    dims,
+                    spacing,
+                    camera,
+                    clip,
+                    (iw, ih),
+                    &channels,
+                    mode,
+                    quality,
+                )?;
                 (pixels, t_cpu.elapsed().as_secs_f64() * 1000.0)
             };
             let image = bgra_image(iw, ih, unpack_bgra(&pixels));
@@ -640,13 +843,12 @@ impl VolumeView {
 
     fn on_up(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some((_, _, _, moved)) = self.drag.take() else { return };
-        if !moved
-            && let Some(f) = &self.frame
-        {
+        if !moved && let Some(f) = &self.frame {
             let b = self.bounds.get();
             let px_x = (e.position.x - b.origin.x).as_f32() / b.size.width.as_f32().max(1.0) * f.size.0 as f32;
             let px_y = (e.position.y - b.origin.y).as_f32() / b.size.height.as_f32().max(1.0) * f.size.1 as f32;
-            if let Some([fz, fy, fx]) = ray_midpoint_frac(f.dims, f.spacing, f.camera, self.clip, f.size, [px_x, px_y]) {
+            if let Some([fz, fy, fx]) = ray_midpoint_frac(f.dims, f.spacing, f.camera, self.clip, f.size, [px_x, px_y])
+            {
                 let s = self.store.read(cx);
                 if let (Some(id), Some(py)) = (s.doc.active_image.clone(), s.active_pyramid()) {
                     let at = [
@@ -678,7 +880,14 @@ impl Render for VolumeView {
         let s = self.store.read(cx);
         let Some(py) = s.active_pyramid().cloned() else { return v_flex().size_full().into_any_element() };
         if !py.is_volume() {
-            return v_flex().size_full().items_center().justify_center().text_sm().text_color(color::text_muted()).child("This image has no depth: the 3D view needs a z axis").into_any_element();
+            return v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .text_sm()
+                .text_color(color::text_muted())
+                .child("This image has no depth: the 3D view needs a z axis")
+                .into_any_element();
         }
         let dims0 = [py.depth(), py.height(), py.width()];
         let cursor = s.cursor();
@@ -686,7 +895,14 @@ impl Render for VolumeView {
         // device arriving)
         let b = self.bounds.get().size;
         let rev = if self.show_labels { s.annotations_rev } else { u64::MAX };
-        let key = format!("{:?}/{:?}/{rev}/{}/{}/{:?}", s.doc.active_image, displays_of(s), b.width.as_f32() as i32, b.height.as_f32() as i32, s.device.as_ref().map(|_| s.device_generation));
+        let key = format!(
+            "{:?}/{:?}/{rev}/{}/{}/{:?}",
+            s.doc.active_image,
+            displays_of(s),
+            b.width.as_f32() as i32,
+            b.height.as_f32() as i32,
+            s.device.as_ref().map(|_| s.device_generation)
+        );
         if key != self.rendered_key && b.width.as_f32() > 16.0 {
             self.rendered_key = key;
             self.request(false, cx);
@@ -694,8 +910,15 @@ impl Render for VolumeView {
         // The box outline and the cursor, projected with the frame's own camera
         let overlay = self.frame.as_ref().map(|f| {
             let corner = |z: f32, y: f32, x: f32| project_point(f.dims, f.spacing, f.camera, f.size, [z, y, x]);
-            let corners: Vec<[f32; 2]> = (0..8).map(|i| corner((i >> 2 & 1) as f32, (i >> 1 & 1) as f32, (i & 1) as f32)).collect();
-            let frac = cursor.map(|c| [(c[0] as f32 + 0.5) / dims0[0] as f32, (c[1] as f32 + 0.5) / dims0[1] as f32, (c[2] as f32 + 0.5) / dims0[2] as f32]);
+            let corners: Vec<[f32; 2]> =
+                (0..8).map(|i| corner((i >> 2 & 1) as f32, (i >> 1 & 1) as f32, (i & 1) as f32)).collect();
+            let frac = cursor.map(|c| {
+                [
+                    (c[0] as f32 + 0.5) / dims0[0] as f32,
+                    (c[1] as f32 + 0.5) / dims0[1] as f32,
+                    (c[2] as f32 + 0.5) / dims0[2] as f32,
+                ]
+            });
             let cur = frac.map(|q| corner(q[0], q[1], q[2]));
             // The three planes through the cursor, each in the colour of the axis it is across
             let planes: Vec<(Vec<[f32; 2]>, [u8; 3])> = frac
@@ -726,7 +949,12 @@ impl Render for VolumeView {
                     let _ = window.paint_image(bounds, bounds, Corners::default(), img, 0, false);
                 }
                 let Some((corners, cur, (iw, ih), planes)) = overlay else { return };
-                let to = |p: [f32; 2]| point(bounds.origin.x + px(p[0] / iw as f32 * bounds.size.width.as_f32()), bounds.origin.y + px(p[1] / ih as f32 * bounds.size.height.as_f32()));
+                let to = |p: [f32; 2]| {
+                    point(
+                        bounds.origin.x + px(p[0] / iw as f32 * bounds.size.width.as_f32()),
+                        bounds.origin.y + px(p[1] / ih as f32 * bounds.size.height.as_f32()),
+                    )
+                };
                 // The 12 edges; the three from voxel (0, 0, 0) in the axis colours
                 for i in 0..8usize {
                     for bit in [1usize, 2, 4] {
@@ -735,11 +963,14 @@ impl Render for VolumeView {
                             continue;
                         }
                         let (c, w) = if i == 0 {
-                            (match bit {
-                                1 => theme::rgb8(AXIS_X),
-                                2 => theme::rgb8(AXIS_Y),
-                                _ => theme::rgb8(AXIS_Z),
-                            }, 1.5)
+                            (
+                                match bit {
+                                    1 => theme::rgb8(AXIS_X),
+                                    2 => theme::rgb8(AXIS_Y),
+                                    _ => theme::rgb8(AXIS_Z),
+                                },
+                                1.5,
+                            )
                         } else {
                             (gpui_kit::white().opacity(0.25), 1.0)
                         };
@@ -768,20 +999,24 @@ impl Render for VolumeView {
         )
         .size_full();
         let me = cx.entity().downgrade();
-        let mode_button = |id: &'static str, label: &'static str, mode: VolumeMode, on: bool, me: gpui_kit::WeakEntity<Self>| {
-            Button::new(id).ghost().xsmall().label(label).selected(on).on_click(move |_, _, cx| {
-                let _ = me.update(cx, |v, cx| {
-                    v.mode = mode;
-                    v.request(false, cx);
-                });
-            })
-        };
+        let mode_button =
+            |id: &'static str, label: &'static str, mode: VolumeMode, on: bool, me: gpui_kit::WeakEntity<Self>| {
+                Button::new(id).ghost().xsmall().label(label).selected(on).on_click(move |_, _, cx| {
+                    let _ = me.update(cx, |v, cx| {
+                        v.mode = mode;
+                        v.request(false, cx);
+                    });
+                })
+            };
         let status = match (&self.error, self.last) {
             (Some(e), _) => e.clone(),
-            (None, Some(t)) => format!("{} voxels a side · device {:.0} ms · frame {:.0} ms", t.side, t.device_ms, t.total_ms),
+            (None, Some(t)) => {
+                format!("{} voxels a side · device {:.0} ms · frame {:.0} ms", t.side, t.device_ms, t.total_ms)
+            }
             _ => "Rendering…".to_string(),
         };
-        let (reset, labels, mode, show_labels, show_clip, high_res, clip) = (me.clone(), me.clone(), self.mode, self.show_labels, self.show_clip, self.high_res, self.clip);
+        let (reset, labels, mode, show_labels, show_clip, high_res, clip) =
+            (me.clone(), me.clone(), self.mode, self.show_labels, self.show_clip, self.high_res, self.clip);
         let preset_btn = |id: &'static str, label: &'static str, cam: OrbitCamera, me: gpui_kit::WeakEntity<Self>| {
             Button::new(id).ghost().xsmall().label(label).on_click(move |_, _, cx| {
                 let _ = me.update(cx, |v, cx| {
@@ -791,28 +1026,51 @@ impl Render for VolumeView {
             })
         };
         let clip_bar = show_clip.then(|| {
-            let axis_ctrl = |axis: usize, name: &'static str, col: [u8; 3], range: [f32; 2], me: gpui_kit::WeakEntity<Self>| {
-                let (m0, m1) = (me.clone(), me);
-                h_flex()
-                    .gap(px(theme::XS))
-                    .items_center()
-                    .child(div().text_xs().font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(theme::rgb8(col)).child(name))
-                    .child(crate::ui::widgets::scrub_label(format!("clip-{name}-min"), format!("{:.0}%", range[0] * 100.0), move |d, _, cx| {
-                        let _ = m0.update(cx, |v, cx| {
-                            let r = match axis { 0 => &mut v.clip.x, 1 => &mut v.clip.y, _ => &mut v.clip.z };
-                            r[0] = (r[0] + d * 0.02).clamp(0.0, r[1] - 0.02);
-                            v.moved(cx);
-                        });
-                    }))
-                    .child(div().text_xs().text_color(color::text_muted()).child("–"))
-                    .child(crate::ui::widgets::scrub_label(format!("clip-{name}-max"), format!("{:.0}%", range[1] * 100.0), move |d, _, cx| {
-                        let _ = m1.update(cx, |v, cx| {
-                            let r = match axis { 0 => &mut v.clip.x, 1 => &mut v.clip.y, _ => &mut v.clip.z };
-                            r[1] = (r[1] + d * 0.02).clamp(r[0] + 0.02, 1.0);
-                            v.moved(cx);
-                        });
-                    }))
-            };
+            let axis_ctrl =
+                |axis: usize, name: &'static str, col: [u8; 3], range: [f32; 2], me: gpui_kit::WeakEntity<Self>| {
+                    let (m0, m1) = (me.clone(), me);
+                    h_flex()
+                        .gap(px(theme::XS))
+                        .items_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .text_color(theme::rgb8(col))
+                                .child(name),
+                        )
+                        .child(crate::ui::widgets::scrub_label(
+                            format!("clip-{name}-min"),
+                            format!("{:.0}%", range[0] * 100.0),
+                            move |d, _, cx| {
+                                let _ = m0.update(cx, |v, cx| {
+                                    let r = match axis {
+                                        0 => &mut v.clip.x,
+                                        1 => &mut v.clip.y,
+                                        _ => &mut v.clip.z,
+                                    };
+                                    r[0] = (r[0] + d * 0.02).clamp(0.0, r[1] - 0.02);
+                                    v.moved(cx);
+                                });
+                            },
+                        ))
+                        .child(div().text_xs().text_color(color::text_muted()).child("–"))
+                        .child(crate::ui::widgets::scrub_label(
+                            format!("clip-{name}-max"),
+                            format!("{:.0}%", range[1] * 100.0),
+                            move |d, _, cx| {
+                                let _ = m1.update(cx, |v, cx| {
+                                    let r = match axis {
+                                        0 => &mut v.clip.x,
+                                        1 => &mut v.clip.y,
+                                        _ => &mut v.clip.z,
+                                    };
+                                    r[1] = (r[1] + d * 0.02).clamp(r[0] + 0.02, 1.0);
+                                    v.moved(cx);
+                                });
+                            },
+                        ))
+                };
             let me_rst = me.clone();
             h_flex()
                 .flex_none()
@@ -830,12 +1088,19 @@ impl Render for VolumeView {
                 .child(axis_ctrl(1, "Y", AXIS_Y, clip.y, me.clone()))
                 .child(axis_ctrl(2, "Z", AXIS_Z, clip.z, me.clone()))
                 .child(div().flex_1())
-                .child(Button::new("volume-clip-reset").ghost().xsmall().label("Reset clip").disabled(clip.is_full()).on_click(move |_, _, cx| {
-                    let _ = me_rst.update(cx, |v, cx| {
-                        v.clip = VolumeClip::FULL;
-                        v.request(false, cx);
-                    });
-                }))
+                .child(
+                    Button::new("volume-clip-reset")
+                        .ghost()
+                        .xsmall()
+                        .label("Reset clip")
+                        .disabled(clip.is_full())
+                        .on_click(move |_, _, cx| {
+                            let _ = me_rst.update(cx, |v, cx| {
+                                v.clip = VolumeClip::FULL;
+                                v.request(false, cx);
+                            });
+                        }),
+                )
         });
         let (me_clip, me_hi) = (me.clone(), me.clone());
         v_flex()
@@ -852,40 +1117,89 @@ impl Render for VolumeView {
                     .bg(color::chrome())
                     .border_b_1()
                     .border_color(color::border())
-                    .child(mode_button("volume-mip", "Maximum", VolumeMode::MaximumIntensity, mode == VolumeMode::MaximumIntensity, me.clone()))
-                    .child(mode_button("volume-depth", "Depth", VolumeMode::DepthCue, mode == VolumeMode::DepthCue, me.clone()))
-                    .child(mode_button("volume-composite", "Composite", VolumeMode::Composite, mode == VolumeMode::Composite, me.clone()))
+                    .child(mode_button(
+                        "volume-mip",
+                        "Maximum",
+                        VolumeMode::MaximumIntensity,
+                        mode == VolumeMode::MaximumIntensity,
+                        me.clone(),
+                    ))
+                    .child(mode_button(
+                        "volume-depth",
+                        "Depth",
+                        VolumeMode::DepthCue,
+                        mode == VolumeMode::DepthCue,
+                        me.clone(),
+                    ))
+                    .child(mode_button(
+                        "volume-composite",
+                        "Composite",
+                        VolumeMode::Composite,
+                        mode == VolumeMode::Composite,
+                        me.clone(),
+                    ))
                     .child(crate::ui::widgets::divider_v())
                     .child(preset_btn("volume-xy", "XY", OrbitCamera::xy(), me.clone()))
                     .child(preset_btn("volume-xz", "XZ", OrbitCamera::xz(), me.clone()))
                     .child(preset_btn("volume-yz", "YZ", OrbitCamera::yz(), me.clone()))
                     .child(preset_btn("volume-iso", "Iso", OrbitCamera::isometric(), me.clone()))
                     .child(crate::ui::widgets::divider_v())
-                    .child(Button::new("volume-clip").ghost().xsmall().label("Clip").tooltip("Six-sided X/Y/Z clipping planes for cleared tissue").selected(show_clip || !clip.is_full()).on_click(move |_, _, cx| {
-                        let _ = me_clip.update(cx, |v, cx| {
-                            v.show_clip = !v.show_clip;
-                            cx.notify();
-                        });
-                    }))
-                    .child(Button::new("volume-hires").ghost().xsmall().label(if high_res { "512³" } else { "256³" }).tooltip("Resting volume resolution (512³ for fine cleared-tissue detail)").selected(high_res).on_click(move |_, _, cx| {
-                        let _ = me_hi.update(cx, |v, cx| {
-                            v.high_res = !v.high_res;
-                            v.request(false, cx);
-                        });
-                    }))
-                    .child(Button::new("volume-labels").ghost().xsmall().label("Annotations").tooltip("Show the annotation classes in the volume").selected(show_labels).on_click(move |_, _, cx| {
-                        let _ = labels.update(cx, |v, cx| {
-                            v.show_labels = !v.show_labels;
-                            v.request(false, cx);
-                        });
-                    }))
-                    .child(Button::new("volume-reset").ghost().xsmall().icon(Icon::new(IconName::RotateCcw)).tooltip("Reset the view").on_click(move |_, _, cx| {
-                        let _ = reset.update(cx, |v, cx| {
-                            v.camera = OrbitCamera::default();
-                            v.clip = VolumeClip::FULL;
-                            v.request(false, cx);
-                        });
-                    }))
+                    .child(
+                        Button::new("volume-clip")
+                            .ghost()
+                            .xsmall()
+                            .label("Clip")
+                            .tooltip("Six-sided X/Y/Z clipping planes for cleared tissue")
+                            .selected(show_clip || !clip.is_full())
+                            .on_click(move |_, _, cx| {
+                                let _ = me_clip.update(cx, |v, cx| {
+                                    v.show_clip = !v.show_clip;
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .child(
+                        Button::new("volume-hires")
+                            .ghost()
+                            .xsmall()
+                            .label(if high_res { "512³" } else { "256³" })
+                            .tooltip("Resting volume resolution (512³ for fine cleared-tissue detail)")
+                            .selected(high_res)
+                            .on_click(move |_, _, cx| {
+                                let _ = me_hi.update(cx, |v, cx| {
+                                    v.high_res = !v.high_res;
+                                    v.request(false, cx);
+                                });
+                            }),
+                    )
+                    .child(
+                        Button::new("volume-labels")
+                            .ghost()
+                            .xsmall()
+                            .label("Annotations")
+                            .tooltip("Show the annotation classes in the volume")
+                            .selected(show_labels)
+                            .on_click(move |_, _, cx| {
+                                let _ = labels.update(cx, |v, cx| {
+                                    v.show_labels = !v.show_labels;
+                                    v.request(false, cx);
+                                });
+                            }),
+                    )
+                    .child(
+                        Button::new("volume-reset")
+                            .ghost()
+                            .xsmall()
+                            .icon(Icon::new(IconName::RotateCcw))
+                            .tooltip("Reset the view")
+                            .on_click(move |_, _, cx| {
+                                let _ = reset.update(cx, |v, cx| {
+                                    v.camera = OrbitCamera::default();
+                                    v.clip = VolumeClip::FULL;
+                                    v.request(false, cx);
+                                });
+                            }),
+                    )
                     .child(div().flex_1())
                     .child(div().text_xs().font_family("monospace").text_color(color::text_muted()).child(status)),
             )
@@ -901,7 +1215,19 @@ impl Render for VolumeView {
                     .on_mouse_up(MouseButton::Left, cx.listener(Self::on_up))
                     .on_scroll(cx.listener(Self::on_wheel))
                     .child(picture)
-                    .when(self.frame.is_none(), |d| d.child(div().absolute().size_full().flex().items_center().justify_center().text_sm().text_color(color::text_muted()).child("Rendering…"))),
+                    .when(self.frame.is_none(), |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .size_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_sm()
+                                .text_color(color::text_muted())
+                                .child("Rendering…"),
+                        )
+                    }),
             )
             .into_any_element()
     }

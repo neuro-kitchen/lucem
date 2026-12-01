@@ -5,7 +5,6 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 
-
 /// A table of `f64` columns (missing values are NaN).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Table {
@@ -59,7 +58,11 @@ impl Table {
         let header: Vec<String> = self.columns.iter().map(|(n, _)| escape(n)).collect();
         writeln!(f, "{}", header.join(","))?;
         for r in 0..self.rows {
-            let row: Vec<String> = self.columns.iter().map(|(_, v)| if v[r].is_nan() { String::new() } else { v[r].to_string() }).collect();
+            let row: Vec<String> = self
+                .columns
+                .iter()
+                .map(|(_, v)| if v[r].is_nan() { String::new() } else { v[r].to_string() })
+                .collect();
             writeln!(f, "{}", row.join(","))?;
         }
         f.flush()

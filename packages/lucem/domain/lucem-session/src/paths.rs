@@ -10,7 +10,11 @@ pub fn short_path(path: &Path) -> String {
     if s.starts_with("sample:") {
         return s.into_owned();
     }
-    let parts: Vec<String> = path.components().filter(|c| matches!(c, std::path::Component::Normal(_))).map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    let parts: Vec<String> = path
+        .components()
+        .filter(|c| matches!(c, std::path::Component::Normal(_)))
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
     if parts.len() <= 2 && !path.is_absolute() {
         return parts.join("/");
     }

@@ -94,7 +94,9 @@ pub fn addr_of(url: &str) -> Result<String, String> {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let addr = rest.split('/').next().unwrap_or_default();
     if addr.is_empty() || !addr.contains(':') {
-        return Err(format!("{url}: not a runtime's address (https://host:port/kitchen, as `lucem runtime` prints it)"));
+        return Err(format!(
+            "{url}: not a runtime's address (https://host:port/kitchen, as `lucem runtime` prints it)"
+        ));
     }
     Ok(addr.to_string())
 }
@@ -102,14 +104,19 @@ pub fn addr_of(url: &str) -> Result<String, String> {
 /// Pairs this computer as `name` with the runtime at `url` (its certificate's SHA-256 in hex)
 /// using the code it showed, and keeps it: the record, and the session it opened (blocking).
 pub fn pair(url: &str, certificate: &str, code: &str, name: &str) -> Result<(PairedServer, Remote), String> {
-    let mut server = PairedServer { addr: addr_of(url)?, url: url.to_string(), certificate: certificate.to_string(), token: String::new(), name: String::new() };
+    let mut server = PairedServer {
+        addr: addr_of(url)?,
+        url: url.to_string(),
+        certificate: certificate.to_string(),
+        token: String::new(),
+        name: String::new(),
+    };
     let (remote, paired) = Remote::pair(&server.options()?, code, name).map_err(|e| format!("{url}: {e}"))?;
     server.token = paired.token;
     server.name = remote.welcome().server_name.clone();
     server.save()?;
     Ok((server, remote))
 }
-
 
 #[cfg(test)]
 mod tests {

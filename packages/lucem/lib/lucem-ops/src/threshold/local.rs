@@ -2,15 +2,13 @@
 
 use cubecl::prelude::*;
 use lucem_core::compute::LaunchGeometry;
-use lucem_core::element::{cast, ImageFloat};
+use lucem_core::element::{ImageFloat, cast};
 use lucem_core::memory::{DeviceArray, Workspace};
 
 use super::kernels::{niblack_threshold_kernel, sauvola_threshold_kernel, square_kernel};
-use crate::core::{check, elementwise, PadMode, StructuringElement};
-use crate::filter::{
-    box_blur_into, gaussian_blur_into, median_filter_into, BoxBlur, GaussianBlur, OrderFilter,
-};
+use crate::core::{PadMode, StructuringElement, check, elementwise};
 use crate::error::OpsResult;
+use crate::filter::{BoxBlur, GaussianBlur, OrderFilter, box_blur_into, gaussian_blur_into, median_filter_into};
 
 /// Method for computing the local reference surface in [`local_threshold`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

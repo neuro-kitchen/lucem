@@ -15,13 +15,16 @@ pub mod modifier;
 pub mod ops;
 pub mod spec;
 
-pub use eval::{align_region, at_downsample, crop_and_download, crop_and_download_async, evaluate, evaluate_all, evaluate_cached, halo, EvalCache, EvalTimings, Plan, PlanNode, READ_GRID};
+pub use custom::{BlockContext, RunError, RunOptions, RunSummary, Walk, measure, run_spec, segment, transform};
+pub use eval::{
+    EvalCache, EvalTimings, Plan, PlanNode, READ_GRID, align_region, at_downsample, crop_and_download,
+    crop_and_download_async, evaluate, evaluate_all, evaluate_cached, halo,
+};
 #[cfg(not(target_family = "wasm"))]
 pub use executor::{PipelineExecutionResult, PipelineExecutor};
-pub use modifier::{ModifierKind, ModifierNode};
-pub use custom::{measure, run_spec, segment, transform, BlockContext, RunError, RunOptions, RunSummary, Walk};
-pub use ops::{catalog, Op, PortType, Value};
-pub use spec::{PipelineSpec, SpecNode};
 pub use lucem_data::stitch::{LabelStitcher, Stitched};
 pub use lucem_data::table::Table;
 pub use lucem_data::{stitch, table};
+pub use modifier::{ModifierKind, ModifierNode};
+pub use ops::{Op, PortType, Value, catalog};
+pub use spec::{PipelineSpec, SpecNode};
