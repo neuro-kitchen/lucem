@@ -6,7 +6,7 @@
 //! - Collapsible bottom Output & Header Inspector drawer (shows parsed `# lucem:` ports & logs)
 //! - Right-side file tree listing `~/.config/lucem/plugins/ops` and `~/.config/lucem/scripts`
 //!
-//! Works identically on desktop (local filesystem) and `lucem serve --web` (via `/api/scripts/*`).
+//! Works identically on desktop (local filesystem) and `lucem runtime --web` (via `/api/scripts/*`).
 
 use std::path::PathBuf;
 
@@ -248,7 +248,7 @@ impl CodeWorkspaceView {
         #[cfg(target_family = "wasm")]
         {
             if crate::data::remote::runs_alone() {
-                self.log("Standalone viewer has no server. Connect to lucem serve --web or use the desktop app to create files.");
+                self.log("Standalone viewer has no server. Connect to lucem runtime --web or use the desktop app to create files.");
                 cx.notify();
                 return;
             }
@@ -594,7 +594,7 @@ impl Render for CodeWorkspaceView {
                         .min_w_0()
                         .text_xs()
                         .text_color(color::text_muted())
-                        .child("Browser-only viewer: live Python/Rust script execution and local file saving require the desktop app (`lucem app`) or a connected GPU server (`lucem serve --web`)."),
+                        .child("Browser-only viewer: live Python/Rust script execution and local file saving require the desktop app (`lucem app`) or a connected GPU server (`lucem runtime --web`)."),
                 )
         });
         #[cfg(not(target_family = "wasm"))]

@@ -77,6 +77,11 @@ pub struct SettingsView {
     server_env: Option<Result<crate::data::server_api::ServerEnvInfo, String>>,
     #[cfg(target_family = "wasm")]
     server_env_loading: bool,
+    /// The server's compute backends and the one in use (a page connected to a server).
+    #[cfg(target_family = "wasm")]
+    server_compute: Option<Result<crate::data::server_api::ServerCompute, String>>,
+    #[cfg(target_family = "wasm")]
+    server_compute_loading: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -96,6 +101,10 @@ impl SettingsView {
             server_env: None,
             #[cfg(target_family = "wasm")]
             server_env_loading: false,
+            #[cfg(target_family = "wasm")]
+            server_compute: None,
+            #[cfg(target_family = "wasm")]
+            server_compute_loading: false,
             _subs: Vec::new(),
         }
     }
@@ -188,8 +197,68 @@ impl SettingsView {
             .into_any_element()
     }
 
+    /// The server's compute backend (a page connected to a server): its build's backends, which
+    /// can run there, and a switch, as the desktop's own Backend row. Read in the background; the
+    /// switch applies from the server's next run on.
+    #[cfg(target_family = "wasm")]
+    fn server_compute(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if crate::data::remote::runs_alone() {
+            return None;
+        }
+        if self.server_compute.is_none() && !self.server_compute_loading {
+            self.server_compute_loading = true;
+            cx.spawn(async move |this, cx| {
+                let res = crate::data::server_api::fetch_server_compute().await;
+                let _ = this.update(cx, |s, cx| {
+                    s.server_compute_loading = false;
+                    s.server_compute = Some(res);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        let row = match &self.server_compute {
+            None => Self::row("Server backend", "Where the server computes (its runs, previews, cells and models).", "", div().text_xs().text_color(color::text_muted()).child("Asking the server…")).into_any_element(),
+            Some(Err(e)) => Self::row("Server backend", "Where the server computes (its runs, previews, cells and models).", "", div().text_xs().text_color(color::danger()).child(format!("Could not read it: {e}"))).into_any_element(),
+            Some(Ok(info)) => {
+                let names: Vec<SharedString> = info.backends.iter().map(|b| SharedString::from(match &b.reason {
+                    Some(why) => format!("{} ({why})", b.label),
+                    None => b.label.clone(),
+                })).collect();
+                let current = info.backends.iter().position(|b| b.name == info.current);
+                let backends = info.backends.clone();
+                let view = cx.entity().downgrade();
+                let pick = MenuSelect::new("set-server-runtime", names, current, move |i, _, cx| {
+                    let Some(b) = backends.get(i).filter(|b| b.usable) else { return };
+                    let name = b.name.clone();
+                    let _ = view.update(cx, |this, cx| {
+                        this.server_compute_loading = true;
+                        cx.spawn(async move |this, cx| {
+                            let res = crate::data::server_api::set_server_compute(&name).await;
+                            let _ = this.update(cx, |s, cx| {
+                                s.server_compute_loading = false;
+                                s.server_compute = Some(res);
+                                cx.notify();
+                            });
+                        })
+                        .detach();
+                    });
+                });
+                v_flex()
+                    .child(Self::row("Server backend", "Where the server computes: its runs, previews, cells and model plugins. A switch applies from the next run on.", "", pick))
+                    .child(Self::row("Server device", "", "", h_flex().gap(px(theme::SM)).child(div().size(px(8.)).rounded_full().bg(color::success())).child(div().text_sm().child(info.label.clone()))))
+                    .into_any_element()
+            }
+        };
+        Some(row)
+    }
+
     /// The compute backend: chosen here, switched while running, tested with a checked read.
-    fn compute(&self, p: &Prefs, cx: &App) -> AnyElement {
+    fn compute(&mut self, p: &Prefs, cx: &mut Context<Self>) -> AnyElement {
+        #[cfg(target_family = "wasm")]
+        let server = self.server_compute(cx);
+        #[cfg(not(target_family = "wasm"))]
+        let server: Option<AnyElement> = None;
         let s = self.store.read(cx);
         let targets: Vec<lucem_core::ComputeTarget> = lucem_core::ComputeTarget::available();
         // A dropdown with short names; a runtime that cannot run here says why in its entry
@@ -230,9 +299,10 @@ impl SettingsView {
                 s.ensure_device(cx);
             })));
         v_flex()
+            .children(server)
             .child(
                 v_flex()
-                    .child(Self::row("Backend", "Where images are computed. Switching applies at once: results are computed again.", "Automatic", pick))
+                    .child(Self::row(if cfg!(target_family = "wasm") { "Browser backend" } else { "Backend" }, "Where images are computed. Switching applies at once: results are computed again.", "Automatic", pick))
                     .children(chosen_problem.map(|t| div().pb(px(theme::SM)).text_xs().text_color(color::warning()).child(t))),
             )
             .child(Self::row("Device", "", "", h_flex().gap(px(theme::SM)).child(div().size(px(8.)).rounded_full().bg(dot)).child(div().text_sm().child(words))))
@@ -260,7 +330,7 @@ impl SettingsView {
         if crate::data::remote::runs_alone() {
             return v_flex()
                 .gap(px(theme::MD))
-                .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(color::text()).child("ML models require the desktop app or lucem serve"))
+                .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(color::text()).child("ML models require the desktop app or lucem runtime"))
                 .child(
                     div()
                         .p(px(theme::MD))
@@ -268,7 +338,7 @@ impl SettingsView {
                         .bg(color::panel())
                         .text_xs()
                         .text_color(color::text_muted())
-                        .child("This page is running standalone in your browser (WebAssembly engine). Image viewing, OME-Zarr, 3D volume rendering, GPU/CPU pipelines, Figure maker, and classical histology all run locally in the browser. For deep-learning model plugins (StarDist, InstanSeg, SAM 2), run the desktop app (`lucem app`) or connect to `lucem serve --web`, and install plugins with `lucem plugins install all`."),
+                        .child("This page is running standalone in your browser (WebAssembly engine). Image viewing, OME-Zarr, 3D volume rendering, GPU/CPU pipelines, Figure maker, and classical histology all run locally in the browser. For deep-learning model plugins (StarDist, InstanSeg, SAM 2), run the desktop app (`lucem app`) or connect to `lucem runtime --web`, and install plugins with `lucem plugins install all`."),
                 )
                 .into_any_element();
         }
@@ -351,7 +421,7 @@ impl SettingsView {
                         div()
                             .text_xs()
                             .text_color(color::text_muted())
-                            .child("This page is running standalone (e.g. GitHub Pages) with only the in-browser WASM engine. Connect to a lucem serve --web host or use the native desktop app to configure Python/.venv environments and run local scripts."),
+                            .child("This page is running standalone (e.g. GitHub Pages) with only the in-browser WASM engine. Connect to a lucem runtime --web host or use the native desktop app to configure Python/.venv environments and run local scripts."),
                     )
                     .into_any_element();
             }
@@ -381,7 +451,7 @@ impl SettingsView {
                 h_flex()
                     .items_center()
                     .gap(px(theme::SM))
-                    .child(div().flex_1().text_xs().text_color(color::text_muted()).child("Connected to lucem serve — managing the server's Python/.venv, uv, Rust, and plugin script ops."))
+                    .child(div().flex_1().text_xs().text_color(color::text_muted()).child("Connected to lucem runtime — managing the server's Python/.venv, uv, Rust, and plugin script ops."))
                     .child(refresh_btn),
             );
             match &self.server_env {

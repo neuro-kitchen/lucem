@@ -256,109 +256,17 @@ impl AnalyzeView {
     }
 
     /// The annotations of the shown image as a frame.
-    fn annotations_frame(&self, cx: &Context<Self>) -> Option<DataFrame> {
-        let s = self.store.read(cx);
-        let img = s.doc.active_image.clone()?;
-        let um = s.active_pyramid().and_then(|p| p.pixel_size_um);
-        let (k, k2) = (um.unwrap_or(1.0), um.unwrap_or(1.0).powi(2));
-        let rows: Vec<_> = s.doc.annotations_of(&img).collect();
-        // The hierarchy: each region's parent, and the cells it holds (with those inside it)
-        let cells = s.objects.cells.get(&img).cloned().unwrap_or_default();
-        let h = s.hierarchy(&img);
-        let (mut parent, mut n_cells, mut positive) = (vec![], vec![], vec![]);
-        let (mut id, mut class, mut kind, mut area, mut length, mut cx_, mut cy_, mut z) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
-        for a in &rows {
-            if a.shape.is_region() {
-                let sub = h.subtree(&a.id);
-                let inside: Vec<usize> = h.object_parent.iter().enumerate().filter(|(_, p)| p.as_ref().is_some_and(|p| sub.contains(p))).map(|(i, _)| i).collect();
-                parent.push(h.region_parent.get(&a.id).cloned().flatten().unwrap_or_default());
-                n_cells.push(Some(inside.len() as f64));
-                let scored: Vec<&lucem_objects::HistObject> = inside.iter().map(|&i| &cells[i]).filter(|c| c.intensity.is_some()).collect();
-                positive.push((!scored.is_empty()).then(|| 100.0 * scored.iter().filter(|c| c.intensity.is_some_and(|k| k.is_positive())).count() as f64 / scored.len() as f64));
-            } else {
-                parent.push(String::new());
-                n_cells.push(None);
-                positive.push(None);
-            }
-            id.push(a.id.clone());
-            class.push(a.class.clone());
-            kind.push(a.shape.kind().to_string());
-            area.push(a.shape.area().map(|v| v * k2));
-            length.push(a.shape.length().map(|v| v * k));
-            let (x0, y0, x1, y1) = a.shape.bounds();
-            cx_.push((x0 + x1) / 2.0 * k);
-            cy_.push((y0 + y1) / 2.0 * k);
-            z.push(a.z.map(|v| v as f64));
-        }
-        let u = if um.is_some() { "um" } else { "px" };
-        let mut cols = vec![
-            Column::from(Series::new("id".into(), id)),
-            Column::from(Series::new("class".into(), class)),
-            Column::from(Series::new("shape".into(), kind)),
-            Column::from(Series::new(format!("area_{u}2").into(), area)),
-            Column::from(Series::new(format!("length_{u}").into(), length)),
-            Column::from(Series::new(format!("x_{u}").into(), cx_)),
-            Column::from(Series::new(format!("y_{u}").into(), cy_)),
-        ];
-        if z.iter().any(Option::is_some) {
-            cols.push(Column::from(Series::new("z".into(), z)));
-        }
-        cols.push(Column::from(Series::new("parent".into(), parent)));
-        if !cells.is_empty() {
-            cols.push(Column::from(Series::new("cells".into(), n_cells)));
-            if positive.iter().any(Option::is_some) {
-                cols.push(Column::from(Series::new("positive_pct".into(), positive)));
-            }
-        }
-        DataFrame::new(rows.len(), cols).ok()
-    }
-
-    /// The detected cells (`tiles`: the superpixel tiles) of the shown image, those in the
-    /// scope's region (and the regions inside it): class, intensity, the region each belongs to,
-    /// position, then every measurement.
-    fn detections_frame(&self, tiles: bool, cx: &Context<Self>) -> Option<DataFrame> {
-        let s = self.store.read(cx);
-        let img = s.doc.active_image.clone()?;
-        let um = s.active_pyramid().and_then(|p| p.pixel_size_um);
-        let k = um.unwrap_or(1.0);
-        let objects = if tiles { s.objects.tiles.get(&img) } else { s.objects.cells.get(&img) }?.clone();
-        // Cells: the cached hierarchy; tiles: their own (fewer, built with the table)
-        let h = if tiles {
-            let anns: Vec<&Annotation> = s.doc.annotations_of(&img).collect();
-            Arc::new(crate::domain::hierarchy::Hierarchy::build(anns.iter().copied(), &objects))
-        } else {
-            s.hierarchy(&img)
-        };
-        let scope = self.scope.as_ref().map(|r| h.subtree(r));
-        let class_of: HashMap<String, String> = h.regions.iter().map(|r| (r.id.clone(), r.class.clone())).collect();
-        let keep: Vec<usize> = (0..objects.len()).filter(|&i| scope.as_ref().is_none_or(|sub| h.object_parent[i].as_ref().is_some_and(|p| sub.contains(p)))).collect();
-        let names: Vec<String> = keep.iter().flat_map(|&i| objects[i].measurements.keys().cloned()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-        let u = if um.is_some() { "um" } else { "px" };
-        let mut cols = vec![
-            Column::from(Series::new("object".into(), keep.iter().map(|&i| format!("{}{}", if tiles { "t" } else { "c" }, objects[i].id)).collect::<Vec<_>>())),
-            Column::from(Series::new("class".into(), keep.iter().map(|&i| objects[i].class.clone().unwrap_or_default()).collect::<Vec<_>>())),
-            Column::from(Series::new("intensity".into(), keep.iter().map(|&i| objects[i].intensity.map_or(String::new(), |c| c.name().to_string())).collect::<Vec<_>>())),
-            Column::from(Series::new("region".into(), keep.iter().map(|&i| h.object_parent[i].clone().unwrap_or_default()).collect::<Vec<_>>())),
-            Column::from(Series::new("region_class".into(), keep.iter().map(|&i| h.object_parent[i].as_ref().and_then(|p| class_of.get(p).cloned()).unwrap_or_default()).collect::<Vec<_>>())),
-            Column::from(Series::new(format!("x_{u}").into(), keep.iter().map(|&i| objects[i].centroid[0] * k).collect::<Vec<_>>())),
-            Column::from(Series::new(format!("y_{u}").into(), keep.iter().map(|&i| objects[i].centroid[1] * k).collect::<Vec<_>>())),
-        ];
-        for n in &names {
-            cols.push(Column::from(Series::new(n.as_str().into(), keep.iter().map(|&i| objects[i].measurements.get(n).copied()).collect::<Vec<_>>())));
-        }
-        DataFrame::new(keep.len(), cols).ok()
-    }
-
     /// The hierarchy as a tree: the image, then its regions and those inside them, each with
     /// the cells it holds; a click shows that region's cells.
     fn hierarchy_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let s = self.store.read(cx);
         let img = s.doc.active_image.clone().unwrap_or_default();
-        let cells = s.objects.cells.get(&img).cloned().unwrap_or_default();
+        let n_cells = s.objects.cell_count(&img);
         let anns: Vec<Annotation> = s.doc.annotations_of(&img).cloned().collect();
         let colors: HashMap<String, [u8; 3]> = s.doc.classes.iter().map(|c| (c.name.clone(), c.color)).collect();
         let notes: HashMap<String, String> = anns.iter().map(|a| (a.id.clone(), if a.note.is_empty() { format!("{} {}", a.shape.kind(), a.id) } else { a.note.lines().next().unwrap_or_default().to_string() })).collect();
-        let h = s.hierarchy(&img);
+        // Built off the UI thread with the tables (empty until then)
+        let h = s.hierarchy_if_current(&img).unwrap_or_default();
         let in_sub = |id: &str| h.in_subtree.get(id).copied().unwrap_or(0);
         let me = cx.entity().downgrade();
         let scope = self.scope.clone();
@@ -392,7 +300,7 @@ impl AnalyzeView {
                     });
                 })
         };
-        let mut col = v_flex().gap(px(1.)).child(div().text_base().font_weight(FontWeight::SEMIBOLD).pb(px(theme::XS)).child("Hierarchy")).child(row(None, 0, None, s.doc.active().map_or("Image".to_string(), |i| i.name.clone()), cells.len()));
+        let mut col = v_flex().gap(px(1.)).child(div().text_base().font_weight(FontWeight::SEMIBOLD).pb(px(theme::XS)).child("Hierarchy")).child(row(None, 0, None, s.doc.active().map_or("Image".to_string(), |i| i.name.clone()), n_cells));
         // Depth first, largest first at each level
         let mut stack: Vec<(String, usize)> = h.children(None).iter().rev().map(|r| (r.id.clone(), 1)).collect();
         let mut shown = 0;
@@ -414,41 +322,48 @@ impl AnalyzeView {
         col
     }
 
-    /// A Measure result's objects on the whole image, positions in level-0 units (µm when known).
-    fn objects_frame(&self, view: &str, cx: &Context<Self>) -> Option<DataFrame> {
+    /// What a Measure result's table is made from (its rows are shared, no copy) and the image's
+    /// pixel size: the table itself is made off the UI thread ([`measure_frame`]).
+    fn measure_source(&self, view: &str, cx: &Context<Self>) -> Option<(crate::data::results::TableResult, Option<f64>)> {
         let s = self.store.read(cx);
         let a = s.analysis.as_ref()?;
-        let t = a.tables.get(view)?;
-        let um = s.pyramids.get(&a.image).and_then(|p| p.pixel_size_um);
-        let u1 = um.unwrap_or(1.0);
-        let k = u1 * t.downsample;
-        let n = t.rows.len();
-        let (mut label, mut area, mut x, mut y, mut diam, mut ecc, mut mean, mut max) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
-        for f in t.rows.iter() {
-            label.push(f.label);
-            area.push(f.area as f64 * k * k);
-            let (px_, py_) = centroid_l0(f, t.downsample).unwrap_or((0.0, 0.0));
-            x.push(px_ * u1);
-            y.push(py_ * u1);
-            diam.push(f.equivalent_diameter * k);
-            ecc.push(f.eccentricity);
-            mean.push(f.mean_intensity);
-            max.push(f.max_intensity);
-        }
-        let u = if um.is_some() { "um" } else { "px" };
-        let cols = vec![
-            Column::from(Series::new("label".into(), label)),
-            Column::from(Series::new(format!("area_{u}2").into(), area)),
-            Column::from(Series::new(format!("x_{u}").into(), x)),
-            Column::from(Series::new(format!("y_{u}").into(), y)),
-            Column::from(Series::new(format!("diameter_{u}").into(), diam)),
-            Column::from(Series::new("eccentricity".into(), ecc)),
-            Column::from(Series::new("mean_intensity".into(), mean)),
-            Column::from(Series::new("max_intensity".into(), max)),
-        ];
-        DataFrame::new(n, cols).ok()
+        let t = a.tables.get(view)?.clone();
+        Some((t, s.pyramids.get(&a.image).and_then(|p| p.pixel_size_um)))
     }
+}
 
+/// A Measure result's objects on the whole image, positions in level-0 units (µm when known).
+fn measure_frame(t: &crate::data::results::TableResult, um: Option<f64>) -> Option<DataFrame> {
+    let u1 = um.unwrap_or(1.0);
+    let k = u1 * t.downsample;
+    let n = t.rows.len();
+    let (mut label, mut area, mut x, mut y, mut diam, mut ecc, mut mean, mut max) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    for f in t.rows.iter() {
+        label.push(f.label);
+        area.push(f.area as f64 * k * k);
+        let (px_, py_) = centroid_l0(f, t.downsample).unwrap_or((0.0, 0.0));
+        x.push(px_ * u1);
+        y.push(py_ * u1);
+        diam.push(f.equivalent_diameter * k);
+        ecc.push(f.eccentricity);
+        mean.push(f.mean_intensity);
+        max.push(f.max_intensity);
+    }
+    let u = if um.is_some() { "um" } else { "px" };
+    let cols = vec![
+        Column::from(Series::new("label".into(), label)),
+        Column::from(Series::new(format!("area_{u}2").into(), area)),
+        Column::from(Series::new(format!("x_{u}").into(), x)),
+        Column::from(Series::new(format!("y_{u}").into(), y)),
+        Column::from(Series::new(format!("diameter_{u}").into(), diam)),
+        Column::from(Series::new("eccentricity".into(), ecc)),
+        Column::from(Series::new("mean_intensity".into(), mean)),
+        Column::from(Series::new("max_intensity".into(), max)),
+    ];
+    DataFrame::new(n, cols).ok()
+}
+
+impl AnalyzeView {
     /// What the shown table was made from (it is built again when this changes).
     fn source_key(&self, cx: &Context<Self>) -> u64 {
         let s = self.store.read(cx);
@@ -468,22 +383,48 @@ impl AnalyzeView {
         if self.building.as_ref().is_some_and(|(k, _)| *k == key) {
             return self.model.as_ref().map(|(_, m)| m.clone());
         }
-        let df = match (&self.result, self.show_result, &self.tab) {
-            (Some((_, df)), true, _) => Some(df.clone()),
-            (_, _, None) => self.annotations_frame(cx),
-            (_, _, Some(v)) if v == CELLS => self.detections_frame(false, cx),
-            (_, _, Some(v)) if v == TILES => self.detections_frame(true, cx),
-            (_, _, Some(v)) => self.objects_frame(v, cx),
+        enum Source {
+            Ready(DataFrame),
+            Measure(crate::data::results::TableResult, Option<f64>),
+            Regions(Snapshot),
+            Detections(Snapshot, bool, Option<String>),
+        }
+        let source = match (&self.result, self.show_result, &self.tab) {
+            (Some((_, df)), true, _) => Some(Source::Ready(df.clone())),
+            (_, _, None) => self.snapshot(cx).map(Source::Regions),
+            (_, _, Some(v)) if v == CELLS => self.snapshot(cx).map(|s| Source::Detections(s, false, self.scope.clone())),
+            (_, _, Some(v)) if v == TILES => self.snapshot(cx).map(|s| Source::Detections(s, true, self.scope.clone())),
+            (_, _, Some(v)) => self.measure_source(v, cx).map(|(t, um)| Source::Measure(t, um)),
         };
-        let Some(df) = df else {
+        let Some(source) = source else {
             self.model = None;
             return None;
         };
-        let work = cx.background_spawn(async move { Arc::new(Model::of(&df)) });
+        // The table, the hierarchy it needs and the model, all off the UI thread
+        let store = self.store.clone();
+        let work = cx.background_spawn(async move {
+            let (df, kept) = match source {
+                Source::Ready(df) => (Some(df), None),
+                Source::Measure(t, um) => (measure_frame(&t, um), None),
+                Source::Regions(snap) => {
+                    let h = snap.hierarchy();
+                    (annotations_frame(&snap, &h), Some((snap.image, snap.revisions, h)))
+                }
+                Source::Detections(snap, tiles, scope) => {
+                    let h = snap.hierarchy();
+                    (detections_frame(&snap, &h, tiles, scope.as_ref()), Some((snap.image, snap.revisions, h)))
+                }
+            };
+            (df.map(|df| Arc::new(Model::of(&df))), kept)
+        });
         let task = cx.spawn(async move |this, cx| {
-            let m = work.await;
+            let (m, kept) = work.await;
+            // The hierarchy built here serves the canvas and the hierarchy pane too
+            if let Some((image, revisions, h)) = kept {
+                let _ = store.update(cx, |s, _| s.keep_hierarchy(&image, revisions, h));
+            }
             let _ = this.update(cx, |a, cx| {
-                a.model = Some((key, m));
+                a.model = m.map(|m| (key, m));
                 a.building = None;
                 cx.notify();
             });
@@ -491,6 +432,22 @@ impl AnalyzeView {
         self.building = Some((key, task));
         self.model.as_ref().map(|(_, m)| m.clone())
     }
+
+    /// What the region and cell tables are made from (no copy: the object lists are shared).
+    fn snapshot(&self, cx: &Context<Self>) -> Option<Snapshot> {
+        let s = self.store.read(cx);
+        let image = s.doc.active_image.clone()?;
+        Some(Snapshot {
+            annotations: s.doc.annotations_of(&image).cloned().collect(),
+            cells: s.objects.cells.get(&image).cloned().unwrap_or_default(),
+            tiles: s.objects.tiles.get(&image).cloned().unwrap_or_default(),
+            um: s.active_pyramid().and_then(|p| p.pixel_size_um),
+            hierarchy: s.hierarchy_if_current(&image),
+            revisions: (s.annotations_rev, s.objects.rev),
+            image,
+        })
+    }
+
 
     /// The filter of each column that has one.
     fn filter_values(&self, m: &Model, cx: &Context<Self>) -> Vec<(usize, String)> {
@@ -997,7 +954,7 @@ impl AnalyzeView {
             let a = a.read(cx);
             let s = a.store.read(cx);
             let img = s.doc.active_image.clone().unwrap_or_default();
-            let (n_cells, n_tiles) = (s.objects.cells.get(&img).map_or(0, Vec::len), s.objects.tiles.get(&img).map_or(0, Vec::len));
+            let (n_cells, n_tiles) = (s.objects.cells.get(&img).map_or(0, |v| v.len()), s.objects.tiles.get(&img).map_or(0, |v| v.len()));
             let tab = a.tab.as_deref();
             let mut out = vec![MenuItem::run("Regions and shapes", "analyze.show", json!({})).icon(IconName::Shapes).checked(tab.is_none())];
             if n_cells > 0 {
@@ -1419,6 +1376,112 @@ fn preview(py: &Pyramid, displays: &[ChannelDisplay], a: &Annotation, outline: [
     Some(bgra_image(lw, lh, bgra))
 }
 
+
+/// What Analyze's region and cell tables are made from, taken on the UI thread at no cost (the
+/// object lists are shared) and turned into a table off it.
+struct Snapshot {
+    image: String,
+    annotations: Vec<Annotation>,
+    cells: Arc<Vec<lucem_objects::HistObject>>,
+    tiles: Arc<Vec<lucem_objects::HistObject>>,
+    um: Option<f64>,
+    /// The cached hierarchy, when current; built off the UI thread otherwise.
+    hierarchy: Option<Arc<crate::domain::hierarchy::Hierarchy>>,
+    /// The revisions it was taken at (annotations, objects): a hierarchy built from it is kept
+    /// only while they are current.
+    revisions: (u64, u64),
+}
+
+impl Snapshot {
+    /// The hierarchy of the cells, cached or built now (off the UI thread).
+    fn hierarchy(&self) -> Arc<crate::domain::hierarchy::Hierarchy> {
+        self.hierarchy.clone().unwrap_or_else(|| Arc::new(crate::domain::hierarchy::Hierarchy::build(self.annotations.iter(), &self.cells)))
+    }
+}
+
+/// The shown image's shapes: each with its class, geometry, parent region, and the cells it
+/// holds (with those of the regions inside it).
+fn annotations_frame(snap: &Snapshot, h: &crate::domain::hierarchy::Hierarchy) -> Option<DataFrame> {
+    let um = snap.um;
+    let (k, k2) = (um.unwrap_or(1.0), um.unwrap_or(1.0).powi(2));
+    let rows: Vec<&Annotation> = snap.annotations.iter().collect();
+    let cells = &snap.cells;
+    let (mut parent, mut n_cells, mut positive) = (vec![], vec![], vec![]);
+    let (mut id, mut class, mut kind, mut area, mut length, mut cx_, mut cy_, mut z) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    for a in &rows {
+        if a.shape.is_region() {
+            let sub = h.subtree(&a.id);
+            let inside: Vec<usize> = h.object_parent.iter().enumerate().filter(|(_, p)| p.as_ref().is_some_and(|p| sub.contains(p))).map(|(i, _)| i).collect();
+            parent.push(h.region_parent.get(&a.id).cloned().flatten().unwrap_or_default());
+            n_cells.push(Some(inside.len() as f64));
+            let scored: Vec<&lucem_objects::HistObject> = inside.iter().map(|&i| &cells[i]).filter(|c| c.intensity.is_some()).collect();
+            positive.push((!scored.is_empty()).then(|| 100.0 * scored.iter().filter(|c| c.intensity.is_some_and(|k| k.is_positive())).count() as f64 / scored.len() as f64));
+        } else {
+            parent.push(String::new());
+            n_cells.push(None);
+            positive.push(None);
+        }
+        id.push(a.id.clone());
+        class.push(a.class.clone());
+        kind.push(a.shape.kind().to_string());
+        area.push(a.shape.area().map(|v| v * k2));
+        length.push(a.shape.length().map(|v| v * k));
+        let (x0, y0, x1, y1) = a.shape.bounds();
+        cx_.push((x0 + x1) / 2.0 * k);
+        cy_.push((y0 + y1) / 2.0 * k);
+        z.push(a.z.map(|v| v as f64));
+    }
+    let u = if um.is_some() { "um" } else { "px" };
+    let mut cols = vec![
+        Column::from(Series::new("id".into(), id)),
+        Column::from(Series::new("class".into(), class)),
+        Column::from(Series::new("shape".into(), kind)),
+        Column::from(Series::new(format!("area_{u}2").into(), area)),
+        Column::from(Series::new(format!("length_{u}").into(), length)),
+        Column::from(Series::new(format!("x_{u}").into(), cx_)),
+        Column::from(Series::new(format!("y_{u}").into(), cy_)),
+    ];
+    if z.iter().any(Option::is_some) {
+        cols.push(Column::from(Series::new("z".into(), z)));
+    }
+    cols.push(Column::from(Series::new("parent".into(), parent)));
+    if !cells.is_empty() {
+        cols.push(Column::from(Series::new("cells".into(), n_cells)));
+        if positive.iter().any(Option::is_some) {
+            cols.push(Column::from(Series::new("positive_pct".into(), positive)));
+        }
+    }
+    DataFrame::new(rows.len(), cols).ok()
+}
+
+
+fn detections_frame(snap: &Snapshot, cells_hierarchy: &Arc<crate::domain::hierarchy::Hierarchy>, tiles: bool, scope: Option<&String>) -> Option<DataFrame> {
+    let um = snap.um;
+    let k = um.unwrap_or(1.0);
+    let objects = if tiles { &snap.tiles } else { &snap.cells };
+    // Cells: the cells' hierarchy; tiles: their own (fewer, built with the table)
+    let h = if tiles { Arc::new(crate::domain::hierarchy::Hierarchy::build(snap.annotations.iter(), objects)) } else { cells_hierarchy.clone() };
+    let scope = scope.map(|r| h.subtree(r));
+    let class_of: HashMap<String, String> = h.regions.iter().map(|r| (r.id.clone(), r.class.clone())).collect();
+    let keep: Vec<usize> = (0..objects.len()).filter(|&i| scope.as_ref().is_none_or(|sub| h.object_parent[i].as_ref().is_some_and(|p| sub.contains(p)))).collect();
+    let names: Vec<String> = keep.iter().flat_map(|&i| objects[i].measurements.keys().cloned()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let u = if um.is_some() { "um" } else { "px" };
+    let mut cols = vec![
+        Column::from(Series::new("object".into(), keep.iter().map(|&i| format!("{}{}", if tiles { "t" } else { "c" }, objects[i].id)).collect::<Vec<_>>())),
+        Column::from(Series::new("class".into(), keep.iter().map(|&i| objects[i].class.clone().unwrap_or_default()).collect::<Vec<_>>())),
+        Column::from(Series::new("intensity".into(), keep.iter().map(|&i| objects[i].intensity.map_or(String::new(), |c| c.name().to_string())).collect::<Vec<_>>())),
+        Column::from(Series::new("region".into(), keep.iter().map(|&i| h.object_parent[i].clone().unwrap_or_default()).collect::<Vec<_>>())),
+        Column::from(Series::new("region_class".into(), keep.iter().map(|&i| h.object_parent[i].as_ref().and_then(|p| class_of.get(p).cloned()).unwrap_or_default()).collect::<Vec<_>>())),
+        Column::from(Series::new(format!("x_{u}").into(), keep.iter().map(|&i| objects[i].centroid[0] * k).collect::<Vec<_>>())),
+        Column::from(Series::new(format!("y_{u}").into(), keep.iter().map(|&i| objects[i].centroid[1] * k).collect::<Vec<_>>())),
+    ];
+    for n in &names {
+        cols.push(Column::from(Series::new(n.as_str().into(), keep.iter().map(|&i| objects[i].measurements.get(n).copied()).collect::<Vec<_>>())));
+    }
+    DataFrame::new(keep.len(), cols).ok()
+}
+
+
 impl Render for AnalyzeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A project brought its own views; otherwise the views, when changed, are saved
@@ -1449,8 +1512,8 @@ impl Render for AnalyzeView {
             }))
             .collect();
         let img_now = s.doc.active_image.clone().unwrap_or_default();
-        let n_cells = s.objects.cells.get(&img_now).map_or(0, Vec::len);
-        let n_tiles = s.objects.tiles.get(&img_now).map_or(0, Vec::len);
+        let n_cells = s.objects.cells.get(&img_now).map_or(0, |v| v.len());
+        let n_tiles = s.objects.tiles.get(&img_now).map_or(0, |v| v.len());
         let valid = |t: &String| (t == CELLS && n_cells > 0) || (t == TILES && n_tiles > 0) || tables.iter().any(|(id, _)| id == t);
         if self.tab.as_ref().is_some_and(|t| !valid(t)) {
             self.tab = None;

@@ -1054,7 +1054,7 @@ impl ImageCanvas {
             return;
         }
         // Server-side viewport rasterization (QuPath / Cytomine pattern): when connected to
-        // `lucem serve` on wasm32, ask the native server to rasterize the visible viewport into a
+        // `lucem runtime` on wasm32, ask the native server to rasterize the visible viewport into a
         // ~20 KB PNG instead of doing polygon math on the single-threaded WASM main thread.
         #[cfg(target_family = "wasm")]
         if s.objects.remote_cells.get(&v.image).copied().unwrap_or(0) > 0 || s.objects.remote_tiles.get(&v.image).copied().unwrap_or(0) > 0 {
@@ -1063,7 +1063,7 @@ impl ImageCanvas {
                 .path
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned())
-                .and_then(|p| lucem_stream::split_remote(&p).map(|(_, s)| s.to_string()));
+                .and_then(|p| crate::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
             if let (Some(link), Some(path)) = (crate::data::remote::page_link(), served) {
                 let alpha = ov.opacity;
                 let selected = s.sel.objects.clone();

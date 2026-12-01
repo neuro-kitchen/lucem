@@ -24,10 +24,12 @@ use crate::navigation::route::Workspace;
 use crate::screens::analyze::AnalyzeView;
 #[cfg(target_family = "wasm")]
 use crate::screens::analyze_web::AnalyzeWebView;
+#[cfg(target_family = "wasm")]
 use crate::screens::code::CodeWorkspaceView;
 use crate::screens::explore::ExploreView;
 use crate::screens::figure::FigureView;
-use crate::screens::pipeline::PipelineView;
+use crate::screens::pipeline_host::{follow_store, LucemPipeline};
+use kitchen_pipeline::PipelineWorkspace;
 use crate::screens::settings::{Section, SettingsView};
 use crate::ui::theme::{self, color};
 
@@ -148,7 +150,7 @@ impl Render for AboutSheet {
         let device = s.device.as_ref().map_or_else(|| "Idle (auto-select on demand)".to_string(), |d| d.label.clone());
         let runtimes = lucem_core::ComputeTarget::available().iter().map(|t| t.name()).collect::<Vec<_>>().join(", ");
         #[cfg(target_family = "wasm")]
-        let mode = if crate::data::remote::runs_alone() { "Browser standalone (WASM + WebGPU/WebGL2)" } else { "Browser client (connected to lucem serve)" };
+        let mode = if crate::data::remote::runs_alone() { "Browser standalone (WASM + WebGPU/WebGL2)" } else { "Browser client (connected to lucem runtime)" };
         #[cfg(not(target_family = "wasm"))]
         let mode = "Desktop native (GPUI)";
         div()
@@ -333,12 +335,15 @@ pub struct LucemApp {
     /// Every command (menus, keys, search, agents).
     pub registry: Registry,
     pub explore: Entity<ExploreView>,
-    pub pipeline: Entity<PipelineView>,
+    pub pipeline: Entity<PipelineWorkspace>,
     #[cfg(not(target_family = "wasm"))]
     pub analyze: Entity<AnalyzeView>,
     #[cfg(target_family = "wasm")]
     pub analyze_web: Entity<AnalyzeWebView>,
+    #[cfg(target_family = "wasm")]
     pub code: Entity<CodeWorkspaceView>,
+    #[cfg(not(target_family = "wasm"))]
+    pub code: Entity<kitchen_editor::CodeWorkspace>,
     pub figure: Entity<FigureView>,
     op_hover_preview: Entity<crate::ui::op_gallery::OpHoverPreview>,
     last_toast_id: u64,
@@ -354,32 +359,56 @@ impl LucemApp {
             crate::data::script::set_warm_workers_enabled(prefs.warm_python_worker);
         }
         theme::apply(window, cx);
-        let pipeline = cx.new(|cx| PipelineView::new(store.clone(), window, cx));
+        // kitchen's Pipeline workspace, on the project's graph (lucem's host: its ops, sources, runs)
+        let pipeline = {
+            let host: Rc<dyn kitchen_pipeline::PipelineHost> = Rc::new(LucemPipeline::new(store.clone()));
+            let first = LucemPipeline::pipeline_of(&store, cx);
+            cx.new(|cx| PipelineWorkspace::new(host, first, window, cx))
+        };
+        let pipeline_follows = {
+            let doc = pipeline.read(cx).doc().clone();
+            follow_store(&store, &doc, cx)
+        };
         // Explore can dock the same Pipeline under its views
         let explore = cx.new(|cx| ExploreView::new(store.clone(), pipeline.clone(), window, cx));
         #[cfg(not(target_family = "wasm"))]
         let analyze = cx.new(|cx| AnalyzeView::new(store.clone(), window, cx));
         #[cfg(target_family = "wasm")]
         let analyze_web = cx.new(|cx| AnalyzeWebView::new(store.clone(), window, cx));
+        #[cfg(target_family = "wasm")]
         let code = cx.new(|cx| CodeWorkspaceView::new(store.clone(), window, cx));
+        // kitchen's Code workspace on a computer: the project's scripts (else the user's), lucem's
+        // port types, what is shown as the script's context
+        #[cfg(not(target_family = "wasm"))]
+        let code = {
+            let dir = crate::data::script::scripts_dir(store.read(cx).folder().as_deref());
+            let types = lucem_operations::PortType::ALL.iter().map(|p| p.name().to_string()).collect();
+            let st = store.clone();
+            cx.new(|cx| {
+                kitchen_editor::CodeWorkspace::new(
+                    dir,
+                    types,
+                    move |cx| {
+                        let s = st.read(cx);
+                        let image = s.doc.active_image.as_ref().and_then(|id| s.doc.image(id));
+                        serde_json::json!({
+                            "project": s.folder().map(|f| f.display().to_string()),
+                            "image": image.map(|i| i.path.clone()),
+                            "channels": image.map(|i| i.channels.iter().map(|c| c.label.clone()).collect::<Vec<_>>()),
+                            "node": s.sel.node,
+                        })
+                    },
+                    window,
+                    cx,
+                )
+            })
+        };
         let figure = cx.new(|cx| FigureView::new(store.clone(), window, cx));
         // Model plugins are looked for once, in the background
         store.update(cx, |s, cx| s.scan_plugins(cx));
 
-        // On wasm32 connected to `lucem serve`, populate server-discovered plugin ops for Pipeline › Script
-        #[cfg(target_family = "wasm")]
-        if !crate::data::remote::runs_alone() {
-            let st_env = store.clone();
-            cx.spawn(async move |_, cx| {
-                if let Ok(info) = crate::data::server_api::fetch_env().await {
-                    let _ = st_env.update(cx, |s, cx| {
-                        s.server_plugin_ops = info.plugin_ops;
-                        cx.notify();
-                    });
-                }
-            })
-            .detach();
-        }
+        // In a page, what the server has (its plugin ops, its models) is asked once it is signed
+        // in: lucem-app-web calls Store::server_connected
         // The commands, then the frame that draws them
         let registry = Registry::default();
         let shell_cell: Rc<std::cell::OnceCell<gpui_kit::WeakEntity<Shell>>> = Rc::default();
@@ -424,14 +453,14 @@ impl LucemApp {
             toggle_about: about,
         };
         commands::register(&registry, &ctx);
-        registry.extend(PipelineView::commands(pipeline.downgrade(), store.clone()));
-        PipelineView::provide(&registry, store.clone());
+        PipelineWorkspace::register(pipeline.downgrade(), &registry);
+        #[cfg(not(target_family = "wasm"))]
+        code.update(cx, |c, _| c.register(&registry, code.downgrade()));
         #[cfg(not(target_family = "wasm"))]
         {
             registry.extend(AnalyzeView::commands(analyze.downgrade()));
             AnalyzeView::provide(&registry, analyze.downgrade());
         }
-        pipeline.update(cx, |p, _| p.set_registry(registry.clone()));
 
         let explore_body = cx.new(|cx| ExploreBody { store: store.clone(), explore: explore.clone(), _subs: vec![cx.subscribe(&store, |_, _, _: &AppEvent, cx| cx.notify())] });
         let workspace = |w: Workspace, view: gpui_kit::AnyView, menus| WorkspaceSpec::new(commands::workspace_id(w), w.title(), w.icon(), view).hint(w.hint()).menus(menus);
@@ -439,12 +468,24 @@ impl LucemApp {
         let mut workspaces = vec![workspace(Workspace::Explore, explore_body.into(), commands::explore_menus())];
         // Pipeline and Code are the frame's shared workspaces: icons at the right of the title bar,
         // the same keys in every app (Ctrl/⌘+Alt+P, Ctrl/⌘+Alt+C)
-        workspaces.push(WorkspaceSpec::pipeline(pipeline.clone()).menus(PipelineView::menu_specs()));
+        // kitchen's menus, then lucem's: each domain plugin's tab (Histology), scripts as nodes
+        let pipeline_menus = {
+            let mut m = PipelineWorkspace::menu_specs();
+            for tab in crate::screens::pipeline::catalog::plugin_tabs() {
+                m.push(kitchen_shell::MenuSpec::new(tab.title, vec![kitchen_shell::MenuItem::provided(tab.provider)]));
+            }
+            m.push(kitchen_shell::MenuSpec::new("Script", vec![kitchen_shell::MenuItem::command("script.new_python"), kitchen_shell::MenuItem::command("script.new_rust")]));
+            m
+        };
+        workspaces.push(WorkspaceSpec::pipeline(pipeline.clone()).menus(pipeline_menus));
         #[cfg(not(target_family = "wasm"))]
         workspaces.push(workspace(Workspace::Analyze, analyze.clone().into(), AnalyzeView::menu_specs()));
         #[cfg(target_family = "wasm")]
         workspaces.push(workspace(Workspace::Analyze, analyze_web.clone().into(), AnalyzeWebView::menu_specs()));
+        #[cfg(target_family = "wasm")]
         workspaces.push(WorkspaceSpec::code(code.clone()).menus(CodeWorkspaceView::menu_specs()));
+        #[cfg(not(target_family = "wasm"))]
+        workspaces.push(WorkspaceSpec::code(code.clone()));
         workspaces.push(workspace(Workspace::Figure, figure.clone().into(), FigureView::menu_specs()));
         let settings_view = cx.new(|_| SettingsView::new(store.clone()));
         let sections = Section::ALL
@@ -540,7 +581,9 @@ impl LucemApp {
         }
 
         // The frame and the store follow each other: workspace, status line, project, look
-        let subs = vec![
+        #[allow(unused_mut)]
+        let mut subs = vec![
+            pipeline_follows,
             cx.subscribe(&shell, |this, _, e: &ShellEvent, cx| match e {
                 ShellEvent::WorkspaceChanged(id) => {
                     if let Some(w) = Workspace::ALL.into_iter().find(|w| commands::workspace_id(*w) == *id) {
@@ -610,6 +653,46 @@ impl LucemApp {
                 }
             }),
         ];
+        // The Code workspace's scripts: commands again when they change, a node when added to the
+        // pipeline; a script asked for elsewhere (a Script node) opens in it
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let registry = registry.clone();
+            subs.push(cx.subscribe(&code, move |this, code, e: &kitchen_editor::CodeEvent, cx| match e {
+                kitchen_editor::CodeEvent::ScriptsChanged => code.update(cx, |c, _| c.register(&registry, code.downgrade())),
+                kitchen_editor::CodeEvent::AddToPipeline(spec) => {
+                    let port = |ty: &str| lucem_operations::PortType::ALL.iter().copied().find(|p| p.name() == ty).unwrap_or(lucem_operations::PortType::Image);
+                    let kind = crate::domain::graph::NodeKind::Script {
+                        path: spec.script.display().to_string(),
+                        inputs: spec.inputs.iter().map(|p| crate::domain::graph::ScriptPort { name: p.name.clone(), port: port(&p.ty) }).collect(),
+                        output: spec.outputs.first().map_or(lucem_operations::PortType::Image, |p| port(&p.ty)),
+                        params: Vec::new(),
+                        enabled: true,
+                    };
+                    this.store.update(cx, |s, cx| {
+                        let after = s.sel.node.clone();
+                        if let Err(e) = s.execute(crate::domain::command::Command::AddNode { kind, x: 0., y: 0., id: None, after }, cx) {
+                            s.set_status(format!("The script was not added: {e}"), cx);
+                        } else {
+                            s.set_workspace(Workspace::Pipeline, cx);
+                        }
+                    });
+                }
+                kitchen_editor::CodeEvent::Finished { .. } => {}
+            }));
+            let code = code.downgrade();
+            subs.push(cx.subscribe_in(&store, window, move |this, _, e: &AppEvent, window, cx| {
+                let AppEvent::OpenScriptInCode(path) = e else { return };
+                let path = std::path::PathBuf::from(path);
+                let _ = code.update(cx, |c, cx| {
+                    c.rescan(cx);
+                    if let Some(i) = c.scripts().iter().position(|s| s.path == path) {
+                        c.select(i, window, cx);
+                    }
+                });
+                this.store.update(cx, |s, cx| s.set_workspace(Workspace::Code, cx));
+            }));
+        }
         let op_hover_preview = cx.new(|cx| crate::ui::op_gallery::OpHoverPreview::new(store.clone(), cx));
         let this = Self {
             store,

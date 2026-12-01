@@ -78,7 +78,7 @@ fn every_menu_entry_is_a_command(cx: &mut TestAppContext) {
         }
     }
     let mut menus = crate::commands::explore_menus();
-    menus.extend(crate::screens::pipeline::PipelineView::menu_specs());
+    menus.extend(kitchen_pipeline::PipelineWorkspace::menu_specs());
     menus.extend(crate::screens::analyze::AnalyzeView::menu_specs());
     let mut ids = Vec::new();
     cx.update(|cx| {

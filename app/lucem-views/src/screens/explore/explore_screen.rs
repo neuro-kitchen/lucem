@@ -25,7 +25,7 @@ use gpui_kit::{
 };
 
 use crate::data::store::{AppEvent, Arrangement, Store, ViewKind, ViewRequest};
-use crate::screens::pipeline::PipelineView;
+use kitchen_pipeline::PipelineWorkspace;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::EmptyState;
 
@@ -100,7 +100,7 @@ impl Render for SideResize {
 }
 
 impl ExploreView {
-    pub fn new(store: Entity<Store>, pipeline: Entity<PipelineView>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(store: Entity<Store>, pipeline: Entity<PipelineWorkspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let me = cx.weak_entity();
         let count = Rc::new(Cell::new(1));
         let dock = container::new_dock("explore", window, cx);

@@ -41,7 +41,7 @@ impl ServerImages {
     }
 
     fn open(&self, addr: &str, path: &str, window: &mut Window, cx: &mut App) {
-        let name = lucem_stream::remote_name(addr, path);
+        let name = crate::data::remote::remote_name(addr, path);
         self.store.update(cx, |s, cx| s.open(std::path::PathBuf::from(name), cx));
         (self.close)(window, cx);
     }

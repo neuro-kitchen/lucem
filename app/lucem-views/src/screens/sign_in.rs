@@ -86,7 +86,7 @@ impl Render for SignIn {
                     .border_color(color::border())
                     .bg(color::raised())
                     .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(format!("Sign in to {}", self.server)))
-                    .child(div().text_sm().text_color(color::text_muted()).child("Pair this browser once with a code from the server: in its log (lucem serve --pair), or made with lucem clients pair. The browser keeps a sign-in of its own after that; the server can revoke it."))
+                    .child(div().text_sm().text_color(color::text_muted()).child("Pair this browser once with a code from the server: shown on its terminal (lucem runtime), or made with lucem runtime-pair. The browser keeps a sign-in of its own after that; the server can revoke it."))
                     .child(v_flex().gap(px(theme::XS)).child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child("Pairing code")).child(Input::new(&self.code)))
                     .when_some(self.error.clone(), |d, e| d.child(div().text_sm().text_color(color::danger()).child(e)))
                     .child(

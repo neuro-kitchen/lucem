@@ -17,7 +17,7 @@ use gpui_kit::{
 };
 
 use crate::data::store::{AppEvent, Store, ViewKind};
-use crate::screens::pipeline::PipelineView;
+use kitchen_pipeline::PipelineWorkspace;
 use crate::ui::theme::{self, color};
 
 use super::canvas::{CanvasEvent, ImageCanvas};
@@ -368,13 +368,13 @@ impl Render for ChannelsView {
 /// The Pipeline workspace's editor as a panel of Explore's dock, dragged anywhere like a view
 /// (never on screen in both places: one workspace is shown at a time).
 pub struct PipelinePanel {
-    pipeline: Entity<PipelineView>,
+    pipeline: Entity<PipelineWorkspace>,
     explore: WeakEntity<ExploreView>,
     focus: FocusHandle,
 }
 
 impl PipelinePanel {
-    pub fn new(pipeline: Entity<PipelineView>, explore: WeakEntity<ExploreView>, cx: &mut Context<Self>) -> Self {
+    pub fn new(pipeline: Entity<PipelineWorkspace>, explore: WeakEntity<ExploreView>, cx: &mut Context<Self>) -> Self {
         Self { pipeline, explore, focus: cx.focus_handle() }
     }
 }

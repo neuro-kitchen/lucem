@@ -1,7 +1,7 @@
 //! Browser **Analyze** workspace (table curation & inspection).
 //!
 //! Shows live in-session cell/region measurements alongside tabular measurement files served by
-//! `lucem serve --web` (`/api/analyze/tables` and `/api/analyze/table`).
+//! `lucem runtime --web` (`/api/analyze/tables` and `/api/analyze/table`).
 
 #![cfg(target_family = "wasm")]
 
@@ -275,7 +275,7 @@ impl Render for AnalyzeWebView {
             );
 
         if alone {
-            sidebar = sidebar.child(div().text_xs().text_color(color::text_muted()).child("Connect to lucem serve --web or use the desktop app to query server CSV/Parquet tables."));
+            sidebar = sidebar.child(div().text_xs().text_color(color::text_muted()).child("Connect to lucem runtime --web or use the desktop app to query server CSV/Parquet tables."));
         } else if self.server_tables.is_empty() {
             sidebar = sidebar.child(div().text_xs().text_color(color::text_muted()).child("No CSV/TSV tables found in the server data folder yet."));
         } else {
@@ -381,7 +381,7 @@ impl Render for AnalyzeWebView {
             let list = cells.filter(|l| !l.is_empty())?;
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
             let mut by_class: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
-            for c in list {
+            for c in list.iter() {
                 x0 = x0.min(c.centroid[0]);
                 y0 = y0.min(c.centroid[1]);
                 x1 = x1.max(c.centroid[0]);

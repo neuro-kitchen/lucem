@@ -24,6 +24,8 @@ gpui-kit.workspace = true
 kitchen-ui.workspace = true
 # The shared frame: command registry, menus, search, status bar, Settings, jobs
 kitchen-shell.workspace = true
+# The shared Pipeline workspace (lucem's host: screens/pipeline_host.rs)
+kitchen-pipeline.workspace = true
 lucem-io.workspace = true
 # The objects the app shows (cells, tiles) and their outlines
 lucem-objects.workspace = true
@@ -49,14 +51,14 @@ lsp-types = "0.97"
 
 # A computer: every compute runtime; images on paired servers over QUIC (lucem:// paths)
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+# The shared Code workspace (scripts run as local programs: a page keeps lucem's own, over its server)
+kitchen-editor.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
 lucem-ops = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
-lucem-stream = { workspace = true, features = ["native"] }
 
 # A browser page: no compute of its own (the server computes), the page's server over
 # WebTransport or a WebSocket
 [target.'cfg(target_family = "wasm")'.dependencies]
-lucem-stream = { workspace = true, default-features = false, features = ["web"] }
 # The session kept in the browser's storage between reloads + same-origin server API fetch + figure export downloads
 web-sys = { workspace = true, features = ["Window", "Storage", "Request", "RequestInit", "Response", "Headers", "Blob", "BlobPropertyBag", "Document", "Element", "HtmlAnchorElement", "Url"] }
 js-sys.workspace = true

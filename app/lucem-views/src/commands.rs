@@ -8,7 +8,7 @@
 //! project holds (its images, channels, recent files, the models that fit) are menu providers
 //! running a command with arguments (`file.open {path}`, `image.select {id}`…).
 //! The Pipeline's and Analyze's own commands live with their views
-//! ([`crate::screens::pipeline::PipelineView::commands`], [`crate::screens::analyze::AnalyzeView::commands`]).
+//! (`kitchen_pipeline::PipelineWorkspace::register`, [`crate::screens::analyze::AnalyzeView::commands`]).
 
 use std::rc::Rc;
 
@@ -32,7 +32,7 @@ pub struct Ctx {
     pub store: Entity<Store>,
     /// The frame (set once it exists: commands only run after).
     pub shell: Rc<std::cell::OnceCell<WeakEntity<Shell>>>,
-    pub pipeline: WeakEntity<crate::screens::pipeline::PipelineView>,
+    pub pipeline: WeakEntity<kitchen_pipeline::PipelineWorkspace>,
     #[cfg(not(target_family = "wasm"))]
     pub analyze: WeakEntity<crate::screens::analyze::AnalyzeView>,
     /// Shows or hides the Keyboard & mouse sheet.
@@ -414,13 +414,13 @@ pub fn register(registry: &Registry, c: &Ctx) {
     for cat in operations() {
         for it in cat.items {
             let Template::Op(op) = it.template.clone() else { continue };
-            let (store, pipeline, template) = (s.clone(), pipeline.clone(), it.template.clone());
+            let (store, pipeline, node_op) = (s.clone(), pipeline.clone(), lucem_operations::contract::op_id(&op));
             let op_hint = format!("{} · {} [{}]", op.description(), it.hint, op.keywords());
             list.push(
                 CommandSpec::with_args::<OpArgs>(op_id(&it.label), it.label.clone(), cat.icon, move |a, _, cx| {
                     let on_canvas = a.node || store.read(cx).workspace == Workspace::Pipeline;
                     if on_canvas {
-                        let _ = pipeline.update(cx, |p, cx| p.canvas.update(cx, |c, cx| c.add(&template, None, cx)));
+                        let _ = pipeline.update(cx, |p, cx| p.canvas().clone().update(cx, |c, cx| c.add_op(&node_op, None, cx)));
                     } else {
                         apply_op(&store, op.clone(), cx);
                     }
@@ -568,6 +568,7 @@ struct SnapshotArgs {
 }
 
 /// A pipeline saved as a recipe.
+#[cfg(not(target_family = "wasm"))]
 #[derive(Deserialize, JsonSchema, Default)]
 struct SaveRecipeArgs {
     /// Its name: lowercase letters, digits and _ (`cell_detect`); its op is `recipe:<name>`.
@@ -582,6 +583,7 @@ struct SaveRecipeArgs {
 }
 
 /// A recipe.
+#[cfg(not(target_family = "wasm"))]
 #[derive(Deserialize, JsonSchema)]
 struct RecipeArgs {
     /// Its name (`cell_detect`).
@@ -820,7 +822,7 @@ fn providers(registry: &Registry, s: &Entity<Store>) {
                 Ok(images) if images.is_empty() => out.push(MenuItem::label(format!("{addr}: no images"))),
                 Ok(images) => {
                     out.push(MenuItem::label(addr.clone()));
-                    out.extend(images.iter().take(40).map(|p| MenuItem::run(p.clone(), "file.open", json!({"path": lucem_stream::remote_name(&addr, p)})).icon(IconName::Image)));
+                    out.extend(images.iter().take(40).map(|p| MenuItem::run(p.clone(), "file.open", json!({"path": crate::data::remote::remote_name(&addr, p)})).icon(IconName::Image)));
                 }
                 Err(e) => out.push(MenuItem::label(e)),
             }
