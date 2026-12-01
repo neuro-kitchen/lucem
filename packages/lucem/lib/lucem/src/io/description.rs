@@ -1,7 +1,7 @@
 //! An image's description, as whoever has it (a server, a page's engine, a runtime's
 //! `source.describe`) tells whoever draws it: its name, element type, channels and how they are
 //! shown, pixel sizes, and each pyramid level's shape and tiles. [`pyramid_parts`] turns it back
-//! into what [`crate::Pyramid::from_source`] needs, so a pyramid read over a link is opened like a
+//! into what [`crate::io::Pyramid::from_source`] needs, so a pyramid read over a link is opened like a
 //! local one.
 
 use serde::{Deserialize, Serialize};
@@ -33,15 +33,15 @@ pub struct ChannelDisplay {
 
 /// The levels and channels of a pyramid described by `info` (whoever has the image: a server
 /// over QUIC, or a page's server over WebTransport), to open it with
-/// [`crate::Pyramid::from_source`].
-pub fn pyramid_parts(info: &ImageInfo) -> (Vec<crate::LevelInfo>, Vec<crate::ChannelInfo>) {
+/// [`crate::io::Pyramid::from_source`].
+pub fn pyramid_parts(info: &ImageInfo) -> (Vec<crate::io::LevelInfo>, Vec<crate::io::ChannelInfo>) {
     let first = info.levels.first().copied().unwrap_or([1, 1, 1, 1, 1, 1]);
     let (d0, w0) = (first[0].max(1) as f64, first[2].max(1) as f64);
     let levels = info
         .levels
         .iter()
         .enumerate()
-        .map(|(i, &[depth, height, width, tile_d, tile_h, tile_w])| crate::LevelInfo {
+        .map(|(i, &[depth, height, width, tile_d, tile_h, tile_w])| crate::io::LevelInfo {
             path: format!("{i}"),
             width,
             height,
@@ -58,14 +58,14 @@ pub fn pyramid_parts(info: &ImageInfo) -> (Vec<crate::LevelInfo>, Vec<crate::Cha
         .iter()
         .enumerate()
         .map(|(i, label)| match info.display.get(i) {
-            Some(d) => crate::ChannelInfo {
+            Some(d) => crate::io::ChannelInfo {
                 label: label.clone(),
                 color: d.color,
                 window: d.window,
                 range: d.range,
                 active: d.active,
             },
-            None => crate::ChannelInfo {
+            None => crate::io::ChannelInfo {
                 label: label.clone(),
                 color: [255, 255, 255],
                 window: (0.0, 65535.0),
@@ -78,7 +78,7 @@ pub fn pyramid_parts(info: &ImageInfo) -> (Vec<crate::LevelInfo>, Vec<crate::Cha
 }
 
 /// What a server (or a page's engine worker) says about an image it has.
-pub fn describe(p: &crate::Pyramid) -> ImageInfo {
+pub fn describe(p: &crate::io::Pyramid) -> ImageInfo {
     ImageInfo {
         name: p.name.clone(),
         dtype: p.dtype.clone(),

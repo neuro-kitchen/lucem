@@ -22,7 +22,7 @@ use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::{check_allocation, DeviceArray};
 use lucem_core::tiling::{crop, schedule};
 use lucem_core::{Block, Shape, Zyx};
-use lucem_io::{BlockLoader, IoError, LoadedBlock, Pyramid, Sample, WriterOptions, ZarrWriter};
+use lucem::io::{BlockLoader, IoError, LoadedBlock, Pyramid, Sample, WriterOptions, ZarrWriter};
 use thiserror::Error;
 
 use crate::eval::{at_downsample, evaluate, halo};
@@ -456,7 +456,7 @@ fn put<T: Sample>(writer: &ZarrWriter, block: &Block, data: &[T]) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use lucem_io::{ChannelInfo, Pyramid};
+    use lucem::io::{ChannelInfo, Pyramid};
     use lucem_ops::filter::gaussian::{gaussian_blur, GaussianBlur};
 
     use super::*;

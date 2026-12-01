@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 # targets the crate is empty, so the workspace builds
 [target.'cfg(target_family = "wasm")'.dependencies]
 lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu"] }
-lucem-io.workspace = true
+lucem = { workspace = true, features = ["io"] }
 lucem-ops = { workspace = true, default-features = false, features = ["wgpu"] }
 lucem-operations.workspace = true
 kitchen-client.workspace = true

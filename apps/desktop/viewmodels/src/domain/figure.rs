@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 
 use crate::domain::graph::NodeKind;
 use crate::domain::project::ChannelDoc;

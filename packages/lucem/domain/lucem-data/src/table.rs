@@ -5,8 +5,6 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 
-#[cfg(not(target_family = "wasm"))]
-use lucem_table::polars::prelude::{Column, DataFrame, NamedFrom as _, PolarsResult, Series};
 
 /// A table of `f64` columns (missing values are NaN).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -48,11 +46,11 @@ impl Table {
         self.rows += 1;
     }
 
-    /// As a Polars frame, for analysis.
-    #[cfg(not(target_family = "wasm"))]
-    pub fn to_frame(&self) -> PolarsResult<DataFrame> {
-        let columns: Vec<Column> = self.columns.iter().map(|(n, v)| Column::from(Series::new(n.as_str().into(), v.as_slice()))).collect();
-        DataFrame::new(self.rows, columns)
+    /// As a kitchen-table table (Arrow), for analysis, Parquet and the app's table views.
+    pub fn to_table(&self) -> kitchen_table::TableResult<kitchen_table::Table> {
+        kitchen_table::Table::from_columns(
+            self.columns.iter().map(|(n, v)| (n.as_str(), kitchen_table::ColumnData::F64(v.clone()))).collect(),
+        )
     }
 
     /// Writes the table as CSV at `path`, which must not exist yet.
@@ -85,7 +83,7 @@ mod tests {
         assert_eq!(t.column("a").unwrap()[0], 1.0);
         assert!(t.column("a").unwrap()[1].is_nan());
         assert!(t.column("b").unwrap()[0].is_nan());
-        assert_eq!(t.to_frame().unwrap().height(), 2);
+        assert_eq!(t.to_table().unwrap().height(), 2);
     }
 
     #[test]

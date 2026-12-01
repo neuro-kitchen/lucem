@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use lucem_core::cubecl::prelude::Client;
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use serde::{Deserialize, Serialize};
 
 use lucem_hist::area::ClassArea;

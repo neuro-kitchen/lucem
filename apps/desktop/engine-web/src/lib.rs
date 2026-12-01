@@ -6,7 +6,7 @@
 //! - **Files.** The page hands over the `File`s the user picked, by their path inside the folder
 //!   picked; nothing is read until asked: an OME-Zarr chunk is read when a tile needs it, with
 //!   the worker's synchronous reader (`FileReaderSync`: workers only), through
-//!   [`lucem_io::ZarrStore`]; a plain image (PNG, TIFF, JPEG) is read whole once.
+//!   [`lucem::io::ZarrStore`]; a plain image (PNG, TIFF, JPEG) is read whole once.
 //! - **Requests.** The page makes the same calls of kitchen's runtime API it makes a server
 //!   (`sources`, `source.describe`, `source.range`, `preview`) and gets the same answers; the
 //!   page's side is `kitchen_web::page::start_worker`, the worker script kitchen-web's
@@ -24,7 +24,7 @@ use std::sync::Arc;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
-use lucem_io::{Pyramid, ZarrStore};
+use lucem::io::{Pyramid, ZarrStore};
 use lucem_operations::{align_region, at_downsample, crop_and_download_async, evaluate_cached, halo, EvalCache, PipelineSpec, Value};
 use kitchen_client::{Answer, PreviewOutput, Request, RuntimeError, Source, SourceEntry};
 use prost::Message as _;
@@ -221,7 +221,7 @@ impl Inner {
             },
             Request::SourceDescribe { path } => {
                 let p = inner.borrow_mut().open(&path).map_err(RuntimeError::NotFound)?;
-                Answer::Described { description: serde_json::to_value(lucem_io::description::describe(&p)).map_err(|e| RuntimeError::Io(e.to_string()))? }
+                Answer::Described { description: serde_json::to_value(lucem::io::description::describe(&p)).map_err(|e| RuntimeError::Io(e.to_string()))? }
             }
             Request::SourceRange { path, array, start, size, compression } => {
                 let (level, channel) = array.split_once('/').and_then(|(l, c)| Some((l.parse::<usize>().ok()?, c.parse::<usize>().ok()?))).ok_or_else(|| bad(format!("array {array:?}: <level>/<channel>")))?;

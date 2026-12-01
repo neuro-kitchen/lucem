@@ -3,7 +3,7 @@
 //! [`ZarrWriter::create`] starts a store (it never replaces an existing path);
 //! [`ZarrWriter::write`] stores one chunk of level 0 at a time; [`ZarrWriter::finish`] builds the
 //! coarser levels from the chunks on disk and writes the metadata. The result is OME-Zarr v0.4
-//! (Zarr v2, uncompressed chunks), which [`crate::Pyramid`] and other tools read.
+//! (Zarr v2, uncompressed chunks), which [`crate::io::Pyramid`] and other tools read.
 //!
 //! Axes are `c, y, x` for one plane and `c, z, y, x` for a volume.
 
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use lucem_core::Zyx;
 use serde_json::json;
 
-use crate::error::{IoError, IoResult};
+use crate::io::error::{IoError, IoResult};
 
 /// What a store holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -374,7 +374,7 @@ mod tests {
     use lucem_core::tiling::schedule;
 
     use super::*;
-    use crate::pyramid::Pyramid;
+    use crate::io::pyramid::Pyramid;
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("lucem-writer-{name}-{}", std::process::id()));

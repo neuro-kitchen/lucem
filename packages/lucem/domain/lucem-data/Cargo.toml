@@ -14,10 +14,6 @@ publish = false
 kitchen-engine.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
 lucem-ops = { workspace = true, default-features = false }
-lucem-table.workspace = true
+kitchen-table.workspace = true
 schemars.workspace = true
 serde.workspace = true
-
-# Polars on computers; a browser build has none (see lucem-table)
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
-lucem-table = { workspace = true, features = ["polars"] }

@@ -1,4 +1,4 @@
-//! `lucem-objects`: what an image analysis finds, as data every layer shares. Histology makes
+//! `lucem::objects`: what an image analysis finds, as data every layer shares. Histology makes
 //! them, the app draws and selects them, the session places them in regions.
 //!
 //! - [`objects`]: an object ([`HistObject`]: an annotation, a detection, a cell, a tile), its
@@ -10,9 +10,9 @@
 //!
 //! Coordinates are level-0 pixels of the slide.
 
-pub mod objects;
+pub mod object;
 #[cfg(feature = "parquet")]
 pub mod parquet;
 pub mod polygon;
 
-pub use objects::{ClassArea, HistObject, IntensityClass, Measurements, ObjectKind, Point, Polygon};
+pub use object::{ClassArea, HistObject, IntensityClass, Measurements, ObjectKind, Point, Polygon};

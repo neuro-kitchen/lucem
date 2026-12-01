@@ -20,7 +20,7 @@ use std::sync::Arc;
 use gpui_kit::{AppContext as _, Context};
 use kitchen_client::{Answer, Caller, Request, Runtime as _, Source, Target};
 use kitchen_contract::{Format, ParamValue, RunStatus};
-use lucem_objects::{HistObject, ObjectKind};
+use lucem::objects::{HistObject, ObjectKind};
 use lucem_runtime::recipes::{Exposed, Recipe};
 
 use crate::data::store::Store;
@@ -205,7 +205,7 @@ fn run_and_read(
         .get(&format!("{}.objects", labels_port.name))
         .and_then(|id| rt.read(&me, id).ok())
         .and_then(|b| String::from_utf8(b).ok());
-    let labels = lucem_io::Pyramid::open(&labels_path).map_err(|e| e.to_string())?;
+    let labels = lucem::io::Pyramid::open(&labels_path).map_err(|e| e.to_string())?;
     let l = labels.levels[0].clone();
     let ids: Vec<u32> = labels
         .read_region_at(0, 0, 0, 0, 0, l.width, l.height)
@@ -215,7 +215,7 @@ fn run_and_read(
         .collect();
     let ds = l.downsample.max(1.0) * pyramid_downsample(&path, level);
     let measured = table.map(|t| rows_by_label(&t)).unwrap_or_default();
-    let objects = lucem_objects::polygon::trace_labels(&ids, l.width, l.height, [0.0, 0.0], ds)
+    let objects = lucem::objects::polygon::trace_labels(&ids, l.width, l.height, [0.0, 0.0], ds)
         .into_iter()
         .map(|(id, outline)| {
             let mut o = HistObject::new(id, ObjectKind::Detection, outline);
@@ -230,11 +230,11 @@ fn run_and_read(
 
 /// Level-0 pixels per pixel of `level` of the image at `path`.
 fn pyramid_downsample(path: &std::path::Path, level: usize) -> f64 {
-    lucem_io::Pyramid::open(path).ok().and_then(|p| p.levels.get(level).map(|l| l.downsample)).unwrap_or(1.0)
+    lucem::io::Pyramid::open(path).ok().and_then(|p| p.levels.get(level).map(|l| l.downsample)).unwrap_or(1.0)
 }
 
 /// A CSV with a `label` column as each label's measurements (the other numeric columns).
-fn rows_by_label(csv: &str) -> std::collections::HashMap<u32, lucem_objects::Measurements> {
+fn rows_by_label(csv: &str) -> std::collections::HashMap<u32, lucem::objects::Measurements> {
     let mut lines = csv.lines();
     let Some(header) = lines.next() else { return Default::default() };
     let names: Vec<&str> = header.split(',').collect();

@@ -15,7 +15,7 @@ use std::thread;
 
 use gpui_kit::RenderImage;
 use image::{Frame, ImageBuffer, Rgba};
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 
@@ -542,11 +542,11 @@ mod tests {
 
     #[test]
     fn services_of_one_pyramid_share_their_raw_cache() {
-        let py = Arc::new(lucem_io::sample_volume(64, 1).unwrap());
+        let py = Arc::new(lucem::io::sample_volume(64, 1).unwrap());
         let (a, _ra) = TileService::new(py.clone(), 1);
         let (b, _rb) = TileService::new(py.clone(), 1);
         assert!(Arc::ptr_eq(&a.shared.raw, &b.shared.raw));
-        let other = Arc::new(lucem_io::sample_volume(64, 1).unwrap());
+        let other = Arc::new(lucem::io::sample_volume(64, 1).unwrap());
         let (c, _rc) = TileService::new(other, 1);
         assert!(!Arc::ptr_eq(&a.shared.raw, &c.shared.raw));
     }
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn a_service_makes_the_tiles_it_is_asked_for() {
-        let img = lucem_io::generate_phantom(lucem_io::PhantomKind::SiemensStarTarget, 700, 600);
+        let img = lucem::io::generate_phantom(lucem::io::PhantomKind::SiemensStarTarget, 700, 600);
         let py = Arc::new(Pyramid::from_loaded(img));
         let displays = Arc::new(py.channels.iter().map(|c| ChannelDisplay::new(c.color, c.window)).collect::<Vec<_>>());
         let (svc, rx) = TileService::new(py, 2);

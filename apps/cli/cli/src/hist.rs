@@ -13,8 +13,8 @@ use lucem_hist::raster::Grid;
 use lucem_hist::slide::{detect_cells_in_region, SlideRegion, Staining, Tiling};
 use lucem_hist::stains::{estimate_background, estimate_macenko, StainVectors};
 use lucem_hist::tissue::{detect as detect_tissue, TissueSettings};
-use lucem_objects::{HistObject, Polygon};
-use lucem_io::Pyramid;
+use lucem::objects::{HistObject, Polygon};
+use lucem::io::Pyramid;
 
 use crate::Args;
 
@@ -237,7 +237,7 @@ fn cells(mut args: Args) -> Result<(), String> {
     let r0 = match (&region, &within) {
         (Some(r), _) => *r,
         (None, Some(outlines)) => {
-            let b = outlines.iter().map(|o| lucem_objects::polygon::bounds(o)).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
+            let b = outlines.iter().map(|o| lucem::objects::polygon::bounds(o)).fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
             [b.0.max(0.0) as usize, b.1.max(0.0) as usize, (b.2 - b.0.max(0.0)).ceil() as usize, (b.3 - b.1.max(0.0)).ceil() as usize]
         }
         (None, None) => [0, 0, p.width(), p.height()],
@@ -266,7 +266,7 @@ fn cells(mut args: Args) -> Result<(), String> {
         .run(Job(|client: &Client| -> Result<(), String> {
             let mut all: Vec<HistObject> = Vec::new();
             for (k, outline) in outlines.iter().enumerate() {
-                let b = lucem_objects::polygon::bounds(outline);
+                let b = lucem::objects::polygon::bounds(outline);
                 let (x0, y0) = ((b.0.max(0.0) / ds) as usize, (b.1.max(0.0) / ds) as usize);
                 let (x1, y1) = (((b.2 / ds).ceil() as usize).min(l.width), ((b.3 / ds).ceil() as usize).min(l.height));
                 let region = SlideRegion { x0, y0, width: x1.saturating_sub(x0), height: y1.saturating_sub(y0), downsample: ds, pixel_um: um, within: within.as_ref().map(|_| outline.clone()) };
@@ -344,9 +344,9 @@ fn write_preview(path: &str, p: &Pyramid, level: usize, channel: usize, r0: [usi
     let origin = [x as f64 * ds, y as f64 * ds];
     let (mut nuc, mut cell) = (vec![0u32; w * h], vec![0u32; w * h]);
     for (k, c) in cells.iter().enumerate() {
-        lucem_objects::polygon::fill(&c.roi, &mut cell, w, h, origin, ds, k as u32 + 1);
+        lucem::objects::polygon::fill(&c.roi, &mut cell, w, h, origin, ds, k as u32 + 1);
         if let Some(n) = &c.nucleus {
-            lucem_objects::polygon::fill(n, &mut nuc, w, h, origin, ds, k as u32 + 1);
+            lucem::objects::polygon::fill(n, &mut nuc, w, h, origin, ds, k as u32 + 1);
         }
     }
     let edge = |m: &[u32], i: usize| {

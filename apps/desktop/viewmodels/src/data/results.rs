@@ -21,7 +21,7 @@ use gpui_kit::RenderImage;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use lucem_ops::measure::RegionFeatures;
 use lucem_operations::{align_region, at_downsample, crop_and_download, evaluate, evaluate_all, evaluate_cached, halo, EvalCache, EvalTimings, Op, Plan, PortType, Value};
 use lucem_view::{render_layer, ColormapLut, LayerStyle};

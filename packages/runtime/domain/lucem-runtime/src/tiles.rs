@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use lucem_operations::{align_region, at_downsample, crop_and_download, evaluate_cached, halo, EvalCache, EvalTimings, PipelineSpec, Value};
 
 /// Pipelines on tiles, on one compute device of the server's.

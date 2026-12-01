@@ -15,9 +15,9 @@ arrow.workspace = true
 kitchen-engine.workspace = true
 lucem-data.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
-lucem-io.workspace = true
+lucem = { workspace = true, features = ["io"] }
 lucem-ops = { workspace = true, default-features = false }
-lucem-table.workspace = true
+kitchen-table.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -27,7 +27,3 @@ web-time.workspace = true
 [dev-dependencies]
 lucem-formats.workspace = true
 lucem-core = { workspace = true, features = ["compute", "wgpu", "cuda", "cpu"] }
-
-# Polars on computers; a browser build has none (see lucem-table)
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
-lucem-table = { workspace = true, features = ["polars"] }

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use kitchen_client::{Answer, Caller, Request, Runtime as _, Source, Target};
 use kitchen_network::pair::WebWelcome;
-use lucem_io::{Pyramid, TileSource};
+use lucem::io::{Pyramid, TileSource};
 
 use crate::data::remote::{remote_name, split_remote};
 use crate::platform::lock;
@@ -87,11 +87,11 @@ impl PageLink {
             Answer::Described { description } => description,
             other => return Err(format!("unexpected answer to source.describe: {other:?}")),
         };
-        let info: lucem_io::description::ImageInfo = serde_json::from_value(description).map_err(|e| format!("{path}: {e}"))?;
+        let info: lucem::io::description::ImageInfo = serde_json::from_value(description).map_err(|e| format!("{path}: {e}"))?;
         if info.levels.is_empty() {
             return Err(format!("{path}: no levels"));
         }
-        let (levels, channels) = lucem_io::description::pyramid_parts(&info);
+        let (levels, channels) = lucem::io::description::pyramid_parts(&info);
         let source = Arc::new(PageTiles { link: self.clone(), path: path.into(), processing, levels: levels.clone() });
         Pyramid::from_source(info.name.clone(), Some(std::path::PathBuf::from(remote_name(&self.host, path))), levels, channels, info.pixel_size_um, info.z_spacing_um, info.dtype.clone(), source)
             .map_err(|e| e.to_string())
@@ -103,7 +103,7 @@ struct PageTiles {
     link: Arc<PageLink>,
     path: String,
     processing: Option<String>,
-    levels: Vec<lucem_io::LevelInfo>,
+    levels: Vec<lucem::io::LevelInfo>,
 }
 
 fn f32s(data: &[u8]) -> Vec<f32> {

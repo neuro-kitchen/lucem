@@ -9,7 +9,7 @@ use kitchen_client::{Caller, OpsFilter, ResultsFilter, Runtime, Source, Target};
 use kitchen_contract::RunStatus;
 use kitchen_engine::{Endpoint, Graph, Node, ParamValue};
 use lucem_core::test_support::test_targets;
-use lucem_io::{WriterOptions, ZarrWriter};
+use lucem::io::{WriterOptions, ZarrWriter};
 use lucem_data::PortType;
 
 const H: usize = 200;
@@ -243,7 +243,7 @@ fn a_viewer_reads_sources_previews_and_calls_histology() {
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].path, "cells.ome.zarr");
     let Answer::Described { description } = call(Request::SourceDescribe { path: "cells.ome.zarr".into() }).unwrap() else { panic!() };
-    let info: lucem_io::description::ImageInfo = serde_json::from_value(description).unwrap();
+    let info: lucem::io::description::ImageInfo = serde_json::from_value(description).unwrap();
     assert_eq!(info.levels[0][1..3], [H, W]);
 
     // A tile: 64 × 64 at (y, x) = (64, 64) of level 0, channel 0

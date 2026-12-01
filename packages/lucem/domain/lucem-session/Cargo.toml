@@ -11,7 +11,7 @@ publish = true
 
 [dependencies]
 geo.workspace = true
-lucem-objects.workspace = true
+lucem = { workspace = true, features = ["objects"] }
 lucem-operations.workspace = true
 # The graph as kitchen's contract pipeline (what kitchen-pipeline's workspace edits)
 kitchen-contract.workspace = true

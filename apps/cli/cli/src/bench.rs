@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 
 /// One tile's stored values.
 enum Values {

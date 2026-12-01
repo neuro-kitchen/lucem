@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use gpui_kit::{AppContext as _, Context, EventEmitter};
-use lucem_io::{generate_phantom, PhantomKind, Pyramid};
+use lucem::io::{generate_phantom, PhantomKind, Pyramid};
 use lucem_operations::{Op, PortType};
 
 use crate::domain::command::{Changed, Command};
@@ -936,7 +936,7 @@ impl Store {
         {
             return hier.clone();
         }
-        let cells: &[lucem_objects::HistObject] = self.objects.cells.get(image).map_or(&[], |c| c.as_slice());
+        let cells: &[lucem::objects::HistObject] = self.objects.cells.get(image).map_or(&[], |c| c.as_slice());
         let hier = Arc::new(crate::domain::hierarchy::Hierarchy::build(self.doc.annotations_of(image), cells));
         *self.hierarchy.borrow_mut() = Some((image.to_string(), self.annotations_rev, self.objects.rev, hier.clone()));
         hier
@@ -2164,7 +2164,7 @@ pub fn open_pyramid(path: &Path) -> Result<Pyramid, String> {
         return Ok(py);
     }
     if s == "sample:volume" {
-        let mut py = lucem_io::sample_volume(256, 128).map_err(|e| e.to_string())?;
+        let mut py = lucem::io::sample_volume(256, 128).map_err(|e| e.to_string())?;
         py.path = Some(path.to_path_buf());
         return Ok(py);
     }

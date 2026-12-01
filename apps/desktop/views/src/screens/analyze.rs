@@ -31,9 +31,9 @@ use gpui_kit::{
     canvas, div, fill, img, point, px, size, App, AppContext as _, Bounds, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, RenderImage, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window,
 };
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use lucem_view::{bgra_image, composite_bgra, ChannelDisplay};
-use lucem_table::polars::prelude::{Column, DataFrame, NamedFrom as _, Series};
+use kitchen_table::{ColumnData, Table as DataFrame};
 
 use crate::data::results::centroid_l0;
 use crate::data::script::{self, Language};
@@ -49,8 +49,8 @@ use crate::ui::widgets::{group_digits, EmptyState, MenuSelect, Section};
 const PREVIEW: f32 = 44.;
 const COL_W: f32 = 124.;
 
-/// The table as the filters, the sort and the plots read it (lucem-table).
-use lucem_table::view::{parse_csv, short_num, TableView as Model};
+/// The table as the filters, the sort and the plots read it (kitchen-table).
+use kitchen_table::{parse_csv, short_num, TableView as Model};
 
 /// A run of code on the table.
 #[derive(Clone)]
@@ -333,10 +333,15 @@ impl AnalyzeView {
 }
 
 /// A Measure result's objects on the whole image, positions in level-0 units (µm when known).
+/// A table from named columns (names owned, as a screen builds them).
+fn frame(cols: Vec<(String, ColumnData)>) -> Option<DataFrame> {
+    let (names, data): (Vec<String>, Vec<ColumnData>) = cols.into_iter().unzip();
+    DataFrame::from_columns(names.iter().map(String::as_str).zip(data).collect()).ok()
+}
+
 fn measure_frame(t: &crate::data::results::TableResult, um: Option<f64>) -> Option<DataFrame> {
     let u1 = um.unwrap_or(1.0);
     let k = u1 * t.downsample;
-    let n = t.rows.len();
     let (mut label, mut area, mut x, mut y, mut diam, mut ecc, mut mean, mut max) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
     for f in t.rows.iter() {
         label.push(f.label);
@@ -350,17 +355,16 @@ fn measure_frame(t: &crate::data::results::TableResult, um: Option<f64>) -> Opti
         max.push(f.max_intensity);
     }
     let u = if um.is_some() { "um" } else { "px" };
-    let cols = vec![
-        Column::from(Series::new("label".into(), label)),
-        Column::from(Series::new(format!("area_{u}2").into(), area)),
-        Column::from(Series::new(format!("x_{u}").into(), x)),
-        Column::from(Series::new(format!("y_{u}").into(), y)),
-        Column::from(Series::new(format!("diameter_{u}").into(), diam)),
-        Column::from(Series::new("eccentricity".into(), ecc)),
-        Column::from(Series::new("mean_intensity".into(), mean)),
-        Column::from(Series::new("max_intensity".into(), max)),
-    ];
-    DataFrame::new(n, cols).ok()
+    frame(vec![
+        ("label".into(), ColumnData::U32(label)),
+        (format!("area_{u}2"), ColumnData::F64(area)),
+        (format!("x_{u}"), ColumnData::F64(x)),
+        (format!("y_{u}"), ColumnData::F64(y)),
+        (format!("diameter_{u}"), ColumnData::F64(diam)),
+        ("eccentricity".into(), ColumnData::F64(ecc)),
+        ("mean_intensity".into(), ColumnData::F64(mean)),
+        ("max_intensity".into(), ColumnData::F64(max)),
+    ])
 }
 
 impl AnalyzeView {
@@ -588,7 +592,7 @@ impl AnalyzeView {
         self.running = true;
         self.code_error = None;
         cx.notify();
-        let work = cx.background_spawn(async move { script::run_table(lang, &code, &csv).and_then(|out| parse_csv(&out)).map(|df| (df, code)) });
+        let work = cx.background_spawn(async move { script::run_table(lang, &code, &csv).and_then(|out| parse_csv(&out).map_err(|e| e.to_string())).map(|df| (df, code)) });
         cx.spawn(async move |this, cx| {
             let done = work.await;
             let _ = this.update(cx, |v, cx| {
@@ -1382,8 +1386,8 @@ fn preview(py: &Pyramid, displays: &[ChannelDisplay], a: &Annotation, outline: [
 struct Snapshot {
     image: String,
     annotations: Vec<Annotation>,
-    cells: Arc<Vec<lucem_objects::HistObject>>,
-    tiles: Arc<Vec<lucem_objects::HistObject>>,
+    cells: Arc<Vec<lucem::objects::HistObject>>,
+    tiles: Arc<Vec<lucem::objects::HistObject>>,
     um: Option<f64>,
     /// The cached hierarchy, when current; built off the UI thread otherwise.
     hierarchy: Option<Arc<crate::domain::hierarchy::Hierarchy>>,
@@ -1414,7 +1418,7 @@ fn annotations_frame(snap: &Snapshot, h: &crate::domain::hierarchy::Hierarchy) -
             let inside: Vec<usize> = h.object_parent.iter().enumerate().filter(|(_, p)| p.as_ref().is_some_and(|p| sub.contains(p))).map(|(i, _)| i).collect();
             parent.push(h.region_parent.get(&a.id).cloned().flatten().unwrap_or_default());
             n_cells.push(Some(inside.len() as f64));
-            let scored: Vec<&lucem_objects::HistObject> = inside.iter().map(|&i| &cells[i]).filter(|c| c.intensity.is_some()).collect();
+            let scored: Vec<&lucem::objects::HistObject> = inside.iter().map(|&i| &cells[i]).filter(|c| c.intensity.is_some()).collect();
             positive.push((!scored.is_empty()).then(|| 100.0 * scored.iter().filter(|c| c.intensity.is_some_and(|k| k.is_positive())).count() as f64 / scored.len() as f64));
         } else {
             parent.push(String::new());
@@ -1432,26 +1436,26 @@ fn annotations_frame(snap: &Snapshot, h: &crate::domain::hierarchy::Hierarchy) -
         z.push(a.z.map(|v| v as f64));
     }
     let u = if um.is_some() { "um" } else { "px" };
-    let mut cols = vec![
-        Column::from(Series::new("id".into(), id)),
-        Column::from(Series::new("class".into(), class)),
-        Column::from(Series::new("shape".into(), kind)),
-        Column::from(Series::new(format!("area_{u}2").into(), area)),
-        Column::from(Series::new(format!("length_{u}").into(), length)),
-        Column::from(Series::new(format!("x_{u}").into(), cx_)),
-        Column::from(Series::new(format!("y_{u}").into(), cy_)),
+    let mut cols: Vec<(String, ColumnData)> = vec![
+        ("id".into(), ColumnData::Text(id)),
+        ("class".into(), ColumnData::Text(class)),
+        ("shape".into(), ColumnData::Text(kind)),
+        (format!("area_{u}2"), ColumnData::OptF64(area)),
+        (format!("length_{u}"), ColumnData::OptF64(length)),
+        (format!("x_{u}"), ColumnData::F64(cx_)),
+        (format!("y_{u}"), ColumnData::F64(cy_)),
     ];
     if z.iter().any(Option::is_some) {
-        cols.push(Column::from(Series::new("z".into(), z)));
+        cols.push(("z".into(), ColumnData::OptF64(z)));
     }
-    cols.push(Column::from(Series::new("parent".into(), parent)));
+    cols.push(("parent".into(), ColumnData::Text(parent)));
     if !cells.is_empty() {
-        cols.push(Column::from(Series::new("cells".into(), n_cells)));
+        cols.push(("cells".into(), ColumnData::OptF64(n_cells)));
         if positive.iter().any(Option::is_some) {
-            cols.push(Column::from(Series::new("positive_pct".into(), positive)));
+            cols.push(("positive_pct".into(), ColumnData::OptF64(positive)));
         }
     }
-    DataFrame::new(rows.len(), cols).ok()
+    frame(cols)
 }
 
 
@@ -1466,19 +1470,20 @@ fn detections_frame(snap: &Snapshot, cells_hierarchy: &Arc<crate::domain::hierar
     let keep: Vec<usize> = (0..objects.len()).filter(|&i| scope.as_ref().is_none_or(|sub| h.object_parent[i].as_ref().is_some_and(|p| sub.contains(p)))).collect();
     let names: Vec<String> = keep.iter().flat_map(|&i| objects[i].measurements.keys().cloned()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     let u = if um.is_some() { "um" } else { "px" };
-    let mut cols = vec![
-        Column::from(Series::new("object".into(), keep.iter().map(|&i| format!("{}{}", if tiles { "t" } else { "c" }, objects[i].id)).collect::<Vec<_>>())),
-        Column::from(Series::new("class".into(), keep.iter().map(|&i| objects[i].class.clone().unwrap_or_default()).collect::<Vec<_>>())),
-        Column::from(Series::new("intensity".into(), keep.iter().map(|&i| objects[i].intensity.map_or(String::new(), |c| c.name().to_string())).collect::<Vec<_>>())),
-        Column::from(Series::new("region".into(), keep.iter().map(|&i| h.object_parent[i].clone().unwrap_or_default()).collect::<Vec<_>>())),
-        Column::from(Series::new("region_class".into(), keep.iter().map(|&i| h.object_parent[i].as_ref().and_then(|p| class_of.get(p).cloned()).unwrap_or_default()).collect::<Vec<_>>())),
-        Column::from(Series::new(format!("x_{u}").into(), keep.iter().map(|&i| objects[i].centroid[0] * k).collect::<Vec<_>>())),
-        Column::from(Series::new(format!("y_{u}").into(), keep.iter().map(|&i| objects[i].centroid[1] * k).collect::<Vec<_>>())),
+    let text = |f: &dyn Fn(usize) -> String| ColumnData::Text(keep.iter().map(|&i| f(i)).collect());
+    let mut cols: Vec<(String, ColumnData)> = vec![
+        ("object".into(), text(&|i| format!("{}{}", if tiles { "t" } else { "c" }, objects[i].id))),
+        ("class".into(), text(&|i| objects[i].class.clone().unwrap_or_default())),
+        ("intensity".into(), text(&|i| objects[i].intensity.map_or(String::new(), |c| c.name().to_string()))),
+        ("region".into(), text(&|i| h.object_parent[i].clone().unwrap_or_default())),
+        ("region_class".into(), text(&|i| h.object_parent[i].as_ref().and_then(|p| class_of.get(p).cloned()).unwrap_or_default())),
+        (format!("x_{u}"), ColumnData::F64(keep.iter().map(|&i| objects[i].centroid[0] * k).collect())),
+        (format!("y_{u}"), ColumnData::F64(keep.iter().map(|&i| objects[i].centroid[1] * k).collect())),
     ];
     for n in &names {
-        cols.push(Column::from(Series::new(n.as_str().into(), keep.iter().map(|&i| objects[i].measurements.get(n).copied()).collect::<Vec<_>>())));
+        cols.push((n.clone(), ColumnData::OptF64(keep.iter().map(|&i| objects[i].measurements.get(n).copied()).collect())));
     }
-    DataFrame::new(keep.len(), cols).ok()
+    frame(cols)
 }
 
 
@@ -1715,7 +1720,7 @@ mod tests {
         assert_eq!(m.order(&[(2, "1..20".into())], "", None), vec![0, 1]);
         assert_eq!(m.order(&[(1, "= stroma".into())], "", None), vec![1]);
         assert_eq!(m.order(&[], "tum", Some((2, true))), vec![2, 0]);
-        assert_eq!(lucem_table::view::split_csv("a,\"b,c\",\"d\"\"e\""), vec!["a", "b,c", "d\"e"]);
+        assert_eq!(kitchen_table::split_csv("a,\"b,c\",\"d\"\"e\""), vec!["a", "b,c", "d\"e"]);
     }
 }
 

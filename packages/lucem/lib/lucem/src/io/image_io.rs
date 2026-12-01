@@ -6,8 +6,8 @@ use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
 
-use crate::error::{IoError, IoResult};
-use crate::ome_zarr::OmeZarrContainerInfo;
+use crate::io::error::{IoError, IoResult};
+use crate::io::ome_zarr::OmeZarrContainerInfo;
 
 /// A decoded image ready for GPU upload or display.
 #[derive(Debug, Clone)]
@@ -88,8 +88,8 @@ impl LoadedImage {
 /// `.tiff`, `.jpg`, `.jpeg`, `.bmp`, `.webp`, `.gif`, `.hdr`, `.exr`).
 pub fn load_image_file(path: impl AsRef<Path>) -> IoResult<LoadedImage> {
     let path_ref = path.as_ref();
-    if crate::ome_zarr::is_ome_zarr_path(path_ref) {
-        return crate::ome_zarr::load_ome_zarr(path_ref);
+    if crate::io::ome_zarr::is_ome_zarr_path(path_ref) {
+        return crate::io::ome_zarr::load_ome_zarr(path_ref);
     }
     let dyn_img = image::ImageReader::open(path_ref)?
         .with_guessed_format()?

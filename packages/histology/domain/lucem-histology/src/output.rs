@@ -14,8 +14,11 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use lucem_table::polars::prelude::*;
+use arrow::array::{ArrayRef, BinaryArray, StringArray};
+use kitchen_table::{ColumnData, Compression, Table};
+use lucem::objects::parquet::{wkb, write_geo};
 
 use lucem_hist::error::{invalid, HistResult};
 use lucem_hist::objects::{HistObject, Polygon};
@@ -49,45 +52,24 @@ pub fn write_objects(store: &Path, name: &str, objects: &[HistObject], region: &
     std::fs::create_dir_all(&dir).map_err(io)?;
     let n = objects.len();
     let keys: Vec<String> = objects.iter().flat_map(|o| o.measurements.keys().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
-    let mut cols = vec![
-        Column::new("id".into(), objects.iter().map(|o| o.id).collect::<Vec<u32>>()),
-        Column::new("kind".into(), objects.iter().map(|o| format!("{:?}", o.kind).to_lowercase()).collect::<Vec<_>>()),
-        Column::new("class".into(), objects.iter().map(|o| o.class.clone()).collect::<Vec<Option<String>>>()),
-        Column::new("intensity".into(), objects.iter().map(|o| o.intensity.map(|i| i.name().to_string())).collect::<Vec<Option<String>>>()),
-        Column::new("region".into(), (0..n).map(|i| region.get(i).cloned().flatten()).collect::<Vec<Option<String>>>()),
-        Column::new("x_px".into(), objects.iter().map(|o| o.centroid[0]).collect::<Vec<f64>>()),
-        Column::new("y_px".into(), objects.iter().map(|o| o.centroid[1]).collect::<Vec<f64>>()),
-        Column::new("x_um".into(), objects.iter().map(|o| o.centroid[0] * pixel_um).collect::<Vec<f64>>()),
-        Column::new("y_um".into(), objects.iter().map(|o| o.centroid[1] * pixel_um).collect::<Vec<f64>>()),
+    let mut cols: Vec<(String, ColumnData)> = vec![
+        ("id".into(), ColumnData::U32(objects.iter().map(|o| o.id).collect())),
+        ("kind".into(), ColumnData::Text(objects.iter().map(|o| format!("{:?}", o.kind).to_lowercase()).collect())),
+        ("class".into(), ColumnData::OptText(objects.iter().map(|o| o.class.clone()).collect())),
+        ("intensity".into(), ColumnData::OptText(objects.iter().map(|o| o.intensity.map(|i| i.name().to_string())).collect())),
+        ("region".into(), ColumnData::OptText((0..n).map(|i| region.get(i).cloned().flatten()).collect())),
+        ("x_px".into(), ColumnData::F64(objects.iter().map(|o| o.centroid[0]).collect())),
+        ("y_px".into(), ColumnData::F64(objects.iter().map(|o| o.centroid[1]).collect())),
+        ("x_um".into(), ColumnData::F64(objects.iter().map(|o| o.centroid[0] * pixel_um).collect())),
+        ("y_um".into(), ColumnData::F64(objects.iter().map(|o| o.centroid[1] * pixel_um).collect())),
     ];
     for k in &keys {
-        cols.push(Column::new(k.as_str().into(), objects.iter().map(|o| o.measurements.get(k).copied()).collect::<Vec<Option<f64>>>()));
+        cols.push((k.clone(), ColumnData::OptF64(objects.iter().map(|o| o.measurements.get(k).copied()).collect())));
     }
-    let mut df = DataFrame::new(n, cols).map_err(io)?;
+    let table = Table::from_columns(cols.iter().map(|(n, d)| (n.as_str(), d.clone())).collect()).map_err(io)?;
     let path = dir.join(format!("{name}.parquet"));
-    let file = std::fs::File::create(&path).map_err(io)?;
-    ParquetWriter::new(file).with_compression(ParquetCompression::Zstd(None)).finish(&mut df).map_err(io)?;
+    kitchen_table::parquet::write_parquet_file(&table, &path, Compression::Zstd).map_err(io)?;
     Ok(path)
-}
-
-/// A closed polygon as WKB (little-endian Polygon of one ring).
-fn wkb(p: &Polygon) -> Vec<u8> {
-    let mut ring: Vec<[f64; 2]> = p.clone();
-    if ring.first() != ring.last()
-        && let Some(f) = ring.first().copied()
-    {
-        ring.push(f);
-    }
-    let mut out = Vec::with_capacity(13 + ring.len() * 16);
-    out.push(1u8);
-    out.extend(3u32.to_le_bytes());
-    out.extend(1u32.to_le_bytes());
-    out.extend((ring.len() as u32).to_le_bytes());
-    for [x, y] in ring {
-        out.extend(x.to_le_bytes());
-        out.extend(y.to_le_bytes());
-    }
-    out
 }
 
 /// Writes `lucem/shapes.parquet` (GeoParquet 1.1, WKB, level-0 pixel coordinates): every
@@ -115,16 +97,14 @@ pub fn write_shapes(store: &Path, objects: &[HistObject], regions: &[RegionShape
         class.push(Some(r.class.to_string()));
         geom.push(wkb(&r.outline.to_vec()));
     }
-    let n = id.len();
-    let mut df = DataFrame::new(n, vec![Column::new("id".into(), id), Column::new("kind".into(), kind), Column::new("class".into(), class), Column::new("geometry".into(), geom.into_iter().map(Some).collect::<Vec<Option<Vec<u8>>>>())]).map_err(io)?;
-    let geo = serde_json::json!({
-        "version": "1.1.0",
-        "primary_column": "geometry",
-        "columns": {"geometry": {"encoding": "WKB", "geometry_types": ["Polygon"], "crs": null, "edges": "planar"}},
-    });
+    let columns: Vec<(String, ArrayRef)> = vec![
+        ("id".into(), Arc::new(StringArray::from(id))),
+        ("kind".into(), Arc::new(StringArray::from(kind))),
+        ("class".into(), Arc::new(StringArray::from(class))),
+        ("geometry".into(), Arc::new(geom.iter().map(|g| Some(g.as_slice())).collect::<BinaryArray>())),
+    ];
     let path = dir.join("shapes.parquet");
-    let file = std::fs::File::create(&path).map_err(io)?;
-    ParquetWriter::new(file).with_compression(ParquetCompression::Zstd(None)).with_key_value_metadata(Some(KeyValueMetadata::from_static(vec![("geo".into(), geo.to_string())]))).finish(&mut df).map_err(io)?;
+    write_geo(&path, columns, &["geometry"]).map_err(io)?;
     Ok(path)
 }
 
@@ -138,8 +118,8 @@ pub fn write_labels(store: &Path, name: &str, objects: &[HistObject], nucleus: b
         std::fs::remove_dir_all(&root).map_err(io)?;
     }
     const CHUNK: usize = 1024;
-    let options = lucem_io::WriterOptions { name: name.to_string(), channels: vec![name.to_string()], shape: [1, height, width], chunks: [1, CHUNK, CHUNK], pixel_size_um: pixel_um, z_spacing_um: None };
-    let writer = lucem_io::ZarrWriter::create::<u32>(&root, options).map_err(io)?;
+    let options = lucem::io::WriterOptions { name: name.to_string(), channels: vec![name.to_string()], shape: [1, height, width], chunks: [1, CHUNK, CHUNK], pixel_size_um: pixel_um, z_spacing_um: None };
+    let writer = lucem::io::ZarrWriter::create::<u32>(&root, options).map_err(io)?;
     // Each object once: its outline's box, for the chunks it touches
     let shapes: Vec<(u32, &Polygon, (f64, f64, f64, f64))> = objects
         .iter()
@@ -327,7 +307,7 @@ mod tests {
         let shapes = ParquetReader::new(std::fs::File::open(&s).unwrap()).finish().unwrap();
         assert_eq!(shapes.height(), 4, "two cells, one nucleus, one region");
         let l = write_labels(&dir, "cells", &[a, b], false, (2048, 2048), Some(0.5)).unwrap();
-        let py = lucem_io::Pyramid::open(&l).unwrap();
+        let py = lucem::io::Pyramid::open(&l).unwrap();
         let v = py.read_region_at(0, 0, 0, 0, 0, 2048, 2048).unwrap();
         assert_eq!(v[20 * 2048 + 20], 1.0);
         assert_eq!(v[1510 * 2048 + 1510], 2.0);

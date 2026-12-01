@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::error::{IoError, IoResult};
-use crate::image_io::LoadedImage;
+use crate::io::error::{IoError, IoResult};
+use crate::io::image_io::LoadedImage;
 
 /// A decoded chunk: its position in the output (three indices) and its values.
 type DecodedChunk = (usize, usize, usize, Vec<f32>);
@@ -826,7 +826,7 @@ mod tests {
 
     #[test]
     fn loads_workspace_ome_zarr_container_and_views() {
-        // packages/lucem/lib/lucem-io → the workspace root
+        // packages/lucem/lib/lucem → the workspace root
         let ws_root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(4).expect("workspace root");
         let zarr_path = ws_root.join(".data/TDTNI1_P4_M_SAL_S1_stack.ome.zarr");
         if !zarr_path.exists() {

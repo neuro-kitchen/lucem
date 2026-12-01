@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::polygon;
+use super::polygon;
 
 /// A point in level-0 pixels.
 pub type Point = [f64; 2];

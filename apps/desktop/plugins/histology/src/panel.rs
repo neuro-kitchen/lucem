@@ -78,7 +78,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
     let idle = job.is_none();
     let stains = s.hist_stains(&img);
     let brightfield = !matches!(stains, StainChoice::Fluorescence(_));
-    let cells: &[lucem_objects::HistObject] = s.objects.cells.get(&img).map_or(&[], |c| c.as_slice());
+    let cells: &[lucem::objects::HistObject] = s.objects.cells.get(&img).map_or(&[], |c| c.as_slice());
     let count = s.objects.cell_count(&img);
     let tiles = s.objects.tile_count(&img);
     let selected: Vec<&lucem_views::domain::annotation::Annotation> = s.doc.annotations.iter().filter(|a| a.image == img && s.sel.shapes.contains(&a.id) && a.shape.is_region()).collect();
@@ -157,8 +157,8 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
                 && let Ok(cid) = id_str.parse::<u32>()
                 && let Some(cell) = cells.iter().find(|c| c.id == cid)
             {
-                let area_px = lucem_objects::polygon::area(&cell.roi);
-                let perim_px = lucem_objects::polygon::perimeter(&cell.roi);
+                let area_px = lucem::objects::polygon::area(&cell.roi);
+                let perim_px = lucem::objects::polygon::perimeter(&cell.roi);
                 let circ = if perim_px > 1e-6 { (4.0 * std::f64::consts::PI * area_px / (perim_px * perim_px)).clamp(0.0, 1.0) } else { 0.0 };
                 let label = cell.class.clone().or_else(|| cell.intensity.map(|i| format!("{i:?}"))).unwrap_or_else(|| "Unclassified".into());
                 let mut meas: Vec<(&String, f64)> = cell.measurements.iter().map(|(k, &v)| (k, v)).collect();
@@ -276,7 +276,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
 
 /// The open recipe: its purpose, its settings, its primary action, progress or outcome.
 #[allow(clippy::too_many_arguments)]
-fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[lucem_objects::HistObject], regions: usize, brightfield: bool, idle: bool, cx: &App) -> AnyElement {
+fn recipe_body(store: &Entity<Store>, s: &Store, r: Recipe, img: &str, cells: &[lucem::objects::HistObject], regions: usize, brightfield: bool, idle: bool, cx: &App) -> AnyElement {
     let count = cells.len();
     let d = s.plugins.hist().detection.clone();
     let mut body = v_flex().gap(px(theme::SM)).px(px(theme::SM)).pb(px(theme::MD)).child(note(r.purpose()));

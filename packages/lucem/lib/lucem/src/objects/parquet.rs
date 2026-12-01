@@ -2,14 +2,22 @@
 //! `nucleus` (WKB polygons, level-0 pixel coordinates), then `id`, `layer` (`cells`, `tiles`),
 //! `kind`, `class`, `intensity`, the centroid (`x`, `y`) and one nullable column per
 //! measurement. GeoPandas, QGIS, DuckDB and Polars read it; [`read`] gives back what [`write`]
-//! was given.
+//! was given. Written with Arrow and the `parquet` crate (the versions kitchen-table builds):
+//! GeoParquet needs binary geometry columns and the `geo` key in the file's metadata.
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 
-use lucem_table::polars::prelude::*;
+use arrow::array::{Array, ArrayRef, BinaryArray, Float64Array, RecordBatch, StringArray, UInt32Array};
+use arrow::compute::concat_batches;
+use parquet::arrow::ArrowWriter;
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use parquet::basic::{Compression, ZstdLevel};
+use parquet::file::metadata::KeyValue;
+use parquet::file::properties::WriterProperties;
 
-use crate::objects::{HistObject, IntensityClass, ObjectKind, Polygon};
+use super::object::{HistObject, IntensityClass, ObjectKind, Polygon};
 
 /// The columns that are not measurements.
 const FIXED: [&str; 9] = ["id", "layer", "kind", "class", "intensity", "x", "y", "geometry", "nucleus"];
@@ -80,77 +88,106 @@ pub fn write(path: &Path, layers: &[(&str, &[HistObject])]) -> Result<(), String
     let all: Vec<(&str, &HistObject)> = layers.iter().flat_map(|(l, objects)| objects.iter().map(move |o| (*l, o))).collect();
     let n = all.len();
     let keys: Vec<String> = all.iter().flat_map(|(_, o)| o.measurements.keys().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
-    let mut cols = vec![
-        Column::new("id".into(), all.iter().map(|(_, o)| o.id).collect::<Vec<u32>>()),
-        Column::new("layer".into(), all.iter().map(|(l, _)| l.to_string()).collect::<Vec<String>>()),
-        Column::new("kind".into(), all.iter().map(|(_, o)| name_of(&o.kind)).collect::<Vec<String>>()),
-        Column::new("class".into(), all.iter().map(|(_, o)| o.class.clone()).collect::<Vec<Option<String>>>()),
-        Column::new("intensity".into(), all.iter().map(|(_, o)| o.intensity.map(|i| name_of(&i))).collect::<Vec<Option<String>>>()),
-        Column::new("x".into(), all.iter().map(|(_, o)| o.centroid[0]).collect::<Vec<f64>>()),
-        Column::new("y".into(), all.iter().map(|(_, o)| o.centroid[1]).collect::<Vec<f64>>()),
-        Column::new("geometry".into(), all.iter().map(|(_, o)| Some(wkb(&o.roi))).collect::<Vec<Option<Vec<u8>>>>()),
-        Column::new("nucleus".into(), all.iter().map(|(_, o)| o.nucleus.as_ref().map(wkb)).collect::<Vec<Option<Vec<u8>>>>()),
+    let text = |f: &dyn Fn(&HistObject, &str) -> Option<String>| -> ArrayRef {
+        Arc::new(all.iter().map(|(l, o)| f(o, l)).collect::<StringArray>())
+    };
+    let mut cols: Vec<(String, ArrayRef)> = vec![
+        ("id".into(), Arc::new(all.iter().map(|(_, o)| o.id).collect::<UInt32Array>())),
+        ("layer".into(), text(&|_, l| Some(l.to_string()))),
+        ("kind".into(), text(&|o, _| Some(name_of(&o.kind)))),
+        ("class".into(), text(&|o, _| o.class.clone())),
+        ("intensity".into(), text(&|o, _| o.intensity.map(|i| name_of(&i)))),
+        ("x".into(), Arc::new(all.iter().map(|(_, o)| Some(o.centroid[0])).collect::<Float64Array>())),
+        ("y".into(), Arc::new(all.iter().map(|(_, o)| Some(o.centroid[1])).collect::<Float64Array>())),
+        ("geometry".into(), Arc::new(all.iter().map(|(_, o)| Some(wkb(&o.roi))).collect::<BinaryArray>())),
+        ("nucleus".into(), Arc::new(all.iter().map(|(_, o)| o.nucleus.as_ref().map(wkb)).collect::<BinaryArray>())),
     ];
     for k in &keys {
         let name = if FIXED.contains(&k.as_str()) || k.starts_with(CLASHING) { format!("{CLASHING}{k}") } else { k.clone() };
-        cols.push(Column::new(name.into(), all.iter().map(|(_, o)| o.measurements.get(k).copied()).collect::<Vec<Option<f64>>>()));
+        cols.push((name, Arc::new(all.iter().map(|(_, o)| o.measurements.get(k).copied()).collect::<Float64Array>())));
     }
-    let mut df = DataFrame::new(n, cols).map_err(err)?;
+    write_geo(path, cols, &["geometry", "nucleus"])
+}
+
+/// Writes `columns` to `path` as GeoParquet 1.1: `geometry` names the WKB polygon columns (the
+/// first is the primary one), described in the file's `geo` metadata; Zstd; through a temporary
+/// file, so a reader never sees half of it.
+pub fn write_geo(path: &Path, columns: Vec<(String, ArrayRef)>, geometry: &[&str]) -> Result<(), String> {
+    let batch = RecordBatch::try_from_iter(columns).map_err(err)?;
     let polygon = serde_json::json!({"encoding": "WKB", "geometry_types": ["Polygon"], "crs": null, "edges": "planar"});
     let geo = serde_json::json!({
         "version": "1.1.0",
-        "primary_column": "geometry",
-        "columns": {"geometry": polygon, "nucleus": polygon},
+        "primary_column": geometry.first().copied().unwrap_or("geometry"),
+        "columns": geometry.iter().map(|g| (g.to_string(), polygon.clone())).collect::<serde_json::Map<_, _>>(),
     });
+    let props = WriterProperties::builder()
+        .set_compression(Compression::ZSTD(ZstdLevel::default()))
+        .set_key_value_metadata(Some(vec![KeyValue::new("geo".into(), geo.to_string())]))
+        .build();
     let tmp = path.with_extension("parquet.tmp");
     let file = std::fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    ParquetWriter::new(file)
-        .with_compression(ParquetCompression::Zstd(None))
-        .with_key_value_metadata(Some(KeyValueMetadata::from_static(vec![("geo".into(), geo.to_string())])))
-        .finish(&mut df)
-        .map_err(err)?;
+    let mut writer = ArrowWriter::try_new(file, batch.schema(), Some(props)).map_err(err)?;
+    writer.write(&batch).map_err(err)?;
+    writer.close().map_err(err)?;
     std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The objects of a file [`write`] wrote, by layer (`cells`, `tiles`), in the order written.
 pub fn read(path: &Path) -> Result<Vec<(String, Vec<HistObject>)>, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let df = ParquetReader::new(file).finish().map_err(err)?;
-    let col = |name: &str| df.column(name).map_err(err);
-    let ids = col("id")?.u32().map_err(err)?.clone();
-    let layer = col("layer")?.str().map_err(err)?.clone();
-    let kind = col("kind")?.str().map_err(err)?.clone();
-    let class = col("class")?.str().map_err(err)?.clone();
-    let intensity = col("intensity")?.str().map_err(err)?.clone();
-    let x = col("x")?.f64().map_err(err)?.clone();
-    let y = col("y")?.f64().map_err(err)?.clone();
-    let geometry = col("geometry")?.binary().map_err(err)?.clone();
-    let nucleus = col("nucleus")?.binary().map_err(err)?.clone();
-    let measures: Vec<(String, Float64Chunked)> = df
-        .get_column_names()
-        .into_iter()
+    let reader = ParquetRecordBatchReaderBuilder::try_new(file).map_err(err)?.build().map_err(err)?;
+    let schema = reader.schema();
+    let batches = reader.collect::<Result<Vec<_>, _>>().map_err(err)?;
+    let df = concat_batches(&schema, &batches).map_err(err)?;
+    fn typed<'a, T: 'static>(df: &'a RecordBatch, name: &str) -> Result<&'a T, String> {
+        df.column_by_name(name)
+            .ok_or_else(|| format!("no column {name:?}"))?
+            .as_any()
+            .downcast_ref::<T>()
+            .ok_or_else(|| format!("column {name:?}: another type"))
+    }
+    let opt = |a: &dyn Array, i: usize| !a.is_null(i);
+    let ids = typed::<UInt32Array>(&df, "id")?;
+    let layer = typed::<StringArray>(&df, "layer")?;
+    let kind = typed::<StringArray>(&df, "kind")?;
+    let class = typed::<StringArray>(&df, "class")?;
+    let intensity = typed::<StringArray>(&df, "intensity")?;
+    let x = typed::<Float64Array>(&df, "x")?;
+    let y = typed::<Float64Array>(&df, "y")?;
+    let geometry = typed::<BinaryArray>(&df, "geometry")?;
+    let nucleus = typed::<BinaryArray>(&df, "nucleus")?;
+    let measures: Vec<(String, &Float64Array)> = df
+        .schema()
+        .fields()
+        .iter()
+        .map(|f| f.name().clone())
         .filter(|c| !FIXED.contains(&c.as_str()))
         .map(|c| {
-            let name = c.as_str().strip_prefix(CLASHING).unwrap_or(c.as_str()).to_string();
-            df.column(c.as_str()).and_then(|v| v.f64().cloned()).map(|v| (name, v)).map_err(err)
+            let name = c.strip_prefix(CLASHING).unwrap_or(&c).to_string();
+            typed::<Float64Array>(&df, &c).map(|v| (name, v))
         })
         .collect::<Result<_, _>>()?;
+    let str_at = |a: &StringArray, i: usize| opt(a, i).then(|| a.value(i));
     let mut out: Vec<(String, Vec<HistObject>)> = Vec::new();
-    for i in 0..df.height() {
-        let roi = from_wkb(geometry.get(i).ok_or("an object without its outline")?)?;
-        let mut o = HistObject::new(ids.get(i).unwrap_or(0), parse_name::<ObjectKind>(kind.get(i).unwrap_or("Detection"))?, roi);
-        o.nucleus = nucleus.get(i).map(from_wkb).transpose()?;
-        if let (Some(cx), Some(cy)) = (x.get(i), y.get(i)) {
-            o.centroid = [cx, cy];
+    for i in 0..df.num_rows() {
+        if !opt(geometry, i) {
+            return Err("an object without its outline".into());
         }
-        o.class = class.get(i).map(str::to_string);
-        o.intensity = intensity.get(i).map(parse_name::<IntensityClass>).transpose()?;
+        let roi = from_wkb(geometry.value(i))?;
+        let id = if opt(ids, i) { ids.value(i) } else { 0 };
+        let mut o = HistObject::new(id, parse_name::<ObjectKind>(str_at(kind, i).unwrap_or("Detection"))?, roi);
+        o.nucleus = opt(nucleus, i).then(|| from_wkb(nucleus.value(i))).transpose()?;
+        if opt(x, i) && opt(y, i) {
+            o.centroid = [x.value(i), y.value(i)];
+        }
+        o.class = str_at(class, i).map(str::to_string);
+        o.intensity = str_at(intensity, i).map(parse_name::<IntensityClass>).transpose()?;
         for (name, v) in &measures {
-            if let Some(v) = v.get(i) {
-                o.measurements.insert(name.clone(), v);
+            if opt(*v, i) {
+                o.measurements.insert(name.clone(), v.value(i));
             }
         }
-        let l = layer.get(i).unwrap_or("cells");
+        let l = str_at(layer, i).unwrap_or("cells");
         match out.iter_mut().find(|(n, _)| n == l) {
             Some((_, list)) => list.push(o),
             None => out.push((l.to_string(), vec![o])),

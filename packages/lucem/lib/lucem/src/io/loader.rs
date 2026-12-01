@@ -11,8 +11,8 @@ use std::thread::{self, JoinHandle};
 
 use lucem_core::Block;
 
-use crate::error::IoResult;
-use crate::pyramid::Pyramid;
+use crate::io::error::IoResult;
+use crate::io::pyramid::Pyramid;
 
 /// One block of one channel.
 #[derive(Debug, Clone)]
@@ -124,7 +124,7 @@ mod tests {
     use lucem_core::tiling::schedule;
 
     use super::*;
-    use crate::pyramid::ChannelInfo;
+    use crate::io::pyramid::ChannelInfo;
 
     #[test]
     fn blocks_arrive_in_order_whatever_thread_read_them() {

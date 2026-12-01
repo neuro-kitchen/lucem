@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lucem_io::{PlaneAxis, Pyramid, WriterOptions, ZarrWriter};
+use lucem::io::{PlaneAxis, Pyramid, WriterOptions, ZarrWriter};
 use numpy::PyArrayDyn;
 use pyo3::prelude::*;
 
@@ -34,7 +34,7 @@ impl Image {
     #[staticmethod]
     #[pyo3(signature = (size=128, depth=64))]
     fn sample_volume(size: usize, depth: usize) -> PyResult<Self> {
-        Ok(Self { inner: Arc::new(lucem_io::sample_volume(size, depth).map_err(py_err)?) })
+        Ok(Self { inner: Arc::new(lucem::io::sample_volume(size, depth).map_err(py_err)?) })
     }
 
     #[getter]

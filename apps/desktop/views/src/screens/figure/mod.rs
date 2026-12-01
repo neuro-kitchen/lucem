@@ -16,7 +16,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Render, Subscription, Task, Window};
 use kitchen_shell::MenuSpec;
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 
 use crate::data::store::{AppEvent, Store};
 use crate::domain::figure::{node_stage_label, pan_panel_region, panel_render_key, sanitize_filename, zoom_panel_region, FigureDoc, FigurePanel, PanelSource, ScaleCorner};

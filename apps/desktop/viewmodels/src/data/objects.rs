@@ -4,7 +4,7 @@
 //! pipeline) puts them here; the canvas, Layers, Selection and Analyze show them by their type.
 //!
 //! Saved with the project in `<folder>/objects/<image>.objects.parquet` (GeoParquet: see
-//! `lucem_objects::parquet`); a project saved before as `<image>.objects.json.gz` is converted
+//! `lucem::objects::parquet`); a project saved before as `<image>.objects.json.gz` is converted
 //! when it opens.
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::{AppContext as _, Context, RenderImage};
-use lucem_objects::{ClassArea, HistObject, IntensityClass};
+use lucem::objects::{ClassArea, HistObject, IntensityClass};
 #[cfg(not(target_family = "wasm"))]
 use serde::Deserialize;
 
@@ -169,13 +169,13 @@ fn old_objects_file(folder: &Path, image: &str) -> PathBuf {
 
 #[cfg(not(target_family = "wasm"))]
 fn write_objects(path: &Path, o: &ObjectsDoc) -> Result<(), String> {
-    lucem_objects::parquet::write(path, &[("cells", o.cells.as_slice()), ("tiles", o.tiles.as_slice())])
+    lucem::objects::parquet::write(path, &[("cells", o.cells.as_slice()), ("tiles", o.tiles.as_slice())])
 }
 
 #[cfg(not(target_family = "wasm"))]
 fn read_objects(path: &Path) -> Result<ObjectsDoc, String> {
     let mut doc = ObjectsDoc::default();
-    for (layer, objects) in lucem_objects::parquet::read(path)? {
+    for (layer, objects) in lucem::objects::parquet::read(path)? {
         match layer.as_str() {
             "tiles" => doc.tiles = Arc::new(objects),
             _ => doc.cells = Arc::new(objects),
@@ -283,7 +283,7 @@ pub fn cells_raster(
         .iter()
         .enumerate()
         .filter_map(|(i, c)| {
-            let (x0, y0, x1, y1) = lucem_objects::polygon::bounds(&c.roi);
+            let (x0, y0, x1, y1) = lucem::objects::polygon::bounds(&c.roi);
             (x1 >= rect[0] && y1 >= rect[1] && x0 <= rect[0] + rect[2] && y0 <= rect[1] + rect[3]).then_some((i, c, [x0, y0, x1, y1]))
         })
         .collect();
@@ -455,11 +455,11 @@ pub fn cells_raster(
             }
             continue;
         }
-        lucem_objects::polygon::fill(&c.roi, &mut cell, w, h, origin, ds, id);
+        lucem::objects::polygon::fill(&c.roi, &mut cell, w, h, origin, ds, id);
         if effective != CellStyle::Outlines {
             match &c.nucleus {
-                Some(n) => lucem_objects::polygon::fill(n, &mut nuc, w, h, origin, ds, id),
-                None if c.class.is_some() || c.intensity.is_some() => lucem_objects::polygon::fill(&c.roi, &mut nuc, w, h, origin, ds, id),
+                Some(n) => lucem::objects::polygon::fill(n, &mut nuc, w, h, origin, ds, id),
+                None if c.class.is_some() || c.intensity.is_some() => lucem::objects::polygon::fill(&c.roi, &mut nuc, w, h, origin, ds, id),
                 None => {}
             }
         }
@@ -699,7 +699,7 @@ mod tests {
     use super::*;
 
     fn cell() -> HistObject {
-        let mut cell = HistObject::new(1, lucem_objects::ObjectKind::Cell, vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]]);
+        let mut cell = HistObject::new(1, lucem::objects::ObjectKind::Cell, vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]]);
         cell.class = Some("Tumor".into());
         cell.measurements.insert("Nucleus: Area µm^2".into(), 12.5);
         cell
@@ -709,7 +709,7 @@ mod tests {
     fn objects_are_read_back_from_the_project_folder() {
         let folder = std::env::temp_dir().join(format!("lucem-objects-roundtrip-{}", std::process::id()));
         std::fs::create_dir_all(objects_dir(&folder)).unwrap();
-        let tile = HistObject::new(1, lucem_objects::ObjectKind::Tile, vec![[0.0, 0.0], [9.0, 0.0], [9.0, 9.0]]);
+        let tile = HistObject::new(1, lucem::objects::ObjectKind::Tile, vec![[0.0, 0.0], [9.0, 0.0], [9.0, 9.0]]);
         let objects = ObjectsDoc { cells: Arc::new(vec![cell()]), tiles: Arc::new(vec![tile.clone()]) };
         write_objects(&objects_file(&folder, "img1"), &objects).unwrap();
         let (st, errors) = load_folder(&folder, &["img1".to_string(), "img2".to_string()]);

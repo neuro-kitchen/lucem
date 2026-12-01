@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::IoResult;
+use crate::io::error::IoResult;
 
 /// A saved modifier node inside a `.lucem` project file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

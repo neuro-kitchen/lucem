@@ -21,9 +21,9 @@ use lucem_core::Zyx;
 
 use serde::Deserialize;
 
-use crate::error::{IoError, IoResult};
-use crate::image_io::{load_image_file, LoadedImage};
-use crate::ome_zarr::{blosc_decompress, find_ome_zarr_root, is_safe_relative_path, zstd_decompress};
+use crate::io::error::{IoError, IoResult};
+use crate::io::image_io::{load_image_file, LoadedImage};
+use crate::io::ome_zarr::{blosc_decompress, find_ome_zarr_root, is_safe_relative_path, zstd_decompress};
 
 /// A cached chunk and when it was last used.
 type CachedChunk = (Arc<Vec<f32>>, u64);
@@ -738,7 +738,7 @@ impl Pyramid {
     /// A plain image (PNG, TIFF, JPEG) from its bytes, as an in-memory pyramid: a file a browser
     /// page was given.
     pub fn from_image_bytes(name: &str, bytes: &[u8]) -> IoResult<Self> {
-        Ok(Self::from_loaded(crate::image_io::load_image_bytes(name, bytes)?))
+        Ok(Self::from_loaded(crate::io::image_io::load_image_bytes(name, bytes)?))
     }
 
     /// Whether the tiles come from a [`TileSource`] (a server), not a file here.
@@ -1447,7 +1447,7 @@ mod tests {
 
     #[test]
     fn memory_pyramid_halves_until_one_tile() {
-        let img = crate::phantoms::generate_phantom(crate::phantoms::PhantomKind::FluorescenceNuclei, 1500, 1100);
+        let img = crate::io::phantoms::generate_phantom(crate::io::phantoms::PhantomKind::FluorescenceNuclei, 1500, 1100);
         let py = Pyramid::from_loaded(img);
         assert!(py.levels.last().unwrap().width.max(py.levels.last().unwrap().height) <= MEMORY_TILE);
         let r = py.read_region(0, 0, 500, 500, 600, 30).unwrap();

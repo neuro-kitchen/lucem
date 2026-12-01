@@ -16,10 +16,9 @@ gpui-kit.workspace = true
 kitchen-ui.workspace = true
 # The shared frame: command registry, menus, search, status bar, Settings, jobs
 kitchen-shell.workspace = true
-lucem-io.workspace = true
+lucem = { workspace = true, features = ["io", "objects"] }
 flate2.workspace = true
 # The objects the app shows (cells, tiles) and their outlines
-lucem-objects.workspace = true
 lucem-ops.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
 # Instant that works in a browser page (std's panics there); std's elsewhere
@@ -42,7 +41,7 @@ serde_json.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
 lucem-ops = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 # The project's objects saved as GeoParquet (Polars: none in a browser build)
-lucem-objects = { workspace = true, features = ["parquet"] }
+lucem = { workspace = true, features = ["objects", "parquet"] }
 # Paired runtimes on other computers (WebTransport)
 kitchen-server.workspace = true
 # The project's runtime (kitchen's, with lucem's runner): recipes, runs and results in .lucem/

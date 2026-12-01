@@ -8,7 +8,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{h_flex, v_flex, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{div, img, px, App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window};
-use lucem_io::{discover_workspace_data_paths, PhantomKind};
+use lucem::io::{discover_workspace_data_paths, PhantomKind};
 
 use crate::data::store::{display_name, sample_name, Store};
 use crate::ui::theme::{self, color};

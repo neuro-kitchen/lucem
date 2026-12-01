@@ -170,7 +170,7 @@ pub struct RunResult {
 /// Runs `recipe` (see [`Session::recipe`]) on one image through the engine (the same steps
 /// the app runs). Regions drawn on the image the session was recorded on become this image's
 /// tissue (`Within::Tissue`).
-pub fn run(client: &lucem_core::cubecl::prelude::Client, p: &lucem_io::Pyramid, recipe: &[&Action], progress: &mut dyn FnMut(&str)) -> HistResult<RunResult> {
+pub fn run(client: &lucem_core::cubecl::prelude::Client, p: &lucem::io::Pyramid, recipe: &[&Action], progress: &mut dyn FnMut(&str)) -> HistResult<RunResult> {
     use crate::engine::{apply, Analysis, Ctx, PluginModels};
     let mut a = Analysis::default();
     let mut models = PluginModels::default();

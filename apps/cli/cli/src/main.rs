@@ -8,7 +8,7 @@ use lucem_core::compute::ComputeTask;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use lucem_operations::PipelineSpec;
 
 const USAGE: &str = "lucem — GPU image analysis
@@ -255,7 +255,7 @@ fn bench_codecs(mut args: Args) -> Result<(), String> {
 /// viewer's site, a container's `--samples`).
 fn samples(args: Args) -> Result<(), String> {
     let a = args.positional(1)?;
-    let written = lucem_io::samples::write_all(Path::new(&a[0])).map_err(|e| e.to_string())?;
+    let written = lucem::io::samples::write_all(Path::new(&a[0])).map_err(|e| e.to_string())?;
     eprintln!("wrote {} sample(s) into {}", written.len(), a[0]);
     Ok(())
 }
@@ -264,12 +264,12 @@ fn sample(mut args: Args) -> Result<(), String> {
     let size = args.number("--size")?.unwrap_or(256);
     let depth = args.number("--depth")?;
     let a = args.positional(1)?;
-    let py = lucem_io::sample_volume(size, depth.unwrap_or(8)).map_err(|e| e.to_string())?;
+    let py = lucem::io::sample_volume(size, depth.unwrap_or(8)).map_err(|e| e.to_string())?;
     let d = if depth.is_some() { py.depth() } else { 1 };
     let (h, w) = (py.height(), py.width());
-    let options = lucem_io::WriterOptions { name: py.name.clone(), channels: py.channels.iter().map(|c| c.label.clone()).collect(), shape: [d, h, w], chunks: [d.min(32), 128.min(h), 128.min(w)], pixel_size_um: py.pixel_size_um, z_spacing_um: py.z_spacing_um };
+    let options = lucem::io::WriterOptions { name: py.name.clone(), channels: py.channels.iter().map(|c| c.label.clone()).collect(), shape: [d, h, w], chunks: [d.min(32), 128.min(h), 128.min(w)], pixel_size_um: py.pixel_size_um, z_spacing_um: py.z_spacing_um };
     let chunks = options.chunks;
-    let writer = lucem_io::ZarrWriter::create::<f32>(&a[0], options).map_err(|e| e.to_string())?;
+    let writer = lucem::io::ZarrWriter::create::<f32>(&a[0], options).map_err(|e| e.to_string())?;
     for b in lucem_core::tiling::schedule([d, h, w], chunks, [0; 3]) {
         for c in 0..py.channels.len() {
             // A 2D sample is the volume's middle plane

@@ -791,7 +791,7 @@ fn step_primary_param(op: &mut Op, delta: i32) -> bool {
     }
 }
 
-fn read_center_patch(py: &lucem_io::Pyramid, channel: usize, z_cur: usize, window: (f32, f32), gamma: f32) -> Result<Vec<f32>, String> {
+fn read_center_patch(py: &lucem::io::Pyramid, channel: usize, z_cur: usize, window: (f32, f32), gamma: f32) -> Result<Vec<f32>, String> {
     let level = py
         .levels
         .iter()

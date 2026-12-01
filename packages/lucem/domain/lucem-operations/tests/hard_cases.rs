@@ -10,7 +10,7 @@ use std::sync::Arc;
 use kitchen_engine::{Cancel, Context, Endpoint, Graph, Node, ParamValue};
 use lucem_core::test_support::test_targets;
 use lucem_formats::{Slide, SlideOptions};
-use lucem_io::{ChannelInfo, Pyramid};
+use lucem::io::{ChannelInfo, Pyramid};
 use lucem_data::Value;
 use lucem_operations::contract::{self, engine};
 

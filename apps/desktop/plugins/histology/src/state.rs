@@ -311,7 +311,7 @@ pub trait HistStore {
 
     /// Starts a histology job on the shown image: its id, pyramid and device, and the job (a
     /// second GPU job is refused, saying what runs).
-    fn hist_job(&mut self, what: &str, cx: &mut Context<Store>) -> Option<(String, Arc<lucem_io::Pyramid>, Arc<lucem_views::data::device::Device>, lucem_views::data::jobs::JobHandle)>;
+    fn hist_job(&mut self, what: &str, cx: &mut Context<Store>) -> Option<(String, Arc<lucem::io::Pyramid>, Arc<lucem_views::data::device::Device>, lucem_views::data::jobs::JobHandle)>;
 
     /// The analysis of `image` as the engine takes it: its tissue (`Tissue` annotations), cells,
     /// tiles and classifiers.
@@ -472,7 +472,7 @@ impl HistStore for Store {
 
     /// Starts a histology job on the shown image: its id, pyramid and device, and the job (a
     /// second GPU job is refused, saying what runs).
-    fn hist_job(&mut self, what: &str, cx: &mut Context<Self>) -> Option<(String, Arc<lucem_io::Pyramid>, Arc<lucem_views::data::device::Device>, lucem_views::data::jobs::JobHandle)> {
+    fn hist_job(&mut self, what: &str, cx: &mut Context<Self>) -> Option<(String, Arc<lucem::io::Pyramid>, Arc<lucem_views::data::device::Device>, lucem_views::data::jobs::JobHandle)> {
         let image = self.doc.active_image.clone()?;
         let Some(p) = self.pyramids.get(&image).cloned() else {
             self.hist_report(false, "The image is still opening", cx);
@@ -773,7 +773,7 @@ impl HistStore for Store {
         };
         let task = cx.background_spawn(async move {
             let _job = job;
-            let (x0, y0, x1, y1) = lucem_objects::polygon::bounds(&outline);
+            let (x0, y0, x1, y1) = lucem::objects::polygon::bounds(&outline);
             let level = (0..p.levels.len()).find(|&l| (x1 - x0).max(y1 - y0) / p.levels[l].downsample <= 2048.0).unwrap_or(p.coarsest());
             let l = &p.levels[level];
             let (x, y) = ((x0.max(0.0) / l.downsample) as usize, (y0.max(0.0) / l.downsample) as usize);
@@ -1157,7 +1157,7 @@ impl HistStore for Store {
 
 
 fn union_bounds(outlines: impl Iterator<Item = Vec<[f64; 2]>>) -> Option<(f64, f64, f64, f64)> {
-    outlines.map(|o| lucem_objects::polygon::bounds(&o)).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
+    outlines.map(|o| lucem::objects::polygon::bounds(&o)).reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
 }
 
 /// Fetches a compact simplified sample of `kind` (`cells`, `tiles`) in 1 single RPC for quick
@@ -1168,7 +1168,7 @@ async fn server_objects_sample(
     path: &str,
     kind: &str,
     limit: usize,
-) -> Result<Vec<lucem_objects::HistObject>, String> {
+) -> Result<Vec<lucem::objects::HistObject>, String> {
     let mut answer = link
         .plugin_call(
             lucem_histology::service::PLUGIN,

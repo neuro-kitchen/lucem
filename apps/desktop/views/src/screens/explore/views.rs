@@ -24,7 +24,7 @@ use gpui_kit::{
 };
 use lucem_core::memory::DeviceArray;
 use lucem_core::Shape;
-use lucem_io::{PlaneAxis, Pyramid};
+use lucem::io::{PlaneAxis, Pyramid};
 use lucem_view::{bgra_image, composite_bgra, project_point, ray_midpoint_frac, render_volume_rgba_clipped, render_volume_rgba_cpu, unpack_bgra, ChannelDisplay, OrbitCamera, VolumeChannel, VolumeClip, VolumeMode, VolumeQuality};
 
 use crate::data::labels::{plane_overlay, volume_labels, ClassColor};

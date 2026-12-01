@@ -18,7 +18,7 @@
 //! | [`slide`] | whole regions tile by tile (overlap; each cell once, by the tile whose core holds it), inside a drawn region; brightfield or fluorescence input |
 //! | [`superpixel`] | SLIC superpixels as tile objects with their measurements |
 //! | [`export`] | measurement tables (TSV / CSV), region summaries, GeoJSON |
-//! | [`objects`], [`polygon`] | the objects and their outlines (from `lucem-objects`) |
+//! | [`objects`], [`polygon`] | the objects and their outlines (from `lucem::objects`) |
 //!
 //! Coordinates of objects are level-0 pixels of the slide; lengths and areas in measurements are
 //! micrometres (from the image's pixel size), as the measurement names say.
@@ -40,7 +40,7 @@ pub mod stains;
 pub mod superpixel;
 pub mod tissue;
 
-pub use lucem_objects::{objects, polygon};
+pub use lucem::objects::{self as objects, polygon};
 
 pub use error::{HistError, HistResult};
 pub use objects::{HistObject, IntensityClass, Measurements, ObjectKind, Point, Polygon};

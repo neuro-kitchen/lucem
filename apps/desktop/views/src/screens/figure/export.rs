@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui_kit::RenderImage;
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 
 use crate::domain::figure::{panel_letter, panel_scale_bar, FigureDoc, PanelSource, ScaleCorner};
 use crate::domain::project::ChannelDoc;

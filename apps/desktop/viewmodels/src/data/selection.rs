@@ -47,7 +47,7 @@ impl Store {
     }
 
     /// The detected object `key` (`c12`, `t5`) of the shown image.
-    pub fn object(&self, key: &str) -> Option<&lucem_objects::HistObject> {
+    pub fn object(&self, key: &str) -> Option<&lucem::objects::HistObject> {
         let img = self.doc.active_image.as_deref()?;
         let (list, n) = match key.split_at(1) {
             ("c", n) => (self.objects.cells.get(img)?, n),
@@ -82,9 +82,9 @@ impl Store {
     /// The detected object under `p` (level-0) on the shown image: a cell holding it, else a tile.
     pub fn object_at(&self, p: [f64; 2]) -> Option<String> {
         let img = self.doc.active_image.as_deref()?;
-        let hit = |o: &&lucem_objects::HistObject| {
-            let (x0, y0, x1, y1) = lucem_objects::polygon::bounds(&o.roi);
-            p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 && lucem_objects::polygon::contains(&o.roi, p)
+        let hit = |o: &&lucem::objects::HistObject| {
+            let (x0, y0, x1, y1) = lucem::objects::polygon::bounds(&o.roi);
+            p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 && lucem::objects::polygon::contains(&o.roi, p)
         };
         if let Some(c) = self.objects.cells.get(img).and_then(|l| l.iter().find(hit)) {
             return Some(format!("c{}", c.id));

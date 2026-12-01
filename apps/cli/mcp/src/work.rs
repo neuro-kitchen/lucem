@@ -10,7 +10,7 @@ use lucem_core::cubecl::prelude::Client;
 use lucem_core::ComputeTarget;
 use lucem_histology::output::{self, RegionShape};
 use lucem_histology::session::{self, Action, RunResult, Session};
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use lucem_operations::{catalog, Op, PipelineSpec};
 use serde_json::{json, Value};
 
@@ -178,7 +178,7 @@ pub fn write_results(path: &Path, p: &Pyramid, r: &RunResult, s: &Session, run: 
         output::ensure_group(&store).map_err(|e| e.to_string())?;
     }
     // Each object's region: the tissue region holding it
-    let region_of = |o: &lucem_objects::HistObject| r.tissue.iter().position(|t| lucem_objects::polygon::contains(t, o.centroid)).map(|i| format!("tissue{}", i + 1));
+    let region_of = |o: &lucem::objects::HistObject| r.tissue.iter().position(|t| lucem::objects::polygon::contains(t, o.centroid)).map(|i| format!("tissue{}", i + 1));
     let cell_regions: Vec<Option<String>> = r.cells.iter().map(region_of).collect();
     let tile_regions: Vec<Option<String>> = r.tiles.iter().map(region_of).collect();
     if !r.cells.is_empty() {

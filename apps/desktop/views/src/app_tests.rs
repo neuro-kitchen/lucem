@@ -310,8 +310,8 @@ fn a_pipeline_becomes_a_button(cx: &mut TestAppContext) {
             }
         }
     }
-    let options = lucem_io::WriterOptions { name: "cells".into(), channels: vec!["nuclei".into()], shape: [1, h, w], chunks: [1, h, w], pixel_size_um: Some(0.5), z_spacing_um: None };
-    let zw = lucem_io::ZarrWriter::create::<f32>(folder.join("cells.ome.zarr"), options).unwrap();
+    let options = lucem::io::WriterOptions { name: "cells".into(), channels: vec!["nuclei".into()], shape: [1, h, w], chunks: [1, h, w], pixel_size_um: Some(0.5), z_spacing_um: None };
+    let zw = lucem::io::ZarrWriter::create::<f32>(folder.join("cells.ome.zarr"), options).unwrap();
     zw.write(0, [0, 0, 0], [1, h, w], &v).unwrap();
     let image = zw.finish::<f32>().unwrap();
 

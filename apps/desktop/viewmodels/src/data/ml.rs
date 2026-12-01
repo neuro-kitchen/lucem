@@ -267,7 +267,7 @@ mod tests {
         let program = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/debug/lucem-ml-sam");
         assert!(program.exists(), "build lucem-ml-sam first");
         let program = program.to_string_lossy().into_owned();
-        let py = Arc::new(lucem_io::sample_volume(256, 32).unwrap());
+        let py = Arc::new(lucem::io::sample_volume(256, 32).unwrap());
         let (service, _rx) = lucem_view::TileService::new(py.clone(), 1);
         let reader = service.region_reader();
         let (w, h, plane) = (256usize, 256usize, 16usize);

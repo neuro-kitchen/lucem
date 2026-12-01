@@ -14,8 +14,7 @@ lucem-views.workspace = true
 lucem-viewmodels.workspace = true
 lucem-hist.workspace = true
 lucem-histology.workspace = true
-lucem-objects.workspace = true
-lucem-io.workspace = true
+lucem = { workspace = true, features = ["io", "objects"] }
 lucem-ml.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
 kitchen-shell.workspace = true

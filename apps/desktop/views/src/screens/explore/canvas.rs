@@ -25,7 +25,7 @@ use gpui_kit::{
     canvas, div, fill, point, px, size, App, AppContext as _, Bounds, Context, Corners, CursorStyle, Entity, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render, RenderImage, ScrollDelta, ScrollEvent, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
 };
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use lucem_view::{ChannelDisplay, TileImage, TileKey, TileResult, TileService};
 
 use crate::data::results::ResultRequest;
@@ -1085,7 +1085,7 @@ impl ImageCanvas {
         let mut visible_indices: Vec<(bool, usize)> = Vec::new();
         if let Some(list) = s.objects.cells.get(&v.image) {
             for (i, o) in list.iter().enumerate() {
-                let (bx0, by0, bx1, by1) = lucem_objects::polygon::bounds(&o.roi);
+                let (bx0, by0, bx1, by1) = lucem::objects::polygon::bounds(&o.roi);
                 if bx1 >= x0 && by1 >= y0 && bx0 <= x1 && by0 <= y1 {
                     visible_indices.push((true, i));
                 }
@@ -1093,14 +1093,14 @@ impl ImageCanvas {
         }
         if let Some(list) = s.objects.tiles.get(&v.image) {
             for (i, o) in list.iter().enumerate() {
-                let (bx0, by0, bx1, by1) = lucem_objects::polygon::bounds(&o.roi);
+                let (bx0, by0, bx1, by1) = lucem::objects::polygon::bounds(&o.roi);
                 if bx1 >= x0 && by1 >= y0 && bx0 <= x1 && by0 <= y1 {
                     visible_indices.push((false, i));
                 }
             }
         }
         let stride = (visible_indices.len() / MAX_RASTER_CELLS).max(1);
-        let mut cells: Vec<lucem_objects::HistObject> = Vec::with_capacity(visible_indices.len().min(MAX_RASTER_CELLS));
+        let mut cells: Vec<lucem::objects::HistObject> = Vec::with_capacity(visible_indices.len().min(MAX_RASTER_CELLS));
         let mut selected: std::collections::HashSet<usize> = std::collections::HashSet::new();
         let raw_cells = s.objects.cells.get(&v.image);
         let raw_tiles = s.objects.tiles.get(&v.image);
@@ -2814,8 +2814,8 @@ impl Render for ImageCanvas {
                 }
                 let pt = self.to_image(m);
                 let cell = cells.iter().find(|c| {
-                    let (x0, y0, x1, y1) = lucem_objects::polygon::bounds(&c.roi);
-                    pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1 && lucem_objects::polygon::contains(&c.roi, pt)
+                    let (x0, y0, x1, y1) = lucem::objects::polygon::bounds(&c.roi);
+                    pt[0] >= x0 && pt[0] <= x1 && pt[1] >= y0 && pt[1] <= y1 && lucem::objects::polygon::contains(&c.roi, pt)
                 })?;
                 let mut parts = vec![format!("Cell #{}", cell.id)];
                 if let Some(cls) = &cell.class {
@@ -2823,7 +2823,7 @@ impl Render for ImageCanvas {
                 } else if let Some(ic) = cell.intensity {
                     parts.push(format!("{ic:?}"));
                 }
-                let area_px = lucem_objects::polygon::area(&cell.roi);
+                let area_px = lucem::objects::polygon::area(&cell.roi);
                 if area_px > 0.0 {
                     parts.push(crate::ui::widgets::format_area(area_px, um));
                 }

@@ -53,7 +53,7 @@ pub enum OpsError {
     #[error("{0} cannot be computed on an empty array")]
     EmptyInput(&'static str),
 
-    /// Error building an Apache Arrow `RecordBatch` or Polars `DataFrame` in analytics.
+    /// Error building an Apache Arrow `RecordBatch` or a table in analytics.
     #[error("analytics table error: {0}")]
     Analytics(String),
 }

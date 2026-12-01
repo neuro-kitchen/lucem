@@ -1,4 +1,4 @@
-//! Error types for `lucem-io`.
+//! Error types of `lucem::io`.
 
 use lucem_core::CoreError;
 use thiserror::Error;

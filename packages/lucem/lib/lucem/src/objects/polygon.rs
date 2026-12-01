@@ -1,6 +1,6 @@
 //! Outlines: area, perimeter, centroid, point inside, and labels traced into outlines.
 
-use crate::objects::{Point, Polygon};
+use super::object::{Point, Polygon};
 
 /// Signed area (positive when counter-clockwise in a y-down image: clockwise on screen).
 fn signed_area(p: &[Point]) -> f64 {

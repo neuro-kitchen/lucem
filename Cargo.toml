@@ -5,10 +5,7 @@ members = [
     "packages/hub/lib/lucem-hub",
     "packages/lucem/lib/lucem",
     "packages/lucem/lib/lucem-core",
-    "packages/lucem/lib/lucem-io",
     "packages/lucem/lib/lucem-ops",
-    "packages/lucem/lib/lucem-table",
-    "packages/lucem/lib/lucem-objects",
     "packages/lucem/domain/lucem-data",
     "packages/lucem/domain/lucem-formats",
     "packages/lucem/domain/lucem-operations",
@@ -59,15 +56,13 @@ repository = "https://github.com/neuro-kitchen/lucem"
 [workspace.dependencies]
 # Workspace crates
 lucem-core = { path = "packages/lucem/lib/lucem-core", version = "0.0.6", default-features = false }
-lucem-io = { path = "packages/lucem/lib/lucem-io", version = "0.0.6" }
+lucem = { path = "packages/lucem/lib/lucem", version = "0.0.6", default-features = false }
 lucem-ops = { path = "packages/lucem/lib/lucem-ops", version = "0.0.6", default-features = false }
 lucem-ml = { path = "packages/models/lib/lucem-ml", version = "0.0.6" }
 lucem-hist = { path = "packages/histology/lib/lucem-hist", version = "0.0.6", default-features = false }
 lucem-session = { path = "packages/lucem/domain/lucem-session", version = "0.0.6" }
 lucem-histology = { path = "packages/histology/domain/lucem-histology", version = "0.0.6" }
 lucem-runtime = { path = "packages/runtime/domain/lucem-runtime", version = "0.0.6" }
-lucem-objects = { path = "packages/lucem/lib/lucem-objects", version = "0.0.6" }
-lucem-table = { path = "packages/lucem/lib/lucem-table", version = "0.0.6", default-features = false }
 lucem-data = { path = "packages/lucem/domain/lucem-data", version = "0.0.6" }
 lucem-formats = { path = "packages/lucem/domain/lucem-formats", version = "0.0.6" }
 lucem-operations = { path = "packages/lucem/domain/lucem-operations", version = "0.0.6" }
@@ -99,33 +94,35 @@ gpui-kit = { version = "0.11.0", features = ["syntect"] }
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command
 # registry, menus, search). Every kitchen crate from one source and one version (one `Theme`
 # global, one contract): kitchen's signed tag.
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
 # The shared Pipeline and Code workspaces: lucem gives its ops, sources and runs (PipelineHost)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
 # The runtime (kitchen's architecture): the engine that walks a pipeline over the domain's data,
 # with the contract's types, ops and pipelines (re-exported). kitchen-engine is not on crates.io:
 # the domain/ crates take kitchen from its tag, and so does every other crate (one source, one
 # contract)
-kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
 # kitchen's runtime (not on crates.io): the contract, the client and its in-process runtime, the
 # store, script ops, the server and its network layer
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
 # The runtime API from a browser page (WebTransport or Connect; the page's own engine worker)
-kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
-kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.11" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
-# tuning; decision 0018). From its tag until 0.0.2 is on crates.io (lucem's libraries publish).
-kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.1", default-features = false }
-# Analytics & columnar data (Arrow + Polars)
+# tuning; decision 0018). Its tag, as dsp-kitchen v0.0.14.
+kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
+# Tables: kitchen-table (Arrow) on every target, as dsp-kitchen and garnish; Polars is not built
+kitchen-table = { version = "0.0.12", default-features = false }
 arrow = { version = "60.2.0", default-features = false }
-polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "parquet", "dtype-slim"] }
+# Parquet files written with Arrow (GeoParquet objects): the version kitchen-table builds
+parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
 # Image I/O
 image = "0.25.10"
 tiff = "0.11.3"
@@ -212,7 +209,7 @@ debug = "line-tables-only"
 # opt-level 0 the image viewer lags. Incremental builds stay fast.
 opt-level = 1
 
-# Dependencies fully optimized (compiled once, cached): GPUI, wgpu, CubeCL, polars, image.
+# Dependencies fully optimized (compiled once, cached): GPUI, wgpu, CubeCL, Arrow, image.
 [profile.dev.package."*"]
 opt-level = 3
 

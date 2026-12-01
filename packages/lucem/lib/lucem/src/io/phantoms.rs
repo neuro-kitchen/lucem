@@ -5,7 +5,7 @@
 
 use std::f32::consts::PI;
 
-use crate::image_io::LoadedImage;
+use crate::io::image_io::LoadedImage;
 
 /// Built-in synthetic datasets available from the Startup Project Hub and Left Option Rail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

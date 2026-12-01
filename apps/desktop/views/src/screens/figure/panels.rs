@@ -12,7 +12,7 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{h_flex, v_flex, Disableable as _, Selectable as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{div, img, px, AnyElement, Context, FontWeight, ObjectFit, SharedString};
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 
 use crate::domain::figure::{panel_letter, panel_scale_bar, FigureBg, PanelSource, ScaleCorner};
 use crate::screens::figure::FigureView;

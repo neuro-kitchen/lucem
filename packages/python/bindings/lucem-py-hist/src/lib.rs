@@ -10,7 +10,7 @@ use lucem_hist::raster::Grid;
 use lucem_histology::session::{self, Action, Session};
 use lucem_hist::stains::{deconvolve, estimate_background, estimate_macenko, StainVectors};
 use lucem_hist::tissue::{detect as detect_tissue_raster, TissueSettings};
-use lucem_objects::{HistObject, Polygon};
+use lucem::objects::{HistObject, Polygon};
 use lucem_py_core::io::Image;
 use lucem_py_core::{array_of, client, float_input, py_err, uint_input, value_err};
 use numpy::{PyArrayDyn, PyReadonlyArrayDyn, PyUntypedArrayMethods};

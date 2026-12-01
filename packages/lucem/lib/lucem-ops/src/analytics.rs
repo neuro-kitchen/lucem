@@ -1,15 +1,14 @@
-//! Columnar & tabular analytics powered by **Apache Arrow (`arrow`)** and **Polars (`polars`)**.
-//!
-//! Bridges GPU measurement outputs from [`crate::measure`], [`crate::core::histogram`], and
-//! [`crate::metric`] into typed Arrow [`RecordBatch`]es and Polars [`DataFrame`]s for zero-copy
-//! tabular inspection, filtering, sorting, and export in `lucem-app` and `lucem-cli`.
+//! Measurements as tables: GPU measurement outputs from [`crate::measure`],
+//! [`crate::core::histogram`] and [`crate::metric`] as typed Arrow [`RecordBatch`]es and
+//! kitchen-table [`Table`]s (Arrow underneath: filtering, sorting, Parquet and CSV), for the app
+//! and the command line.
 
 use std::sync::Arc;
 
 use arrow::array::{ArrayRef, Float64Array, UInt32Array, UInt64Array};
 use arrow::datatypes::{DataType, Field, Schema};
 use arrow::record_batch::RecordBatch;
-use lucem_table::polars::prelude::{Column, DataFrame, NamedFrom, Series};
+use kitchen_table::{ColumnData, Table};
 
 use crate::error::{OpsError, OpsResult};
 use crate::measure::regions::RegionFeatures;
@@ -120,9 +119,8 @@ pub fn regions_to_record_batch(regions: &[RegionFeatures]) -> OpsResult<RecordBa
         .map_err(|e| OpsError::Analytics(e.to_string()))
 }
 
-/// Converts a slice of [`RegionFeatures`] into a Polars [`DataFrame`] for fast filtering, sorting,
-/// and statistical aggregation.
-pub fn regions_to_dataframe(regions: &[RegionFeatures]) -> OpsResult<DataFrame> {
+/// A slice of [`RegionFeatures`] as a [`Table`] (filtering, sorting, summaries).
+pub fn regions_to_table(regions: &[RegionFeatures]) -> OpsResult<Table> {
     let n = regions.len();
     let mut label = Vec::with_capacity(n);
     let mut area = Vec::with_capacity(n);
@@ -148,28 +146,24 @@ pub fn regions_to_dataframe(regions: &[RegionFeatures]) -> OpsResult<DataFrame> 
         sum_intensity.push(r.sum_intensity);
     }
 
-    let cols = vec![
-        Column::from(Series::new("label".into(), label)),
-        Column::from(Series::new("area".into(), area)),
-        Column::from(Series::new("centroid_y".into(), centroid_y)),
-        Column::from(Series::new("centroid_x".into(), centroid_x)),
-        Column::from(Series::new("equivalent_diameter".into(), equivalent_diameter)),
-        Column::from(Series::new("eccentricity".into(), eccentricity)),
-        Column::from(Series::new("perimeter".into(), perimeter)),
-        Column::from(Series::new("mean_intensity".into(), mean_intensity)),
-        Column::from(Series::new("max_intensity".into(), max_intensity)),
-        Column::from(Series::new("sum_intensity".into(), sum_intensity)),
-    ];
-
-    DataFrame::new(regions.len(), cols).map_err(|e| OpsError::Analytics(e.to_string()))
+    Table::from_columns(vec![
+        ("label", ColumnData::U32(label)),
+        ("area", ColumnData::U64(area)),
+        ("centroid_y", ColumnData::F64(centroid_y)),
+        ("centroid_x", ColumnData::F64(centroid_x)),
+        ("equivalent_diameter", ColumnData::F64(equivalent_diameter)),
+        ("eccentricity", ColumnData::F64(eccentricity)),
+        ("perimeter", ColumnData::F64(perimeter)),
+        ("mean_intensity", ColumnData::F64(mean_intensity)),
+        ("max_intensity", ColumnData::F64(max_intensity)),
+        ("sum_intensity", ColumnData::F64(sum_intensity)),
+    ])
+    .map_err(|e| OpsError::Analytics(e.to_string()))
 }
 
-/// Converts device histogram `bin_centers` and `counts` into both an Apache Arrow [`RecordBatch`]
-/// and a Polars [`DataFrame`] with normalized probability density `density`.
-pub fn histogram_to_dataframe(
-    bin_centers: &[f64],
-    counts: &[u32],
-) -> OpsResult<(RecordBatch, DataFrame)> {
+/// Device histogram `bin_centers` and `counts` as a [`Table`] with the normalized probability
+/// density `density` (its Arrow batch: [`Table::batch`]).
+pub fn histogram_to_table(bin_centers: &[f64], counts: &[u32]) -> OpsResult<Table> {
     if bin_centers.len() != counts.len() {
         return Err(OpsError::InvalidParameter {
             name: "bin_centers/counts",
@@ -182,50 +176,25 @@ pub fn histogram_to_dataframe(
     }
     let total: f64 = counts.iter().map(|&c| c as f64).sum::<f64>().max(1.0);
     let density: Vec<f64> = counts.iter().map(|&c| (c as f64) / total).collect();
-
-    let schema = Arc::new(Schema::new(vec![
-        Field::new("bin_center", DataType::Float64, false),
-        Field::new("count", DataType::UInt32, false),
-        Field::new("density", DataType::Float64, false),
-    ]));
-    let batch = RecordBatch::try_new(
-        schema,
-        vec![
-            Arc::new(Float64Array::from(bin_centers.to_vec())),
-            Arc::new(UInt32Array::from(counts.to_vec())),
-            Arc::new(Float64Array::from(density.clone())),
-        ],
-    )
-    .map_err(|e| OpsError::Analytics(e.to_string()))?;
-
-    let df = DataFrame::new(
-        bin_centers.len(),
-        vec![
-            Column::from(Series::new("bin_center".into(), bin_centers)),
-            Column::from(Series::new("count".into(), counts)),
-            Column::from(Series::new("density".into(), density)),
-        ],
-    )
-    .map_err(|e| OpsError::Analytics(e.to_string()))?;
-
-    Ok((batch, df))
+    Table::from_columns(vec![
+        ("bin_center", ColumnData::F64(bin_centers.to_vec())),
+        ("count", ColumnData::U32(counts.to_vec())),
+        ("density", ColumnData::F64(density)),
+    ])
+    .map_err(|e| OpsError::Analytics(e.to_string()))
 }
 
-/// Converts a 1-D intensity line profile into a Polars [`DataFrame`] with columns
-/// `("distance_px", "intensity")`.
-pub fn profile_to_dataframe(distances: &[f64], intensities: &[f64]) -> OpsResult<DataFrame> {
+/// A 1-D intensity line profile as a [`Table`] with columns `("distance_px", "intensity")`.
+pub fn profile_to_table(distances: &[f64], intensities: &[f64]) -> OpsResult<Table> {
     if distances.len() != intensities.len() {
         return Err(OpsError::InvalidParameter {
             name: "distances/intensities",
             reason: "distances and intensities must have matching lengths".to_string(),
         });
     }
-    DataFrame::new(
-        distances.len(),
-        vec![
-            Column::from(Series::new("distance_px".into(), distances)),
-            Column::from(Series::new("intensity".into(), intensities)),
-        ],
-    )
+    Table::from_columns(vec![
+        ("distance_px", ColumnData::F64(distances.to_vec())),
+        ("intensity", ColumnData::F64(intensities.to_vec())),
+    ])
     .map_err(|e| OpsError::Analytics(e.to_string()))
 }

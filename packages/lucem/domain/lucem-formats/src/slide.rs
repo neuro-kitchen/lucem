@@ -8,7 +8,7 @@ use kitchen_engine::{Context, Domain, EngineError, Graph, Piece, PortType as Typ
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_core::{Block, Shape, Zyx};
-use lucem_io::{Pyramid, Sample, WriterOptions, ZarrWriter};
+use lucem::io::{Pyramid, Sample, WriterOptions, ZarrWriter};
 use lucem_data::stitch::LabelStitcher;
 use lucem_data::table::Table;
 use lucem_data::{APP, ImageDomain, PortType, Value};

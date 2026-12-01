@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use kitchen_client::{Answer, Caller, Request, Runtime as _};
 use kitchen_server::Remote;
-use lucem_io::{Pyramid, TileSource};
+use lucem::io::{Pyramid, TileSource};
 
 use crate::data::remote::{remote_name, split_remote};
 use crate::platform::lock;
@@ -75,7 +75,7 @@ fn list(remote: &Remote) -> Result<Vec<String>, String> {
 struct RemoteTiles {
     remote: Arc<Remote>,
     path: String,
-    levels: Vec<lucem_io::LevelInfo>,
+    levels: Vec<lucem::io::LevelInfo>,
 }
 
 impl TileSource for RemoteTiles {
@@ -107,11 +107,11 @@ pub fn open(name: &str) -> Result<Pyramid, String> {
         Answer::Described { description } => description,
         other => return Err(format!("{name}: unexpected answer to source.describe: {other:?}")),
     };
-    let info: lucem_io::description::ImageInfo = serde_json::from_value(description).map_err(|e| format!("{name}: {e}"))?;
+    let info: lucem::io::description::ImageInfo = serde_json::from_value(description).map_err(|e| format!("{name}: {e}"))?;
     if info.levels.is_empty() {
         return Err(format!("{name}: no levels"));
     }
-    let (levels, channels) = lucem_io::description::pyramid_parts(&info);
+    let (levels, channels) = lucem::io::description::pyramid_parts(&info);
     let source = Arc::new(RemoteTiles { remote, path: path.into(), levels: levels.clone() });
     Pyramid::from_source(info.name.clone(), Some(PathBuf::from(remote_name(addr, path))), levels, channels, info.pixel_size_um, info.z_spacing_um, info.dtype.clone(), source).map_err(|e| e.to_string())
 }

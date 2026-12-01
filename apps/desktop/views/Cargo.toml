@@ -26,9 +26,8 @@ kitchen-ui.workspace = true
 kitchen-shell.workspace = true
 # The shared Pipeline workspace (lucem's host: screens/pipeline_host.rs)
 kitchen-pipeline.workspace = true
-lucem-io.workspace = true
-# The objects the app shows (cells, tiles) and their outlines
-lucem-objects.workspace = true
+# Images, and the objects the app shows (cells, tiles) and their outlines
+lucem = { workspace = true, features = ["io", "objects"] }
 lucem-ops.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
 # Instant that works in a browser page (std's panics there); std's elsewhere
@@ -40,7 +39,7 @@ lucem-ml.workspace = true
 lucem-operations.workspace = true
 lucem-session.workspace = true
 lucem-view.workspace = true
-lucem-table.workspace = true
+kitchen-table.workspace = true
 schemars.workspace = true
 # The agent's snapshot of the shown image (PNG)
 image.workspace = true

@@ -1,7 +1,7 @@
 //! Areas: of each class of a class map, and of positive staining, inside a region.
 
 
-pub use lucem_objects::ClassArea;
+pub use lucem::objects::ClassArea;
 
 /// The area of each class of `class_map` (0: none, `k`: `classes[k − 1]`), only where `within`
 /// is non-zero when given; `pixel_area_um2` is the area of one map pixel.

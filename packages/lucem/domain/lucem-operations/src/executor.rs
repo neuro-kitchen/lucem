@@ -1,12 +1,12 @@
 //! Executes a chain of [`ModifierNode`]s on the active CubeCL [`Client`] and computes live
-//! Arrow/Polars analytics, Marching Squares vector contours, and summary statistics.
+//! Arrow tables (kitchen-table), Marching Squares vector contours, and summary statistics.
 
 use std::time::Instant;
 
 use arrow::record_batch::RecordBatch;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
-use lucem_ops::analytics::{histogram_to_dataframe, regions_to_dataframe, regions_to_record_batch};
+use lucem_ops::analytics::{histogram_to_table, regions_to_record_batch, regions_to_table};
 use lucem_ops::core::{elementwise, histogram, reduce, StructuringElement};
 use lucem_ops::error::OpsResult;
 use lucem_ops::feature::canny::{canny, Canny};
@@ -21,7 +21,7 @@ use lucem_ops::morphology::grayscale::{morph_gradient, GrayMorphology};
 use lucem_ops::restore::background::{rolling_ball, RollingBall};
 use lucem_ops::restore::denoise::{tv_chambolle, TvChambolle};
 use lucem_ops::threshold::global::otsu;
-use lucem_table::polars::prelude::DataFrame;
+use kitchen_table::Table;
 
 use crate::modifier::{ModifierKind, ModifierNode};
 
@@ -43,12 +43,12 @@ pub struct PipelineExecutionResult {
     /// 64-bin histogram counts and centers for the Analytics chart.
     pub hist_centers: Vec<f64>,
     pub hist_counts: Vec<u32>,
-    pub hist_df: DataFrame,
+    pub hist_df: Table,
     /// Marching Squares iso-contours at the Otsu threshold level (for VectorCraft contour overlay).
     pub contours: Vec<Contour2d>,
-    /// Extracted connected-component region features + Polars DataFrame + Arrow RecordBatch.
+    /// Extracted connected-component region features + table + Arrow RecordBatch.
     pub regions: Vec<RegionFeatures>,
-    pub regions_df: DataFrame,
+    pub regions_df: Table,
     pub regions_batch: RecordBatch,
     /// Total GPU pipeline execution time in milliseconds.
     pub elapsed_ms: f64,
@@ -59,7 +59,7 @@ pub struct PipelineExecutor;
 impl PipelineExecutor {
     /// Runs all enabled `modifiers` sequentially on `input_dev` on the GPU, then extracts
     /// histogram, Marching Squares contours, and connected-component `RegionFeatures` into
-    /// Polars `DataFrame`s and Arrow `RecordBatch`es.
+    /// tables and Arrow `RecordBatch`es.
     pub fn execute(
         client: &Client,
         input_dev: &DeviceArray<f32>,
@@ -170,7 +170,7 @@ impl PipelineExecutor {
 
         let (counts_dev, hist_centers) = histogram::histogram(client, &current, 64, None)?;
         let hist_counts = counts_dev.to_host(client);
-        let (_, hist_df) = histogram_to_dataframe(&hist_centers, &hist_counts)?;
+        let hist_df = histogram_to_table(&hist_centers, &hist_counts)?;
 
         let otsu_level = otsu(client, &current, 64).unwrap_or(0.5 * (s.min + s.max));
         let entropy_bits = shannon_entropy(client, &current, 64, 2.0).unwrap_or(0.0);
@@ -201,7 +201,7 @@ impl PipelineExecutor {
         };
         // Filter out single-pixel noise speckles so the RegionProps table shows meaningful objects
         regions.retain(|r| r.area >= 4);
-        let regions_df = regions_to_dataframe(&regions)?;
+        let regions_df = regions_to_table(&regions)?;
         let regions_batch = regions_to_record_batch(&regions)?;
 
         let output_host = current.to_host(client);

@@ -15,7 +15,7 @@ cubecl.workspace = true
 gpui-kit.workspace = true
 image.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
-lucem-io.workspace = true
+lucem = { workspace = true, features = ["io"] }
 serde.workspace = true
 smallvec.workspace = true
 tracing.workspace = true

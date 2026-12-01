@@ -4,7 +4,7 @@ pages cannot drift from the code. lucem is not on docs.rs, so these pages stand 
 
 Needs the nightly toolchain (rustdoc's JSON output is unstable). From the repository root:
 
-    for p in lucem-core lucem-io lucem-ops lucem-ml lucem-hist lucem-operations lucem-hub; do
+    for p in lucem lucem-core lucem-ops lucem-ml lucem-hist lucem-operations lucem-hub; do
       CARGO_TARGET_DIR=target/rustdoc-json cargo +nightly rustdoc -p $p --lib -- \
         -Z unstable-options --output-format json
     done
@@ -26,7 +26,7 @@ OUT = ROOT / "docs" / "src" / "content" / "docs" / "reference" / "rust"
 # (package, what it is). Order is the order of the pages in the sidebar.
 CRATES = [
     ("lucem-core", "Device arrays and memory, shapes, compute targets (runtimes), tiling"),
-    ("lucem-io", "Reading and writing images: TIFF, OME-Zarr, pyramids, projects"),
+    ("lucem", "Reading and writing images (TIFF, OME-Zarr, pyramids, projects) and the objects an analysis finds"),
     ("lucem-ops", "Image operations on the device: filters, thresholds, morphology, segmentation, measurements"),
     ("lucem-operations", "Pipelines as data: the operation catalog, the executor, tables"),
     ("lucem-hist", "Histology: tissue, cells, classifiers, densities, the analysis engine and sessions"),

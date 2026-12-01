@@ -4,10 +4,10 @@
 
 use std::path::Path;
 
-use crate::error::{IoError, IoResult};
-use crate::phantoms::{generate_phantom, PhantomKind};
-use crate::pyramid::{sample_volume, Pyramid};
-use crate::zarr_writer::{WriterOptions, ZarrWriter};
+use crate::io::error::{IoError, IoResult};
+use crate::io::phantoms::{generate_phantom, PhantomKind};
+use crate::io::pyramid::{sample_volume, Pyramid};
+use crate::io::zarr_writer::{WriterOptions, ZarrWriter};
 
 /// The sample volume's id (`samples/sample-volume.ome.zarr`).
 pub const VOLUME_ID: &str = "sample-volume";

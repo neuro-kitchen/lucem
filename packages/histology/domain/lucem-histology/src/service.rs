@@ -265,7 +265,7 @@ fn objects_max() -> usize {
 #[derive(Default)]
 pub struct Service {
     analyses: Mutex<HashMap<PathBuf, Analysis>>,
-    pyramids: Mutex<HashMap<PathBuf, std::sync::Arc<lucem_io::Pyramid>>>,
+    pyramids: Mutex<HashMap<PathBuf, std::sync::Arc<lucem::io::Pyramid>>>,
     models: Mutex<PluginModels>,
     /// The device steps run on (`None`: `LUCEM_BACKEND`'s, else the first usable one).
     target: Mutex<Option<lucem_core::ComputeTarget>>,
@@ -306,7 +306,7 @@ impl Service {
                     if let Some(p) = cache.get(&path) {
                         p.clone()
                     } else {
-                        let p = std::sync::Arc::new(lucem_io::Pyramid::open(&path).map_err(|e| format!("{}: {e}", call.path))?);
+                        let p = std::sync::Arc::new(lucem::io::Pyramid::open(&path).map_err(|e| format!("{}: {e}", call.path))?);
                         cache.insert(path.clone(), p.clone());
                         p
                     }

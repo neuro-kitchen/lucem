@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use lucem_io::{LevelInfo, PlaneAxis};
+use lucem::io::{LevelInfo, PlaneAxis};
 
 use crate::domain::annotation::{rasterize, Annotation};
 

@@ -32,7 +32,7 @@ use lucem_core::ComputeTarget;
 use lucem_core::compute::ComputeTask;
 use lucem_core::cubecl::prelude::Client;
 use lucem_formats::{DEFAULT_TILE, Slide, SlideOptions};
-use lucem_io::Pyramid;
+use lucem::io::Pyramid;
 use lucem_data::{APP, PortType};
 use lucem_operations::contract;
 
@@ -353,7 +353,7 @@ impl Runner for LucemRunner {
 
     fn describe(&self, path: &Path) -> Result<serde_json::Value, RuntimeError> {
         let p = self.image(path)?;
-        serde_json::to_value(lucem_io::description::describe(&p)).map_err(|e| RuntimeError::Io(e.to_string()))
+        serde_json::to_value(lucem::io::description::describe(&p)).map_err(|e| RuntimeError::Io(e.to_string()))
     }
 
     fn source_range(&self, path: &Path, array: &str, start: &[u64], size: &[u64]) -> Result<(String, Vec<u8>), RuntimeError> {
