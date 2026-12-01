@@ -31,7 +31,7 @@ for (const f of families) {
   for (const o of ops.filter((o) => o.family === f)) {
     const ins = o.inputs.map((i) => (o.inputs.length > 1 ? `${i.name}: ${port(i.type)}` : port(i.type))).join(' + ');
     const params = o.params.length ? o.params.map((p) => `\`${p.name}\` ${value(p.default)}`).join(', ') : '—';
-    md += `| **${o.title}** \`${o.op}\` | ${o.about.replace(/\|/g, '\\|')} | ${ins} → ${port(o.output)} | ${params} |\n`;
+    md += `| **${o.title}** \`${o.op}\` | ${o.about.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')} | ${ins} → ${port(o.output)} | ${params} |\n`;
   }
   md += '\n';
 }
