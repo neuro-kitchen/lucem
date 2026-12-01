@@ -109,6 +109,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+          components: rustfmt
       - name: Link with mold (faster than the default linker)
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       # ~/.local/share/tracel: the LLVM bundle the CPU runtime downloads at build time.
@@ -128,6 +129,8 @@ jobs:
       # Every crate in its layer, dependencies pointing down only (lucem.toml); reads the manifests
       - name: Layers
         run: cargo run --quiet -p xtask -- check-layers
+      - name: Formatted (rustfmt.toml)
+        run: cargo fmt --all --check
       - name: Check the workspace
         run: cargo check --workspace --all-targets
       - name: Unit tests
