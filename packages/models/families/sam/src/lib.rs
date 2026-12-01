@@ -115,6 +115,8 @@ pub fn info(s: &Spec) -> ModelInfo {
         installed: installed(s),
         default: s.default,
         channels: 3,
+        parameters: None,
+        defaults: None,
     }
 }
 

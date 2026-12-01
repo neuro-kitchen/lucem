@@ -16,6 +16,7 @@ members = [
     "packages/models/families/sam",
     "packages/models/families/stardist",
     "packages/models/families/instanseg",
+    "packages/models/domain/lucem-model-cli",
     # Histology: the family's algorithms and its domain
     "packages/histology/lib/lucem-hist",
     "packages/histology/domain/lucem-histology",
@@ -60,6 +61,7 @@ lucem-core = { path = "packages/lucem/lib/lucem-core", version = "0.0.6", defaul
 lucem = { path = "packages/lucem/lib/lucem", version = "0.0.6", default-features = false }
 lucem-ops = { path = "packages/lucem/lib/lucem-ops", version = "0.0.6", default-features = false }
 lucem-ml = { path = "packages/models/lib/lucem-ml", version = "0.0.6" }
+lucem-model-cli = { path = "packages/models/domain/lucem-model-cli" }
 lucem-hist = { path = "packages/histology/lib/lucem-hist", version = "0.0.6", default-features = false }
 lucem-session = { path = "packages/lucem/domain/lucem-session", version = "0.0.6" }
 lucem-histology = { path = "packages/histology/domain/lucem-histology", version = "0.0.6" }

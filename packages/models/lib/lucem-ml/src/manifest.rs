@@ -72,6 +72,13 @@ pub struct ModelInfo {
     /// said (RGB).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub channels: u32,
+    /// The JSON Schema of the settings the model takes (none yet: each model runs with its
+    /// published settings), from which the app builds its settings, as dsp-kitchen's sorters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameters: Option<serde_json::Value>,
+    /// Those settings' defaults, as JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<serde_json::Value>,
 }
 
 fn is_zero(v: &u32) -> bool {

@@ -7692,6 +7692,7 @@ name = "lucem-ml-instanseg"
 version = "0.0.6"
 dependencies = [
  "lucem-ml",
+ "lucem-model-cli",
  "lucem-model-instanseg",
  "serde_json",
 ]
@@ -7701,6 +7702,7 @@ name = "lucem-ml-sam"
 version = "0.0.6"
 dependencies = [
  "lucem-ml",
+ "lucem-model-cli",
  "lucem-model-sam",
  "serde_json",
 ]
@@ -7710,7 +7712,17 @@ name = "lucem-ml-stardist"
 version = "0.0.6"
 dependencies = [
  "lucem-ml",
+ "lucem-model-cli",
  "lucem-model-stardist",
+ "serde_json",
+]
+
+[[package]]
+name = "lucem-model-cli"
+version = "0.0.6"
+dependencies = [
+ "lucem-ml",
+ "serde",
  "serde_json",
 ]
 

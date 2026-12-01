@@ -20,5 +20,6 @@ cuda = ["lucem-model-stardist/cuda"]
 
 [dependencies]
 lucem-ml.workspace = true
+lucem-model-cli.workspace = true
 lucem-model-stardist.workspace = true
 serde_json.workspace = true

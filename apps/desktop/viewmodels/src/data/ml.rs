@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn the_chosen_model_wins_over_the_default() {
-        let model = |id: &str, default: bool| lucem_ml::ModelInfo { id: id.into(), name: id.into(), family: "sam".into(), task: lucem_ml::Task::InteractiveSegmentation, domains: vec![], description: String::new(), licence: "Apache-2.0".into(), paper: None, code: None, weights: vec![], installed: id == "b", default, channels: 3 };
+        let model = |id: &str, default: bool| lucem_ml::ModelInfo { id: id.into(), name: id.into(), family: "sam".into(), task: lucem_ml::Task::InteractiveSegmentation, domains: vec![], description: String::new(), licence: "Apache-2.0".into(), paper: None, code: None, weights: vec![], installed: id == "b", default, channels: 3, parameters: None, defaults: None };
         let plugin = PluginInfo { name: "SAM".into(), version: "0".into(), licence: "Apache-2.0".into(), runtime: lucem_ml::RuntimeStatus { ready: true, detail: String::new(), gpu: None }, models: vec![model("a", true), model("b", false)], program: "/p".into() };
         let ml = MlState { plugins: vec![plugin], ..Default::default() };
         assert_eq!(ml.segmenter(None), Some(("/p".into(), "a".into(), false)));
