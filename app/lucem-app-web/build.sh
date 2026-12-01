@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Builds the page into app/lucem-app-web/dist/ (served as it is: `lucem serve --web <dist>`):
+# Builds the page into app/lucem-app-web/dist/ (served as it is: `lucem runtime --web <dist>`, or
+# by any file server alone, as GitHub Pages does):
 #
 #   index.html     the loader: checks the browser (hardware drawing, WebGPU, threads) before
 #                  anything large is downloaded, holds the WebTransport shim, starts the app
 #   mt/            the app, threaded (tile reads wait for the server on web workers); needs the
-#                  page cross-origin isolated (`lucem serve --web` sends the headers)
-#   engine/        the engine (lucem-engine-web) for a page that runs alone (the docs viewer): a
-#                  single-thread module in a worker of its own, reading the files the user picked
+#                  page cross-origin isolated (`lucem runtime --web` sends the headers)
+#   engine/        the engine (lucem-engine-web) for a page that runs alone (GitHub Pages): a
+#                  single-thread module in kitchen-web's engine worker, reading the files the user
+#                  picked and answering kitchen's runtime API as a server would
+#   kitchen-transport.js  kitchen-web's WebTransport for the page's link to its runtime
 #   isolate-sw.js  the service worker that isolates the page where the host cannot
 #
-# Each .wasm and .js is also written Brotli-compressed (.br), which `lucem serve` sends to
+# Each .wasm and .js is also written Brotli-compressed (.br), which a server sends to
 # browsers that accept it. As dsp-kitchen's app/dspk-app-web/build.sh.
 #
 # Needs: the pinned nightly below with rust-src and the wasm32-unknown-unknown target (GPUI's web
@@ -38,8 +41,12 @@ rustup run "$TOOLCHAIN" rustc --version > /dev/null 2>&1 || rustup toolchain ins
 
 mkdir -p "$dist"
 cp "$here/index.html" "$here/loader.js" "$here/isolate-sw.js" "$here/matemasie-lucem.woff2" "$dist/"
-# A page on its own says so; `lucem serve` answers this address itself
-echo '{"server": null}' > "$dist/lucem-serve.json"
+# kitchen-web's scripts (the page's WebTransport, the engine worker), from the kitchen it builds with
+kitchen_web=$(cd "$root" && cargo metadata --format-version 1 2>/dev/null | python3 -c 'import json,sys,os; m=json.load(sys.stdin); print(next(os.path.dirname(p["manifest_path"]) for p in m["packages"] if p["name"]=="kitchen-web"))')
+[ -d "$kitchen_web/web" ] || { echo "kitchen-web's scripts not found"; exit 1; }
+cp "$kitchen_web/web/kitchen-transport.js" "$dist/"
+# A page on its own says so; `lucem runtime --web` answers this address itself
+echo '{"server": null}' > "$dist/kitchen-serve.json"
 
 # Shared memory and atomics, and a standard library built with them (-Z build-std); the
 # exports wasm-bindgen's thread support needs
@@ -67,7 +74,7 @@ export CARGO_TARGET_DIR="$target/web-engine"
 rm -rf "$dist/engine"
 "$bindgen" "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/lucem_engine_web.wasm" --out-dir "$dist/engine" --target web
 "$wasm_opt" -O2 --enable-bulk-memory --enable-simd --enable-nontrapping-float-to-int --enable-sign-ext "$dist/engine/lucem_engine_web_bg.wasm" -o "$dist/engine/lucem_engine_web_bg.wasm"
-cp "$root/engine/lucem-engine-web/engine-worker.js" "$dist/engine/"
+cp "$kitchen_web/web/engine-worker.js" "$dist/engine/"
 du -h "$dist/engine/lucem_engine_web_bg.wasm" | sed 's/^/   /'
 find "$dist" \( -name '*.wasm' -o -name '*.js' \) | while read -r f; do brotli -f -q "${LUCEM_BROTLI_Q:-5}" "$f" -o "$f.br"; done
-echo "Built into $dist (serve it: lucem serve --data <images> --web $dist)"
+echo "Built into $dist (serve it: lucem runtime --data <images> --web $dist; or alone, as GitHub Pages)"

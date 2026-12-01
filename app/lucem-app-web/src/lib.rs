@@ -1,6 +1,8 @@
-//! lucem in a browser tab: the entry point only. Everything the app does is `lucem-app-core`,
-//! the same as the desktop's; what differs in a browser is where images come from (the page's
-//! server, `lucem serve --web`) and that the page computes nothing itself (the server does).
+//! lucem in a browser tab: the entry point only. Everything the app does is `lucem-views` and
+//! `lucem-viewmodels`, the same as the desktop's; what differs in a browser is where images come
+//! from: the runtime that served the page (`lucem runtime --web`, kitchen's runtime API over
+//! WebTransport, Connect where UDP is blocked), or, for a page alone (GitHub Pages), its own
+//! engine worker on the files the user picks.
 //!
 //! Built by `build.sh` (nightly: GPUI's web platform needs it) into `dist/`: `index.html` (a
 //! loader that checks the browser and holds the WebTransport shim) and `mt/` (the threaded app).
@@ -18,13 +20,13 @@ use std::rc::Rc;
 
 use futures_util::StreamExt as _;
 use lucem_views::screens::sign_in::SignIn;
-use lucem_stream::web_client::{self, Hello};
+use kitchen_web::page::{self as web_client, Hello};
 use wasm_bindgen::prelude::*;
 
 /// The font the page brings (a browser gives it none).
 const FONT: &str = "Adwaita Sans";
 /// The engine worker's script, next to the page (built by build.sh into dist/engine/).
-const ENGINE_SCRIPT: &str = "./engine/engine-worker.js";
+const ENGINE_SCRIPT: &str = "./engine/engine-worker.js?module=./lucem_engine_web.js";
 /// Where the page keeps its token (from pairing with the server).
 const TOKEN_KEY: &str = "lucem-token";
 
@@ -81,12 +83,24 @@ fn browser_name() -> String {
 /// Signs the page in to its server: with the kept token; else (or when the server no longer
 /// accepts it: revoked) with a pairing code typed into the app's sign-in form, tried until one
 /// works. The form says why a code did not.
-async fn sign_in(info: &lucem_stream::ServeInfo, (window, app): (gpui_kit::AnyWindowHandle, gpui_kit::Entity<LucemApp>), cx: &mut gpui_kit::AsyncApp) -> Result<Arc<web_client::PageLink>, String> {
-    // The link `lucem serve` printed (`…/#pair=<code>`): signs in with nothing to type. The code
+/// The page's `host:port`: its served images are `lucem://<host>/…`.
+fn page_host() -> String {
+    web_sys::window().and_then(|w| w.location().host().ok()).unwrap_or_else(|| "page".into())
+}
+
+/// Connects with `hello`; the link (lucem's, named after the page's host) and a new token.
+async fn connect(info: &kitchen_network::pair::ServeInfo, hello: Hello) -> Result<(Arc<lucem_views::data::remote::PageLink>, Option<String>), String> {
+    let link = web_client::connect(info, hello, true).await?;
+    let token = link.new_token().map(str::to_string);
+    Ok((lucem_views::data::remote::PageLink::new(link, page_host()), token))
+}
+
+async fn sign_in(info: &kitchen_network::pair::ServeInfo, (window, app): (gpui_kit::AnyWindowHandle, gpui_kit::Entity<LucemApp>), cx: &mut gpui_kit::AsyncApp) -> Result<Arc<lucem_views::data::remote::PageLink>, String> {
+    // The link `lucem runtime` printed (`…/#pair=<code>`): signs in with nothing to type. The code
     // leaves the address bar at once (it is spent anyway)
     if let Some(code) = link_code() {
         let name = browser_name();
-        match web_client::connect(info, || Hello::Code { code: code.clone(), name: name.clone() }).await {
+        match connect(info, Hello::Code { code: code.clone(), name: name.clone() }).await {
             Ok((link, token)) => {
                 if let (Some(token), Some(s)) = (token, storage()) {
                     let _ = s.set_item(TOKEN_KEY, &token);
@@ -97,7 +111,7 @@ async fn sign_in(info: &lucem_stream::ServeInfo, (window, app): (gpui_kit::AnyWi
         }
     }
     if let Some(token) = kept_token() {
-        match web_client::connect(info, || Hello::Token(token.clone())).await {
+        match connect(info, Hello::Token(token.clone())).await {
             Ok((link, _)) => return Ok(link),
             Err(e) => {
                 log::info!("lucem: the kept sign-in was refused ({e}): pairing again");
@@ -122,8 +136,7 @@ async fn sign_in(info: &lucem_stream::ServeInfo, (window, app): (gpui_kit::AnyWi
         .map_err(|e| e.to_string())?;
     let name = browser_name();
     while let Some(code) = typed.next().await {
-        let (c, n) = (code.clone(), name.clone());
-        match web_client::connect(info, move || Hello::Code { code: c.clone(), name: n.clone() }).await {
+        match connect(info, Hello::Code { code: code.clone(), name: name.clone() }).await {
             Ok((link, token)) => {
                 if let (Some(token), Some(s)) = (token, storage()) {
                     let _ = s.set_item(TOKEN_KEY, &token);
@@ -179,7 +192,7 @@ pub fn start() {
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some("Lucem".into()), ..TitleBar::title_bar_options() }), ..Default::default() };
         let s = store.clone();
         let window = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| LucemApp::new(s, window, cx))).expect("the browser window");
-        // Served by `lucem serve --web`: sign in, then the server menu lists its images; a link
+        // Served by `lucem runtime --web`: sign in, then the server menu lists its images; a link
         // can name one (`?open=<path under the data folder>`)
         let s = store.clone();
         cx.spawn(async move |cx| {
@@ -193,9 +206,10 @@ pub fn start() {
                         // The work of the last visit, as it was left (its images are the server's)
                         let _ = s.update(cx, |s, cx| {
                             s.restore_session(cx);
+                            s.server_connected(cx);
                         });
                         if let Some(path) = link_parameter("open") {
-                            let name = lucem_stream::remote_name(&host, &path);
+                            let name = lucem_views::data::remote::remote_name(&host, &path);
                             let _ = s.update(cx, |s, cx| s.open(std::path::PathBuf::from(name), cx));
                         }
                         let runtime = if w.runtime.is_empty() { "no processing on the server".to_string() } else { format!("processing on its {}", w.runtime) };
@@ -206,7 +220,8 @@ pub fn start() {
                 // No server (the docs viewer): the page's own engine reads the files the user picks
                 Ok(None) => match web_client::start_worker(ENGINE_SCRIPT).await {
                     Ok((link, why)) => {
-                        lucem_views::data::remote::set_page_link(link);
+                        lucem_views::data::remote::set_page_link(lucem_views::data::remote::PageLink::new(link, "local"));
+                        let _ = s.update(cx, |s, cx| s.server_connected(cx));
                         let processing = if why.is_empty() { "processing in this browser".to_string() } else { why };
                         format!("Runs in this browser: Open image… picks a folder or files (read here, never uploaded); {processing}")
                     }

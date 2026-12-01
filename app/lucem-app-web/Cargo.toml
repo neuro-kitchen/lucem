@@ -1,6 +1,6 @@
 [package]
 name = "lucem-app-web"
-description = "lucem in a browser tab: the app core built for WebAssembly, a client of lucem serve --web (build.sh makes the page)"
+description = "lucem in a browser tab: the app core built for WebAssembly, a client of lucem runtime --web (build.sh makes the page)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,8 @@ lucem-views.workspace = true
 lucem-viewmodels.workspace = true
 lucem-app-hist.workspace = true
 lucem-core.workspace = true
-lucem-stream = { workspace = true, default-features = false, features = ["web"] }
+kitchen-web.workspace = true
+kitchen-network.workspace = true
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
 wasm-bindgen.workspace = true

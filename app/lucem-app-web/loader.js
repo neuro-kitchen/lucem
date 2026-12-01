@@ -3,7 +3,7 @@
 // The loader: before the app (several MB) is downloaded, find what this browser offers.
 //
 // - Drawing: WebGPU where it is presented fast, else WebGL2; never in software.
-// - Threads: the page must be cross-origin isolated (`lucem serve --web` serves it so;
+// - Threads: the page must be cross-origin isolated (`lucem runtime --web` serves it so;
 //   elsewhere a service worker of this page adds the headers, after one reload).
 // - The connection: WebTransport (below, `window.lucemTransport`, which the app's
 //   `lucem_stream::web_client` drives), else the app falls back to a WebSocket.
@@ -217,7 +217,7 @@ const [gl, gpu] = [webgl(), await webgpu()];
 const linuxChrome = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent);
 let drawing = params.get("gpu") ?? (gpu && !linuxChrome ? "webgpu" : gl ? "webgl" : gpu ? "webgpu" : null);
 const threads = window.crossOriginIsolated === true;
-const served = await fetch("./lucem-serve.json", { cache: "no-store" })
+const served = await fetch("./kitchen-serve.json", { cache: "no-store" })
   .then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({}));
 
@@ -225,7 +225,7 @@ if (!threads) {
   say(`<h1>This browser cannot run Lucem here</h1>
     <p>Lucem reads images on several threads, which a browser allows only to a page that is
     cross-origin isolated, and this one is not.</p>
-    <p>Open it from <code>lucem serve --web</code>, in a recent Chrome, Edge or Firefox.</p>`);
+    <p>Open it from <code>lucem runtime --web</code>, in a recent Chrome, Edge or Firefox.</p>`);
 } else if (!drawing && !params.has("software")) {
   say(`<h1>This browser draws without the graphics card</h1>
     <p>Lucem draws every frame on the GPU; in software it would be too slow to use.</p>
@@ -237,7 +237,7 @@ if (!threads) {
 } else {
   drawing ??= "webgl";
   // What the app reads at start (`lucem_app_web::backend`)
-  window.lucemWeb = { drawing, server: served.server ?? null, webtransport: "lucemTransport" in window };
+  window.lucemWeb = { drawing, server: served.server ?? null, webtransport: "kitchenTransport" in window };
   saySub(`Starting ${drawing === "webgpu" ? "WebGPU" : "WebGL2"} workspace…`);
   try {
     const app = await import("./mt/lucem_app_web.js");
