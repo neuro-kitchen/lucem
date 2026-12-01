@@ -18,9 +18,9 @@ pub mod state;
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, Context, Entity};
 use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
-use lucem_views::data::store::Store;
-use lucem_views::plugin::{AppPlugin, PanelSpec, PluginState, Step, ViewPlugin};
-use lucem_views::screens::pipeline::catalog::PluginTab;
+use lucem_app_api::data::store::Store;
+use lucem_app_api::plugin::{AppPlugin, PanelSpec, PluginState, Step, ViewPlugin};
+use lucem_app_api::plugin::PluginTab;
 
 use crate::state::{HistSlot as _, HistState, HistStore as _};
 
@@ -28,8 +28,8 @@ use crate::state::{HistSlot as _, HistState, HistStore as _};
 /// menus and panel with the views. Once, before the app starts.
 pub fn register() {
     let plugin = std::sync::Arc::new(HistPlugin);
-    lucem_viewmodels::plugin::register(vec![plugin.clone()]);
-    lucem_views::plugin::register(vec![plugin]);
+    lucem_app_api::plugin::register_app(vec![plugin.clone()]);
+    lucem_app_api::plugin::register(vec![plugin]);
 }
 
 /// Histology, registered into the app.

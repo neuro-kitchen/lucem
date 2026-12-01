@@ -10,8 +10,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-lucem-views.workspace = true
-lucem-viewmodels.workspace = true
+# What a plugin may use of the app (lucem-app-api only)
+lucem-app-api.workspace = true
 lucem-hist.workspace = true
 lucem-histology.workspace = true
 lucem = { workspace = true, features = ["io", "objects"] }
@@ -25,7 +25,6 @@ serde_json.workspace = true
 tracing.workspace = true
 image.workspace = true
 async-channel.workspace = true
-lucem-view.workspace = true
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }

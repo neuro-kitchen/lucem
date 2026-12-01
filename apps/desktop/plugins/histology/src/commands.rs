@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use lucem_views::data::store::Store;
+use lucem_app_api::data::store::Store;
 
 use crate::state::{HistSlot as _, HistStore as _};
 

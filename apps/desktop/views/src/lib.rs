@@ -11,7 +11,8 @@
 pub mod app;
 pub mod commands;
 pub mod navigation;
-pub mod plugin;
+/// The plugin contract: lucem-app-api's (what a plugin may use).
+pub use lucem_app_api::plugin;
 pub mod screens;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

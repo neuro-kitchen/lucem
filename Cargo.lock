@@ -7486,6 +7486,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucem-app-api"
+version = "0.0.6"
+dependencies = [
+ "gpui-kit",
+ "kitchen-shell",
+ "kitchen-ui",
+ "lucem-view",
+ "lucem-viewmodels",
+ "tracing",
+]
+
+[[package]]
 name = "lucem-app-hist"
 version = "0.0.6"
 dependencies = [
@@ -7494,12 +7506,11 @@ dependencies = [
  "image",
  "kitchen-shell",
  "lucem",
+ "lucem-app-api",
  "lucem-core",
  "lucem-hist",
  "lucem-histology",
  "lucem-ml",
- "lucem-view",
- "lucem-viewmodels",
  "lucem-views",
  "schemars",
  "serde",
@@ -7914,6 +7925,7 @@ dependencies = [
  "kitchen-ui",
  "lsp-types",
  "lucem",
+ "lucem-app-api",
  "lucem-core",
  "lucem-ml",
  "lucem-operations",

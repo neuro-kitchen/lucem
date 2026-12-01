@@ -1,6 +1,6 @@
 //! Histology in the app: the `lucem-hist` workflows run on the shown image through the domain's
 //! steps (`lucem-histology`); the cells and tiles they find go to the app's object layers
-//! (`lucem_views::data::objects`), which draw and export them.
+//! (`lucem_app_api::data::objects`), which draw and export them.
 //!
 //! - Stains: the separation used (H-DAB, H&E, H-E-DAB, fitted to a selected region, or a
 //!   fluorescence nuclear channel).
@@ -36,11 +36,11 @@ use lucem_histology::session::{Action, Within};
 use lucem_hist::slide::Staining;
 use lucem_hist::stains::{estimate_background, estimate_macenko, StainVectors};
 
-use lucem_views::data::objects::{hashed_color, is_device_lost, ClassMap, DensityLayer, DEVICE_LOST};
-use lucem_views::data::store::Store;
-use lucem_views::domain::annotation::{Annotation, ClassDoc, Shape};
-use lucem_views::domain::command::Command;
-use lucem_views::plugin::PluginState;
+use lucem_app_api::data::objects::{hashed_color, is_device_lost, ClassMap, DensityLayer, DEVICE_LOST};
+use lucem_app_api::data::store::Store;
+use lucem_app_api::domain::annotation::{Annotation, ClassDoc, Shape};
+use lucem_app_api::domain::command::Command;
+use lucem_app_api::plugin::PluginState;
 
 
 /// How nuclei show in the image.
@@ -183,13 +183,13 @@ struct AppModels;
 
 impl lucem_histology::engine::Models for AppModels {
     fn channels(&mut self, id: &str) -> lucem_hist::HistResult<usize> {
-        lucem_views::data::ml::find_model(id).map(|(_, m)| m.channels as usize).ok_or_else(|| lucem_hist::HistError::Invalid(format!("the model {id} is not found: Settings → Models")))
+        lucem_app_api::data::ml::find_model(id).map(|(_, m)| m.channels as usize).ok_or_else(|| lucem_hist::HistError::Invalid(format!("the model {id} is not found: Settings → Models")))
     }
 
     fn request(&mut self, id: &str, req: &lucem_ml::Request) -> Result<serde_json::Value, String> {
-        let (program, _) = lucem_views::data::ml::find_model(id).ok_or_else(|| format!("the model {id} is not found"))?;
-        let server = lucem_views::data::ml::shared_server(&program);
-        lucem_views::data::ml::request(&server, &program, req, &mut |_, _| {})
+        let (program, _) = lucem_app_api::data::ml::find_model(id).ok_or_else(|| format!("the model {id} is not found"))?;
+        let server = lucem_app_api::data::ml::shared_server(&program);
+        lucem_app_api::data::ml::request(&server, &program, req, &mut |_, _| {})
     }
 }
 
@@ -298,7 +298,7 @@ pub trait HistStore {
     fn hist_cancel(&mut self, cx: &mut Context<Store>);
 
     /// Whether a histology step is running.
-    fn hist_busy(&self) -> Option<lucem_views::data::jobs::Job>;
+    fn hist_busy(&self) -> Option<lucem_app_api::data::jobs::Job>;
 
     /// The stains used for `image` (chosen, else guessed: RGB is H-DAB, else fluorescence with
     /// nuclei on the channel named like a nuclear stain, else the first).
@@ -311,7 +311,7 @@ pub trait HistStore {
 
     /// Starts a histology job on the shown image: its id, pyramid and device, and the job (a
     /// second GPU job is refused, saying what runs).
-    fn hist_job(&mut self, what: &str, cx: &mut Context<Store>) -> Option<(String, Arc<lucem::io::Pyramid>, Arc<lucem_views::data::device::Device>, lucem_views::data::jobs::JobHandle)>;
+    fn hist_job(&mut self, what: &str, cx: &mut Context<Store>) -> Option<(String, Arc<lucem::io::Pyramid>, Arc<lucem_app_api::data::device::Device>, lucem_app_api::data::jobs::JobHandle)>;
 
     /// The analysis of `image` as the engine takes it: its tissue (`Tissue` annotations), cells,
     /// tiles and classifiers.
@@ -434,13 +434,13 @@ impl HistStore for Store {
 
     /// Stops the running step after its current tile.
     fn hist_cancel(&mut self, cx: &mut Context<Self>) {
-        lucem_views::data::jobs::cancel(HIST_JOB);
+        lucem_app_api::data::jobs::cancel(HIST_JOB);
         cx.notify();
     }
 
     /// Whether a histology step is running.
-    fn hist_busy(&self) -> Option<lucem_views::data::jobs::Job> {
-        lucem_views::data::jobs::of(HIST_JOB)
+    fn hist_busy(&self) -> Option<lucem_app_api::data::jobs::Job> {
+        lucem_app_api::data::jobs::of(HIST_JOB)
     }
 
     /// The stains used for `image` (chosen, else guessed: RGB is H-DAB, else fluorescence with
@@ -472,7 +472,7 @@ impl HistStore for Store {
 
     /// Starts a histology job on the shown image: its id, pyramid and device, and the job (a
     /// second GPU job is refused, saying what runs).
-    fn hist_job(&mut self, what: &str, cx: &mut Context<Self>) -> Option<(String, Arc<lucem::io::Pyramid>, Arc<lucem_views::data::device::Device>, lucem_views::data::jobs::JobHandle)> {
+    fn hist_job(&mut self, what: &str, cx: &mut Context<Self>) -> Option<(String, Arc<lucem::io::Pyramid>, Arc<lucem_app_api::data::device::Device>, lucem_app_api::data::jobs::JobHandle)> {
         let image = self.doc.active_image.clone()?;
         let Some(p) = self.pyramids.get(&image).cloned() else {
             self.hist_report(false, "The image is still opening", cx);
@@ -487,7 +487,7 @@ impl HistStore for Store {
             self.hist_report(false, "Starting the device; try again when it is up", cx);
             return None;
         };
-        let job = match lucem_views::data::jobs::start(HIST_JOB, what, true) {
+        let job = match lucem_app_api::data::jobs::start(HIST_JOB, what, true) {
             Ok(j) => j,
             Err(e) => {
                 self.hist_report(false, format!("Wait: {e}"), cx);
@@ -520,7 +520,7 @@ impl HistStore for Store {
         // worker), histology runs through the page's link (server or engine worker) so it never
         // blocks the browser main thread on `Atomics.wait`.
         #[cfg(target_family = "wasm")]
-        if lucem_views::data::remote::page_link().is_some() {
+        if lucem_app_api::data::remote::page_link().is_some() {
             return self.hist_run_on_server(actions, what, cx);
         }
         let z = self.hist_selected_regions().first().map_or(0, |r| r.1);
@@ -578,12 +578,12 @@ impl HistStore for Store {
     fn hist_run_on_server(&mut self, actions: Vec<Action>, what: &str, cx: &mut Context<Self>) {
         let z = self.hist_selected_regions().first().map_or(0, |r| r.1);
         let Some(image) = self.doc.active_image.clone() else { return };
-        let Some(link) = lucem_views::data::remote::page_link() else { return };
-        let served = self.pyramids.get(&image).and_then(|p| p.path.as_ref()).map(|p| p.to_string_lossy().into_owned()).and_then(|p| lucem_views::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
+        let Some(link) = lucem_app_api::data::remote::page_link() else { return };
+        let served = self.pyramids.get(&image).and_then(|p| p.path.as_ref()).map(|p| p.to_string_lossy().into_owned()).and_then(|p| lucem_app_api::data::remote::split_remote(&p).map(|(_, s)| s.to_string()));
         let Some(path) = served else {
             return self.hist_report(false, "Histology in the page runs on the server's images: open one from the server", cx);
         };
-        let job = match lucem_views::data::jobs::start(HIST_JOB, what, false) {
+        let job = match lucem_app_api::data::jobs::start(HIST_JOB, what, false) {
             Ok(j) => j,
             Err(e) => return self.hist_report(false, format!("Wait: {e}"), cx),
         };
@@ -684,7 +684,7 @@ impl HistStore for Store {
                             }
                         }
                         let rect = [m.origin[0], m.origin[1], m.width as f64 * m.ds, m.height as f64 * m.ds];
-                        let layer = ClassMap { rect, width: m.width, height: m.height, ds: m.ds, map: m.map.clone(), classes: m.classes.clone(), areas: m.areas.clone(), image: lucem_view::bgra_image(m.width, m.height, bgra) };
+                        let layer = ClassMap { rect, width: m.width, height: m.height, ds: m.ds, map: m.map.clone(), classes: m.classes.clone(), areas: m.areas.clone(), image: lucem_app_api::view::bgra_image(m.width, m.height, bgra) };
                         self.objects.class_maps.insert(image.clone(), layer);
                         self.plugins.hist_mut().pixel_classifier = Some(classifier.clone());
                         self.objects.show_maps = true;
@@ -696,12 +696,12 @@ impl HistStore for Store {
                         for (i, &v) in d.map.values.iter().enumerate() {
                             if v > 0.0 {
                                 let t = v / d.max;
-                                let [r, g, b] = lucem_view::ColormapLut::Inferno.sample_rgb(t);
+                                let [r, g, b] = lucem_app_api::view::ColormapLut::Inferno.sample_rgb(t);
                                 bgra[i * 4..i * 4 + 4].copy_from_slice(&[b, g, r, (90.0 + 120.0 * t) as u8]);
                             }
                         }
                         let rect = [d.map.origin[0], d.map.origin[1], d.map.width as f64 * d.map.ds, d.map.height as f64 * d.map.ds];
-                        self.objects.density_maps.insert(image.clone(), DensityLayer { rect, max: d.max, label: d.label.clone(), image: lucem_view::bgra_image(d.map.width, d.map.height, bgra) });
+                        self.objects.density_maps.insert(image.clone(), DensityLayer { rect, max: d.max, label: d.label.clone(), image: lucem_app_api::view::bgra_image(d.map.width, d.map.height, bgra) });
                         self.objects.show_maps = true;
                     }
                 }
@@ -767,7 +767,7 @@ impl HistStore for Store {
             StainChoice::HE => ("Hematoxylin".to_string(), "Eosin".to_string()),
             _ => ("Hematoxylin".to_string(), "DAB".to_string()),
         };
-        let job = match lucem_views::data::jobs::start(HIST_JOB, "Fitting the stains", false) {
+        let job = match lucem_app_api::data::jobs::start(HIST_JOB, "Fitting the stains", false) {
             Ok(j) => j,
             Err(e) => return self.hist_report(false, format!("Wait: {e}"), cx),
         };
@@ -925,11 +925,11 @@ impl HistStore for Store {
             return self.hist_report(false, "Find cells or superpixels first: there is nothing to export", cx);
         }
         let folder = self.folder();
-        let image_path = lucem_views::domain::project::ProjectDoc::resolve(&img.path, folder.as_deref());
+        let image_path = lucem_app_api::domain::project::ProjectDoc::resolve(&img.path, folder.as_deref());
         let fallback = folder.clone().or_else(|| std::env::current_dir().ok()).unwrap_or_default().join("analysis");
         let hier = self.hierarchy(&img.id);
         let cell_regions = hier.object_parent.clone();
-        let tile_h = lucem_views::domain::hierarchy::Hierarchy::build(self.doc.annotations_of(&img.id), &tiles);
+        let tile_h = lucem_app_api::domain::hierarchy::Hierarchy::build(self.doc.annotations_of(&img.id), &tiles);
         let tile_regions = tile_h.object_parent.clone();
         let regions: Vec<(String, String, Vec<[f64; 2]>)> = self.doc.annotations_of(&img.id).filter(|a| a.shape.is_region()).map(|a| (a.id.clone(), a.class.clone(), a.shape.outline())).collect();
         self.hist_record(lucem_histology::session::Action::Export, cx);
@@ -939,7 +939,7 @@ impl HistStore for Store {
             "session": self.plugins.hist_mut().session,
             "pipeline": self.doc.graph,
         });
-        let job = match lucem_views::data::jobs::start("export", "Exporting", false) {
+        let job = match lucem_app_api::data::jobs::start("export", "Exporting", false) {
             Ok(j) => j,
             Err(e) => return self.hist_report(false, format!("Wait: {e}"), cx),
         };
@@ -969,7 +969,7 @@ impl HistStore for Store {
             let r = task.await;
             let _ = this.update(cx, |s, cx| {
                 match r {
-                    Ok((store, c, t)) => s.hist_report(true, format!("{c} cells, {t} tiles → {} (labels, Parquet tables, GeoParquet shapes, provenance)", lucem_views::domain::paths::short_path(&store)), cx),
+                    Ok((store, c, t)) => s.hist_report(true, format!("{c} cells, {t} tiles → {} (labels, Parquet tables, GeoParquet shapes, provenance)", lucem_app_api::domain::paths::short_path(&store)), cx),
                     Err(e) => s.hist_report(false, format!("Export failed: {e}"), cx),
                 }
                 cx.notify();
@@ -1078,7 +1078,7 @@ impl HistStore for Store {
             let mut labels = vec![0u8; w * h];
             for (k, class) in classes.iter().enumerate() {
                 let list: Vec<&Annotation> = training.iter().filter(|a| &a.class == class || matches!(a.shape, Shape::Stroke { erase: true, .. })).collect();
-                let m = lucem_views::domain::annotation::rasterize(&list, Some(class), x, y, w, h, ds);
+                let m = lucem_app_api::domain::annotation::rasterize(&list, Some(class), x, y, w, h, ds);
                 for (l, v) in labels.iter_mut().zip(m) {
                     if v != 0 {
                         *l = k as u8 + 1;
@@ -1164,7 +1164,7 @@ fn union_bounds(outlines: impl Iterator<Item = Vec<[f64; 2]>>) -> Option<(f64, f
 /// Analyze Region LOD summaries without downloading 10k–1M full polygons to the browser.
 #[cfg(target_family = "wasm")]
 async fn server_objects_sample(
-    link: &lucem_views::data::remote::PageLink,
+    link: &lucem_app_api::data::remote::PageLink,
     path: &str,
     kind: &str,
     limit: usize,

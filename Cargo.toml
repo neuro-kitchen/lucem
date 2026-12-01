@@ -30,6 +30,7 @@ members = [
     # plugin) and the command line (with its MCP server)
     "apps/desktop/view",
     "apps/desktop/viewmodels",
+    "apps/desktop/api",
     "apps/desktop/views",
     "apps/desktop/app",
     "apps/desktop/web",
@@ -71,6 +72,7 @@ lucem-view = { path = "apps/desktop/view", version = "0.0.6" }
 # cargo, as cargo-deny's, refuses a member turning off defaults the workspace turned on)
 lucem-mcp = { path = "apps/cli/mcp" }
 lucem-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.6" }
+lucem-app-api = { path = "apps/desktop/api", version = "0.0.6" }
 lucem-views = { path = "apps/desktop/views", version = "0.0.6" }
 lucem-app-hist = { path = "apps/desktop/plugins/histology", version = "0.0.6" }
 lucem-py-core = { path = "packages/python/bindings/lucem-py-core", default-features = false }

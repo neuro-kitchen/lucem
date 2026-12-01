@@ -5,6 +5,5 @@ pub mod color_wheel;
 pub mod container;
 pub mod op_gallery;
 pub mod param_editor;
-pub mod scrub_input;
-pub mod theme;
-pub mod widgets;
+/// The UI kit: lucem-app-api's (the screens and the plugins share it).
+pub use lucem_app_api::ui::{scrub_input, theme, widgets};

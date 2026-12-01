@@ -44,13 +44,8 @@ pub struct Category {
     pub items: Vec<Item>,
 }
 
-/// A domain plugin tab contributed to the Pipeline menu bar (placed right after `Process`).
-#[derive(Debug, Clone, Copy)]
-pub struct PluginTab {
-    pub id: &'static str,
-    pub title: &'static str,
-    pub provider: &'static str,
-}
+/// A domain plugin tab contributed to the Pipeline menu bar: lucem-app-api's.
+pub use lucem_app_api::plugin::PluginTab;
 
 /// Active domain plugin tabs contributed to the Pipeline menu bar.
 pub fn plugin_tabs() -> Vec<PluginTab> {

@@ -65,8 +65,4 @@ forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 [rules]
 # Dependencies against the rules that exist today, each with why and the step that drops it; the
 # check fails if one is added without being listed here, or if one listed no longer happens.
-exceptions = [
-    { crate = "lucem-app-hist", depends_on = "lucem-view", why = "the plugin uses the desktop's crates; B7 gives it lucem-app-api" },
-    { crate = "lucem-app-hist", depends_on = "lucem-viewmodels", why = "the plugin uses the desktop's crates; B7 gives it lucem-app-api" },
-    { crate = "lucem-app-hist", depends_on = "lucem-views", why = "the plugin uses the desktop's crates; B7 gives it lucem-app-api" },
-]
+exceptions = []

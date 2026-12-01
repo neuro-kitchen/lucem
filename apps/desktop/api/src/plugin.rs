@@ -9,7 +9,8 @@
 //! | [`ViewPlugin::pipeline_tabs`] | its tab in the Pipeline workspace's menu bar | Histology |
 //! | [`ViewPlugin::panel`], [`ViewPlugin::panel_body`] | its panel on Explore's rail | Histology |
 //!
-//! The binaries register them ([`register`]) with the view-models' plugins, before the app starts.
+//! A plugin registers both sides before the app starts: its views ([`register`]) and its state
+//! and steps ([`register_app`]).
 
 use std::sync::{Arc, OnceLock};
 
@@ -18,9 +19,16 @@ use gpui_kit::{AnyElement, App, Entity};
 use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
 
 use crate::data::store::Store;
-use crate::screens::pipeline::catalog::PluginTab;
 
-pub use lucem_viewmodels::plugin::{AppPlugin, PluginState, Step};
+pub use lucem_viewmodels::plugin::{AppPlugin, PluginState, Step, register as register_app};
+
+/// A domain plugin tab contributed to the Pipeline menu bar (placed right after `Process`).
+#[derive(Debug, Clone, Copy)]
+pub struct PluginTab {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub provider: &'static str,
+}
 
 /// A panel a plugin puts on Explore's rail.
 #[derive(Debug, Clone, Copy)]
