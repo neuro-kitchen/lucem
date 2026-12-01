@@ -19,10 +19,11 @@ lucem hist stains | tissue | cells <image> …
                                        Histology: stain vectors, tissue, cells
 lucem session run <session.json> <image>... [--out DIR] [--runtime NAME]
                                        Run an analysis saved by the app on many images
-lucem serve [--data DIR] [--bind ADDR] …
-                                       Serve the images under DIR to enrolled clients
-lucem clients enroll | list | revoke   Who may connect to `serve`
-lucem fetch <host:port> …              List a server's images, or read a tile of one
+lucem runtime [--data DIR] [--bind ADDR] …
+                                       Serve DIR's images and compute to paired computers and pages
+lucem runtime-pair | runtime-clients   Pairing codes; who is paired (revoke)
+lucem pair <url> <code> --certificate HEX
+                                       Pair this computer with a runtime
 ```
 
 `--runtime` (or `LUCEM_RUNTIME`) chooses `cuda`, `wgpu` or `cpu`; by default the first usable.

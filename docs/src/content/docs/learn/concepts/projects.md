@@ -13,7 +13,8 @@ A project is a folder. Every part is a plain file you can read, diff and share:
 | `pipeline.json` | The processing graph | You change the Pipeline |
 | `session.json` | The analysis steps run, with their settings | A histology step runs |
 | `layout.json` | The views of each workspace | You add, close or arrange views |
-| `histology/` | Histology settings, and each image's cells and tiles (`<image>.objects.json.gz`) | A histology step runs |
+| `histology/` | Histology settings | A histology step runs |
+| `objects/` | Each image's cells and tiles (`<image>.objects.parquet`, GeoParquet) | Objects are found, edited or removed |
 
 Image paths inside the project folder are stored relative to it, so the folder can move. Images
 are never copied into the project.

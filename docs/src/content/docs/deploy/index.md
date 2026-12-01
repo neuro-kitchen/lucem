@@ -5,14 +5,16 @@ sidebar:
   order: 0
 ---
 
-`lucem serve` gives enrolled clients tiles of the images under a data folder, over QUIC with TLS 1.3
-on UDP port 50051. The same image runs `lucem run` (a pipeline over a whole image) and `lucem doctor`.
+`lucem runtime` serves a data folder through kitchen's runtime API: WebTransport on UDP port 4443,
+and Connect, gRPC and the page on TCP 4443. Paired computers (the desktop app) and pages view its
+images, and it computes for them: pipelines on tiles, histology, whole-image runs. The same image
+runs `lucem run` (a pipeline over a whole image) and `lucem doctor`.
 
 | File | What it is |
 |---|---|
 | `Containerfile` | The image: the `lucem` command line on Debian slim, run as a non-root user |
 | `.containerignore` | Keeps build output, data and notes out of the build context |
-| `lucem-serve.container` | A Podman Quadlet: the server as a systemd service |
+| `lucem-runtime.container` | A Podman Quadlet: the runtime as a systemd service |
 | `smoke-test.sh` | Checks an image end to end |
 
 ## Build
@@ -29,7 +31,7 @@ differ only in the system libraries each GPU needs:
 From the repository root:
 
 ```bash
-podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target nvidia -t lucem-serve:nvidia .
+podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target nvidia -t lucem-runtime:nvidia .
 ```
 
 ## Smoke test
@@ -43,68 +45,55 @@ deploy/smoke-test.sh --target cpu --no-build
 
 ```bash
 mkdir -p ~/lucem-data
-podman run --rm -p 50051:50051/udp --device nvidia.com/gpu=all --security-opt=label=disable \
+podman run --rm --name lucem-runtime -p 4443:4443/udp -p 4443:4443/tcp \
+  --device nvidia.com/gpu=all --security-opt=label=disable \
   --userns=keep-id:uid=10001,gid=10001 --read-only --cap-drop=all --security-opt=no-new-privileges \
-  --pids-limit=1024 -v ~/lucem-data:/data:Z -v lucem-cache:/home/lucem/.cache lucem-serve:nvidia \
-  serve --bind 0.0.0.0:50051 --name $(hostname) --max-clients 8
+  --pids-limit=1024 -v ~/lucem-data:/data:Z -v lucem-cache:/home/lucem/.cache lucem-runtime:nvidia \
+  runtime --data /data --bind 0.0.0.0:4443 --name $(hostname) --web /usr/share/lucem/web
 ```
 
+On start it prints its WebTransport URL, its Connect URL and its certificate's SHA-256.
+
 A pipeline over a whole image (`spec.json` is described in `domain/lucem-operations/src/spec.rs`; it is
-written next to the output as a record). When the server is running on the same folder, mount it
-with `:z` in both (shared SELinux label): `:Z` gives the folder to one container only, and each new
-container would take it from the others (the server then cannot read its client registry).
+written next to the output as a record). When the runtime is running on the same folder, mount it
+with `:z` in both (shared SELinux label): `:Z` gives the folder to one container only.
 
 ```bash
 podman run --rm --device nvidia.com/gpu=all --security-opt=label=disable --userns=keep-id:uid=10001,gid=10001 \
-  -v ~/lucem-data:/data:z lucem-serve:nvidia run /data/spec.json /data/slide.ome.zarr /data/mask.ome.zarr
+  -v ~/lucem-data:/data:z lucem-runtime:nvidia run /data/spec.json /data/slide.ome.zarr /data/mask.ome.zarr
 ```
-
-## The app in your browser
-
-The image serves the app as a page too (port 8443, TCP for the page and UDP for WebTransport).
-With the defaults of the image:
-
-```bash
-podman run --rm -p 8443:8443/tcp -p 8443:8443/udp -p 50051:50051/udp --device nvidia.com/gpu=all \
-  --security-opt=label=disable -v ~/lucem-data:/data:Z ghcr.io/neuro-kitchen/lucem:latest
-```
-
-To sign a browser in, ask for a code on your terminal (never in the log):
-
-```bash
-podman exec -it <container> lucem clients pair
-```
-
-It shows the code and a sign-in link (`http://localhost:8443/#pair=…`); open the link and the
-page pairs itself. It lists the server's images (and the samples), reads their tiles over WebTransport
-(WebSocket where a browser has none), and runs processing steps and histology on the server's
-GPU: the page only draws. On another computer, put the server behind HTTPS (a reverse proxy) and
-open its address; the page asks for the pairing code instead.
 
 ## Who can connect
 
-Only clients the server has enrolled. The server keeps its own small certificate authority in
-`/data/.lucem-auth` (mode 0700; its key 0600).
+Only computers and pages that paired with a one-time code. Codes exist only when asked for, and
+never reach the log. A code works once, for 10 minutes; it never crosses the network (SPAKE2). The
+runtime keeps its authority and the paired clients in `/data/.lucem/authority`: back it up.
 
 ```bash
-(umask 077; podman exec lucem-serve lucem clients enroll alice --out - > alice.pem)
-podman exec lucem-serve lucem clients list
-podman exec lucem-serve lucem clients revoke alice      # refused from its next connection on
+podman exec lucem-runtime lucem runtime-pair --data /data            # a code
+podman exec lucem-runtime lucem runtime-pair --data /data --page URL # a code, and the page's sign-in link
+podman exec lucem-runtime lucem runtime-clients --data /data         # who is paired
+podman exec lucem-runtime lucem runtime-clients --data /data revoke alice
 ```
 
-Hand the file over privately: it holds the client's private key. Back up `/data/.lucem-auth`. Clients
-open only images under `/data`: hidden folders, links out of it and anything that is not an image are
-refused. Clients are read-only.
+A computer pairs with the URL and certificate the runtime printed; the desktop app then lists its
+images under `lucem://host:4443/…`:
 
 ```bash
-lucem fetch <server-ip>:50051 --identity alice.pem --server-name <name> --open slide.ome.zarr
+lucem pair https://<server>:4443/kitchen <code> --certificate <sha-256 hex>
 ```
+
+A page served by the runtime (`--web`) signs in with a code once and keeps a token. Off loopback,
+the TCP side uses TLS from the runtime's own authority, which browsers do not trust: give the page
+a real certificate with a proxy in front (`tailscale serve`, or a reverse proxy on the lab network),
+or reach it through `ssh -L 4443:localhost:4443 node` and open `http://localhost:4443` (a browser
+counts localhost as secure).
 
 ## Hardening
 
 The image runs as a non-root user (uid 10001). The service file adds a read-only root, no Linux
 capabilities, no privilege gain and a process cap. Open the port only to the network that needs it, or
-reach the server through a VPN.
+reach the runtime through a VPN.
 
 ## GPU
 

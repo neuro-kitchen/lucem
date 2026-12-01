@@ -1,4 +1,4 @@
-//! Command-line interface of lucem: run pipelines over images, check devices, serve images.
+//! Command-line interface of lucem: run pipelines over images, check devices, serve a folder's runtime.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -10,7 +10,6 @@ use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
 use lucem_io::Pyramid;
 use lucem_operations::PipelineSpec;
-use lucem_stream::{client_config_with, server_config_with_clients, Authority, ClientIdentity, Permission, ServeOptions, Server, ServerIdentity, ServerTrust, Session};
 
 const USAGE: &str = "lucem — GPU image analysis
 
@@ -27,30 +26,20 @@ USAGE
                                          Ratio and speed of zstd, LZ4 and Pcodec on its tiles
   lucem sample <output.ome.zarr> [--size N] [--depth N]
                                          Write a synthetic image (a volume with --depth)
-  lucem serve [--data DIR] [--bind ADDR] [--name HOST]... [--max-clients N] [--allow-anonymous]
-              [--web DIST [--web-bind ADDR] [--web-plain-http] [--web-cache-mib N (512)] [--samples DIR] [--runtime wgpu|cuda|cpu]]
-              [--memory SIZE] [--pair] [--certificate FILE --private-key FILE]
-                                         Serve the images under DIR to enrolled clients
-                                         (--pair: show a pairing code on the terminal at start;
-                                         never in a log: with no terminal, how to get one)
-  lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME]
+  lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME] [--pair]
                                          Serve lucem's runtime for DIR (kitchen's runtime API:
                                          WebTransport, Connect on TCP): its ops and scripts, runs
-                                         and results kept in DIR/.lucem; shows a pairing code
-  lucem clients pair [--control] [--out FILE] [--page URL]  (--auth DIR)
-                                         A one-time code to pair a computer or a browser (10
-                                         minutes), shown on the terminal (--out: a file only you
-                                         can read); --page (or LUCEM_PAGE_URL): the page's
-                                         sign-in link too
-  lucem clients codes [--cancel ID|all]                  (--auth DIR)
-                                         The live pairing codes (no secrets); cancel them
-  lucem clients enroll <name> [--control] --out FILE|-   (--auth DIR)
-  lucem clients list | revoke <name>                     (--auth DIR)
-                                         Who may connect to `serve`
-  lucem pair <host:port> <code> [--name NAME] [--out FILE]
-                                         Pair this computer with a server (its key is made here)
-  lucem fetch <host:port> --identity FILE --server-name NAME [--open PATH]
-                                         List a server's images, or read a tile of one
+                                         and results kept in DIR/.lucem; shows a pairing code on
+                                         a terminal (--pair: also without one)
+  lucem runtime-pair [--data DIR] [--page URL]
+                                         A new one-time code for the runtime serving DIR (a
+                                         running one accepts it at once); --page: the link too
+  lucem runtime-clients [--data DIR] [list | revoke NAME]
+                                         Who is paired with the runtime serving DIR; revoke one
+  lucem pair <url> <code> --certificate HEX [--name NAME]
+                                         Pair this computer with a `lucem runtime` (the URL,
+                                         certificate and code it prints); the app then lists
+                                         its images (lucem://host:port/…)
   lucem hist stains | tissue | cells <image> …
                                          Histology: stain vectors, tissue, cells (lucem hist)
   lucem plugins [list | install <stardist|instanseg|sam|all> [--version V]]
@@ -68,13 +57,12 @@ mod hist;
 mod ops;
 mod plugins;
 mod session;
-mod web;
 
 fn main() -> ExitCode {
     lucem_core::init();
     lucem_ml::legacy::adopt();
-    // RUST_LOG when set; else warnings, and who connects to a server (lucem_stream's info)
-    let filter = std::env::var("RUST_LOG").ok().filter(|f| !f.trim().is_empty()).unwrap_or_else(|| "warn,lucem_stream=info".into());
+    // RUST_LOG when set; else warnings, and who connects to the runtime (kitchen_server's info)
+    let filter = std::env::var("RUST_LOG").ok().filter(|f| !f.trim().is_empty()).unwrap_or_else(|| "warn,kitchen_server=info".into());
     let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -155,10 +143,9 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "sample" => sample(args),
         "samples" => samples(args),
         "bench-codecs" => bench_codecs(args),
-        "serve" => serve(args),
         "runtime" => serve_runtime(args),
-        "clients" => clients(args),
-        "fetch" => fetch(args),
+        "runtime-pair" => runtime_pair(args),
+        "runtime-clients" => runtime_clients(args),
         "pair" => pair(args),
         "hist" => hist::hist(args),
         "plugins" => plugins::run(args.rest),
@@ -295,8 +282,43 @@ fn sample(mut args: Args) -> Result<(), String> {
     Ok(())
 }
 
-fn auth_dir(args: &mut Args) -> Result<PathBuf, String> {
-    Ok(args.take_value("--auth")?.map(PathBuf::from).or_else(|| std::env::var_os("LUCEM_SERVE_AUTH_DIR").map(PathBuf::from)).unwrap_or_else(|| PathBuf::from(".lucem-auth")))
+/// A new one-time pairing code for the runtime of a folder (its authority in `.lucem/`).
+fn runtime_pair(mut args: Args) -> Result<(), String> {
+    let data = PathBuf::from(args.take_value("--data")?.unwrap_or_else(|| ".".into()));
+    let page = args.take_value("--page")?;
+    let authority = lucem_runtime::serve::authority(&data)?;
+    let code = lucem_runtime::serve::pairing_code(&authority)?;
+    eprintln!("pairing code {code} (once, {} minutes)", kitchen_network_minutes());
+    if let Some(page) = page {
+        eprintln!("open         {}/#pair={code}", page.trim_end_matches('/'));
+    }
+    Ok(())
+}
+
+/// The computers and pages paired with the runtime of a folder: list them, or revoke one.
+fn runtime_clients(mut args: Args) -> Result<(), String> {
+    let data = PathBuf::from(args.take_value("--data")?.unwrap_or_else(|| ".".into()));
+    let authority = lucem_runtime::serve::authority(&data)?;
+    let rest = std::mem::take(&mut args.rest);
+    match rest.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        [] | ["list"] => {
+            for c in authority.clients().map_err(|e| e.to_string())? {
+                let state = if c.revoked_unix.is_some() { "revoked" } else { "active" };
+                println!("{}\t{:?}\t{state}", c.name, c.permission);
+            }
+            Ok(())
+        }
+        ["revoke", name] => {
+            authority.revoke(name).map_err(|e| e.to_string())?;
+            eprintln!("revoked {name}: refused from its next connection on");
+            Ok(())
+        }
+        _ => Err("lucem runtime-clients [--data DIR] [list | revoke NAME]".into()),
+    }
+}
+
+fn kitchen_network_minutes() -> u64 {
+    10
 }
 
 /// Serves lucem's runtime for a folder (kitchen-server): the runtime API over WebTransport, and
@@ -306,6 +328,7 @@ fn serve_runtime(mut args: Args) -> Result<(), String> {
     let bind: std::net::SocketAddr = args.take_value("--bind")?.unwrap_or_else(|| "127.0.0.1:4443".into()).parse().map_err(|e| format!("--bind: {e}"))?;
     let names = args.take_values("--name")?;
     let web_root = args.take_value("--web")?.map(PathBuf::from);
+    let pair = args.take_flag("--pair");
     let workers = args.take_value("--workers")?.map(|w| w.parse::<usize>().map_err(|e| format!("--workers: {e}"))).transpose()?.unwrap_or(1);
     let target = match args.take_value("--runtime")? {
         Some(r) => ComputeTarget::parse(&r).and_then(ComputeTarget::checked).map_err(|e| e.to_string())?,
@@ -324,9 +347,13 @@ fn serve_runtime(mut args: Args) -> Result<(), String> {
             eprintln!("  connect      {http}");
         }
         eprintln!("  certificate  {}", server.serve_info().certificate_sha256.iter().map(|b| format!("{b:02x}")).collect::<String>());
-        // A code is a secret: on the terminal only, never in a log
-        if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
-            eprintln!("  pairing code {} (once)", lucem_runtime::serve::pairing_code(&authority)?);
+        // A code is a secret: on the terminal only, unless asked (--pair); it works once
+        if pair || std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+            let code = lucem_runtime::serve::pairing_code(&authority)?;
+            eprintln!("  pairing code {code} (once)");
+            if let Some(http) = server.http_url(&host).map_err(|e| e.to_string())? {
+                eprintln!("  open         {http}/#pair={code}");
+            }
         }
         server.run().await;
         Ok::<_, String>(())
@@ -344,256 +371,14 @@ fn runtime() -> Result<tokio::runtime::Runtime, String> {
     tokio::runtime::Runtime::new().map_err(|e| e.to_string())
 }
 
-fn serve(mut args: Args) -> Result<(), String> {
-    let dir = auth_dir(&mut args)?;
-    let data = args.take_value("--data")?.or_else(|| std::env::var("LUCEM_SERVE_DATA").ok()).unwrap_or_else(|| ".".into());
-    let bind = args.take_value("--bind")?.unwrap_or_else(|| "127.0.0.1:50051".into());
-    let mut names = args.take_values("--name")?;
-    names.insert(0, "localhost".into());
-    let max = args.number("--max-clients")?.unwrap_or(lucem_stream::DEFAULT_MAX_CONNECTIONS);
-    let anonymous = args.take_flag("--allow-anonymous");
-    let pair_now = args.take_flag("--pair");
-    let certificate = args.take_value("--certificate")?;
-    let key = args.take_value("--private-key")?;
-    // Browser pages: their files, WebTransport (UDP) and a WebSocket fallback on one port
-    let web_root = args.take_value("--web")?;
-    let web_bind = args.take_value("--web-bind")?.unwrap_or_else(|| "127.0.0.1:8443".into());
-    let web_plain = args.take_flag("--web-plain-http");
-    let tile_cache_mib = args.number("--web-cache-mib")?.unwrap_or(lucem_stream::web::DEFAULT_TILE_CACHE_MIB);
-    // The app's samples for pages (`lucem samples <dir>`): opened as files, never generated there
-    let samples_dir = args.take_value("--samples")?.map(PathBuf::from);
-    let runtime_name = args.take_value("--runtime")?;
-    if let Some(mem) = args.take_value("--memory")? {
-        let bytes = lucem_core::memory::parse_bytes(&mem).ok_or_else(|| format!("--memory {mem:?} is not a size like 4GiB or 512MiB"))?;
-        lucem_core::memory::set_ram_memory_limit(Some(bytes as usize));
-    }
-    args.positional(0)?;
-    let web_files = match (&certificate, &key) {
-        (Some(c), Some(k)) => Some(ServerIdentity::Files { certificate_chain: c.into(), private_key: k.into() }),
-        _ => None,
-    };
-    let pair_names = names.clone();
-    let identity = match (certificate, key) {
-        (Some(c), Some(k)) => ServerIdentity::Files { certificate_chain: c.into(), private_key: k.into() },
-        (None, None) => ServerIdentity::SelfSigned { names },
-        _ => return Err("--certificate and --private-key go together".into()),
-    };
-    let addr = bind.parse().map_err(|e| format!("--bind {bind}: {e}"))?;
-    let authority = Arc::new(Authority::open_or_create(&dir).map_err(|e| e.to_string())?);
-    let tls = server_config_with_clients(&authority, &identity, anonymous).map_err(|e| e.to_string())?;
-    // No pairing code unless asked for: a code is a secret, and one made at every start would be
-    // a live secret nobody asked for. `--pair` shows one on the terminal, and only there: with no
-    // terminal (a container) the server says how to get one (`lucem clients pair` on a terminal),
-    // so no code, nor the page link carrying one, ever reaches a log
-    let terminal = Terminal::open().ok();
-    runtime()?.block_on(async move {
-        let plugins: Vec<Arc<dyn lucem_stream::plugin::ServerPlugin>> = vec![Arc::new(HistPlugin::default()), Arc::new(web::PipelinePlugin::default())];
-        let web = match web_root.as_deref().map(PathBuf::from) {
-            None => None,
-            Some(root) => {
-                let web_addr: std::net::SocketAddr = web_bind.parse().map_err(|e| format!("--web-bind {web_bind}: {e}"))?;
-                // Pipelines on the tiles pages ask for, on this server's device (pages only draw)
-                let target = lucem_mcp::work::target(runtime_name.as_deref())?;
-                let (processor, runtime) = match lucem_runtime::tiles::PipelineTiles::open(target) {
-                    Ok(p) => {
-                        let name = p.runtime().to_string();
-                        (Some(Arc::new(web::Tiles(p)) as Arc<dyn lucem_stream::engine::TileProcessor>), name)
-                    }
-                    Err(e) => {
-                        eprintln!("pages: no processing on this server ({e})");
-                        (None, String::new())
-                    }
-                };
-                let tls = match (web_files, web_plain) {
-                    (Some(identity), _) => lucem_stream::WebTls::Files(identity),
-                    (None, true) => lucem_stream::WebTls::PlainOffLoopback,
-                    (None, false) if web_addr.ip().is_loopback() => lucem_stream::WebTls::Plain,
-                    (None, false) => lucem_stream::WebTls::Authority,
-                };
-                let options = lucem_stream::WebOptions { bind: web_addr, web_root: Some(root), tls, names: pair_names.clone(), server_name: computer_name(), runtime, samples: samples_dir, tile_cache_mib };
-                let server = lucem_stream::WebServer::bind(options, authority.clone(), Path::new(&data), plugins.clone(), processor).await.map_err(|e| format!("--web: {e}"))?;
-                let scheme = if server.is_tls() { "https" } else { "http" };
-                let at = server.local_addr().map_err(|e| e.to_string())?;
-                eprintln!("pages: {scheme}://{at}/ (WebTransport on UDP {}, a WebSocket where UDP is blocked)", at.port());
-                Some(server)
-            }
-        };
-        let server = Server::bind(addr, tls.config).map_err(|e| e.to_string())?.with_authority(authority.clone()).with_anonymous(anonymous).with_names(pair_names).with_max_connections(max).with_plugins(plugins);
-        eprintln!("serving {data} on {addr} to paired computers");
-        // The page's link carries a one-time code after `#` (never sent to the server, so never in
-        // a log of it): opening it signs the browser in, nothing to type. Made when there is a
-        // terminal to show it on, or when asked for (--pair)
-        let page_link = web.as_ref().and_then(|w| w.local_addr().ok().map(|a| (w.is_tls(), a)));
-        if (pair_now || page_link.is_some()) && terminal.is_none() {
-            eprintln!("pair a computer or a browser: `lucem clients pair` on a terminal (in a container: podman exec -it <container> lucem clients pair): the code and the page's sign-in link are shown there, never in a log");
-        } else if pair_now || page_link.is_some() {
-            let code = authority.new_pairing_code(Permission::Read).map_err(|e| e.to_string())?;
-            let minutes = lucem_stream::pairing::CODE_MINUTES;
-            let mut text = format!("pair a computer (read only, {minutes} minutes, once): {addr}  code {}\n  or: lucem pair {addr} {}", code.display(), code.display());
-            if let Some((tls, at)) = page_link {
-                let host = if at.ip().is_loopback() || at.ip().is_unspecified() { format!("localhost:{}", at.port()) } else { at.to_string() };
-                text.push_str(&format!("\nopen the page (signs this browser in, once, {minutes} minutes): {}://{host}/#pair={}", if tls { "https" } else { "http" }, code.display()));
-            }
-            if let Some(mut t) = terminal {
-                t.show(&text)?;
-            }
-        } else {
-            eprintln!("pair a computer or a browser: `lucem clients pair` (in a container: podman exec -it <container> lucem clients pair)");
-        }
-        let pages = async move {
-            match web {
-                Some(w) => w.run().await,
-                None => std::future::pending().await,
-            }
-        };
-        tokio::select! {
-            r = server.run(ServeOptions { data: PathBuf::from(&data) }) => r.map_err(|e| e.to_string()),
-            _ = pages => Ok(()),
-            _ = shutdown() => { Ok(()) }
-        }
-    })
-}
-
-/// SIGINT or SIGTERM (podman stop, systemd).
-async fn shutdown() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{signal, SignalKind};
-        if let Ok(mut term) = signal(SignalKind::terminate()) {
-            tokio::select! {
-                _ = term.recv() => {}
-                _ = tokio::signal::ctrl_c() => {}
-            }
-            return;
-        }
-    }
-    let _ = tokio::signal::ctrl_c().await;
-}
-
-fn clients(mut args: Args) -> Result<(), String> {
-    let dir = auth_dir(&mut args)?;
-    let authority = Authority::open_or_create(&dir).map_err(|e| e.to_string())?;
-    if args.rest.is_empty() {
-        return Err(USAGE.into());
-    }
-    let what = args.rest.remove(0);
-    match what.as_str() {
-        "pair" => {
-            let permission = if args.take_flag("--control") { Permission::Control } else { Permission::Read };
-            let out = args.take_value("--out")?;
-            // The page's address, for its sign-in link (`<page>/#pair=<code>`): a container sets
-            // LUCEM_PAGE_URL to where its page is published
-            let page = args.take_value("--page")?.or_else(|| std::env::var("LUCEM_PAGE_URL").ok()).filter(|p| !p.trim().is_empty());
-            args.positional(0)?;
-            // Shown on the terminal itself, never on standard output: a redirect, a pipe or a log
-            // never holds it. A script takes it from a file only its owner can read (`--out`).
-            let mut terminal = if out.is_some() { None } else { Some(Terminal::open().map_err(|e| format!("{e}; or pass --out FILE for a script (written readable by you only)"))?) };
-            let code = authority.new_pairing_code(permission).map_err(|e| e.to_string())?;
-            match (&mut terminal, &out) {
-                (Some(t), _) => {
-                    let mut text = code.display();
-                    if let Some(page) = &page {
-                        text.push_str(&format!("\n  or open the page (signs this browser in, once): {}/#pair={}", page.trim_end_matches('/'), code.display()));
-                    }
-                    t.show(&text)?
-                }
-                (None, Some(path)) => {
-                    lucem_stream::pairing::save_code(Path::new(path), &code).map_err(|e| format!("{path}: {e}"))?;
-                    eprintln!("wrote the code to {path} (readable by you only; remove it once used)");
-                }
-                (None, None) => unreachable!("no terminal is only taken with --out"),
-            }
-            eprintln!("works once, for {} minutes ({permission}); a running `lucem serve` accepts it at once; `lucem clients codes --cancel {}` cancels it", lucem_stream::pairing::CODE_MINUTES, code.id);
-            Ok(())
-        }
-        "codes" => {
-            let cancel = args.take_value("--cancel")?;
-            args.positional(0)?;
-            match cancel.as_deref() {
-                Some(which) => {
-                    let n = authority.cancel_pairing_codes(if which == "all" { None } else { Some(which) }).map_err(|e| e.to_string())?;
-                    if n == 0 && which != "all" {
-                        return Err(format!("no live pairing code {which:?} (see lucem clients codes)"));
-                    }
-                    eprintln!("cancelled {n} pairing code(s)");
-                }
-                None => {
-                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-                    let codes = authority.pairing_codes().map_err(|e| e.to_string())?;
-                    if codes.is_empty() {
-                        eprintln!("no live pairing codes");
-                    }
-                    for c in codes {
-                        println!("{}  {}  {} min left  {} tries left", c.id, c.permission, c.expires_unix.saturating_sub(now).div_ceil(60), c.tries_left);
-                    }
-                }
-            }
-            Ok(())
-        }
-        "enroll" => {
-            let permission = if args.take_flag("--control") { Permission::Control } else { Permission::Read };
-            let out = args.take_value("--out")?.ok_or("--out FILE (or - for standard output) is required")?;
-            let a = args.positional(1)?;
-            let e = authority.enroll(&a[0], permission).map_err(|e| e.to_string())?;
-            if out == "-" {
-                use std::io::Write as _;
-                std::io::stdout().write_all(e.pem.as_bytes()).map_err(|e| e.to_string())?;
-            } else {
-                e.write(Path::new(&out)).map_err(|e| e.to_string())?;
-                eprintln!("enrolled {} ({out}: hand it over privately, it holds the client's key)", a[0]);
-            }
-            Ok(())
-        }
-        "list" => {
-            args.positional(0)?;
-            for c in authority.clients().map_err(|e| e.to_string())? {
-                println!("{} {:?}{}", c.name, c.permission, if c.active() { "" } else { " (revoked)" });
-            }
-            Ok(())
-        }
-        "revoke" => {
-            let a = args.positional(1)?;
-            authority.revoke(&a[0]).map_err(|e| e.to_string())?;
-            eprintln!("revoked {}", a[0]);
-            Ok(())
-        }
-        other => Err(format!("unknown clients command {other:?}")),
-    }
-}
-
-/// The terminal itself (`/dev/tty`; `CONOUT$` on Windows), where pairing codes are shown: what
-/// is written there is never in a redirect, a pipe or a service's log.
-struct Terminal(std::fs::File);
-
-impl Terminal {
-    fn open() -> Result<Self, String> {
-        let path = if cfg!(windows) { "CONOUT$" } else { "/dev/tty" };
-        std::fs::OpenOptions::new().write(true).open(path).map(Terminal).map_err(|_| "a pairing code is shown only on a terminal, and there is none here (in a container: podman exec -it)".to_string())
-    }
-
-    fn show(&mut self, text: &str) -> Result<(), String> {
-        use std::io::Write as _;
-        writeln!(self.0, "{text}").and_then(|_| self.0.flush()).map_err(|e| format!("the terminal: {e}"))
-    }
-}
-
-/// Pairs this computer with a server: its key is made here and only the public key is sent; the
-/// identity (certificate, key, the server's CA) is written readable by this user only.
+/// Pairs this computer with a `lucem runtime`: the code it showed proves who asks (SPAKE2); the
+/// token it gives back is kept in `~/.config/lucem/servers/`, readable by this user only.
 fn pair(mut args: Args) -> Result<(), String> {
     let name = args.take_value("--name")?.unwrap_or_else(computer_name);
-    let out = args.take_value("--out")?;
+    let certificate = args.take_value("--certificate")?.ok_or("--certificate HEX is required (`lucem runtime` prints it)")?;
     let a = args.positional(2)?;
-    let addr: std::net::SocketAddr = a[0].parse().map_err(|e| format!("{}: {e} (host:port, e.g. 10.0.0.5:50051)", a[0]))?;
-    let paired = runtime()?.block_on(lucem_stream::pair(addr, &a[1], &name)).map_err(|e| e.to_string())?;
-    let out = out.map(PathBuf::from).unwrap_or_else(|| servers_dir().join(format!("{}.pem", a[0].replace([':', '[', ']'], "_"))));
-    if let Some(dir) = out.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    lucem_stream::pairing::save_identity(&out, &paired.identity_pem).map_err(|e| e.to_string())?;
-    // The address and names beside it: the app lists the paired servers from these
-    lucem_stream::PairedServer { addr: a[0].clone(), names: paired.names.clone(), identity: out.clone() }.save().map_err(|e| e.to_string())?;
-    eprintln!("paired as {name} ({}); identity in {}", paired.permission, out.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
-    eprintln!("connect with: lucem fetch {} --identity <that file> --server-name {}", a[0], paired.names.first().map_or("localhost", String::as_str));
+    let (server, _) = lucem_runtime::paired::pair(&a[0], &certificate, &a[1], &name)?;
+    eprintln!("paired as {name} with {} ({}); the app lists its images under lucem://{}/", server.name, server.url, server.addr);
     Ok(())
 }
 
@@ -608,54 +393,4 @@ fn computer_name() -> String {
         .unwrap_or_else(|| "computer".into());
     let clean: String = raw.trim().chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' }).collect();
     if clean.is_empty() { "computer".into() } else { clean }
-}
-
-/// Where paired servers' identities live: `~/.config/lucem/servers` (each file mode 0600).
-fn servers_dir() -> PathBuf {
-    lucem_stream::remote::servers_dir()
-}
-
-fn fetch(mut args: Args) -> Result<(), String> {
-    let identity = args.take_value("--identity")?.ok_or("--identity FILE is required")?;
-    let name = args.take_value("--server-name")?.unwrap_or_else(|| "localhost".into());
-    let open = args.take_value("--open")?;
-    let a = args.positional(1)?;
-    let addr = a[0].parse().map_err(|e| format!("{}: {e}", a[0]))?;
-    let identity = ClientIdentity::from_file(Path::new(&identity)).map_err(|e| e.to_string())?;
-    let config = client_config_with(&ServerTrust::from_identity(&identity), Some(&identity)).map_err(|e| e.to_string())?;
-    runtime()?.block_on(async move {
-        let session = Session::connect(addr, &name, config).await.map_err(|e| e.to_string())?;
-        match open {
-            None => {
-                for p in session.list().await.map_err(|e| e.to_string())? {
-                    println!("{p}");
-                }
-            }
-            Some(path) => {
-                let info = session.info(&path).await.map_err(|e| e.to_string())?;
-                println!("{} channels {:?} levels {:?}", info.name, info.channels, info.levels);
-                let t = session.tile(&path, 0, 0, 0, 0, 0).await.map_err(|e| e.to_string())?;
-                let mean = t.data.iter().map(|v| *v as f64).sum::<f64>() / t.data.len().max(1) as f64;
-                println!("tile 0,0: {} × {}, mean {mean}", t.width, t.height);
-            }
-        }
-        session.close();
-        Ok(())
-    })
-}
-
-/// Histology computed by the server for its clients (pages): `lucem_histology::service` as the
-/// server's `hist` plugin.
-#[derive(Default)]
-struct HistPlugin(lucem_histology::service::Service);
-
-impl lucem_stream::plugin::ServerPlugin for HistPlugin {
-    fn id(&self) -> &'static str {
-        lucem_histology::service::PLUGIN
-    }
-
-    fn call(&self, method: &str, body: serde_json::Value, context: &lucem_stream::plugin::PluginContext) -> Result<serde_json::Value, String> {
-        let caller = lucem_histology::service::Caller { name: &context.peer, may_write: context.may_write };
-        self.0.call(method, body, &|p| context.resolve(p), caller)
-    }
 }

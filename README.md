@@ -32,7 +32,7 @@ from its pyramid, a tissue region drawn on it. Sample image © PerkinElmer / Ako
   slides, headless.
 - **Agents:** the app's commands are tools an agent can use (MCP): it sees the image, draws and
   names regions and runs steps, asking you before it changes anything.
-- **Serving:** `lucem serve` serves images to enrolled clients over QUIC and TLS.
+- **Serving:** `lucem runtime` serves a folder's images and compute to paired computers and pages (kitchen's runtime API: WebTransport, Connect).
 
 ## Install
 
@@ -82,7 +82,6 @@ cargo install --path app/lucem-cli   # the `lucem` command
 | `domain/lucem-runtime` | | lucem on kitchen's runtime: the runner, the folder's scripts, the store in `.lucem/`, the server |
 | `engine/lucem-session` | `lucem-session` | The project document: images, the processing graph, annotations, the commands that change them |
 | `serve/lucem-view` | `lucem-view` | Multiscale pyramids and display tiles |
-| `serve/lucem-stream` | | Serving images to the browser app over QUIC and TLS (until it moves to kitchen-web) |
 | `hub/lucem-hub` | `lucem-hub` | Verified downloads and the local cache of model weights |
 | `app/lucem-viewmodels` | | The app's view-models (MVVM): each screen's state and commands, no drawing |
 | `app/lucem-views` | | The app's views: the frame, the screens, the canvas, drawing only |

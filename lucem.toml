@@ -45,7 +45,7 @@ forbid = ["gpui", "kitchen-ui", "kitchen-shell", "kitchen-views"]
 [[layers]]
 name = "runtime"
 # engine/, serve/: lucem's own back end, going as kitchen's runtime takes it over (M3, M4)
-crates = ["lucem-session", "lucem-view", "lucem-stream", "lucem-engine-web"]
+crates = ["lucem-session", "lucem-view", "lucem-engine-web"]
 
 [[layers]]
 name = "app"

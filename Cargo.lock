@@ -6979,7 +6979,6 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "kitchen-client"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "jiff",
  "kitchen-contract",
@@ -7004,7 +7003,6 @@ dependencies = [
 [[package]]
 name = "kitchen-contract"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "schemars",
  "serde",
@@ -7016,7 +7014,6 @@ dependencies = [
 [[package]]
 name = "kitchen-downloads"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "flate2",
  "serde",
@@ -7027,9 +7024,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-editor"
+version = "0.0.10"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "kitchen-contract",
+ "kitchen-scripts",
+ "kitchen-shell",
+ "kitchen-ui",
+ "lsp-types",
+ "serde_json",
+]
+
+[[package]]
 name = "kitchen-engine"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7040,7 +7050,6 @@ dependencies = [
 [[package]]
 name = "kitchen-network"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "getrandom 0.2.17",
  "getrandom 0.4.3",
@@ -7058,9 +7067,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-pipeline"
+version = "0.0.10"
+dependencies = [
+ "gpui-kit",
+ "kitchen-contract",
+ "kitchen-shell",
+ "kitchen-ui",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kitchen-scripts"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "kitchen-contract",
  "kitchen-engine",
@@ -7073,7 +7094,6 @@ dependencies = [
 [[package]]
 name = "kitchen-server"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "bytes",
  "getrandom 0.4.3",
@@ -7099,7 +7119,6 @@ dependencies = [
 [[package]]
 name = "kitchen-services"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "serde",
  "serde_json",
@@ -7109,7 +7128,6 @@ dependencies = [
 [[package]]
 name = "kitchen-shell"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7128,7 +7146,6 @@ dependencies = [
 [[package]]
 name = "kitchen-store"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7141,7 +7158,6 @@ dependencies = [
 [[package]]
 name = "kitchen-tools"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7152,7 +7168,6 @@ dependencies = [
 [[package]]
 name = "kitchen-ui"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "gpui-kit",
  "jiff",
@@ -7164,7 +7179,6 @@ dependencies = [
 [[package]]
 name = "kitchen-views"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "gpui-kit",
  "image",
@@ -7174,9 +7188,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-web"
+version = "0.0.10"
+dependencies = [
+ "futures-channel",
+ "futures-util",
+ "js-sys",
+ "kitchen-client",
+ "kitchen-network",
+ "kitchen-wire",
+ "prost",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "kitchen-wire"
 version = "0.0.10"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.11#8566d340f1b465c36ea02bc8f3ffc7407d3eaab8"
 dependencies = [
  "kitchen-client",
  "kitchen-contract",
@@ -7623,7 +7654,6 @@ dependencies = [
  "lucem-io",
  "lucem-ml",
  "lucem-objects",
- "lucem-stream",
  "lucem-view",
  "lucem-viewmodels",
  "lucem-views",
@@ -7641,11 +7671,12 @@ dependencies = [
  "futures-util",
  "gpui-kit",
  "js-sys",
+ "kitchen-network",
  "kitchen-ui",
+ "kitchen-web",
  "log",
  "lucem-app-hist",
  "lucem-core",
- "lucem-stream",
  "lucem-viewmodels",
  "lucem-views",
  "wasm-bindgen",
@@ -7669,7 +7700,6 @@ dependencies = [
  "lucem-operations",
  "lucem-ops",
  "lucem-runtime",
- "lucem-stream",
  "lz4_flex 0.14.2",
  "pco",
  "rustls",
@@ -7697,11 +7727,13 @@ name = "lucem-engine-web"
 version = "0.0.6"
 dependencies = [
  "js-sys",
+ "kitchen-client",
+ "kitchen-contract",
+ "kitchen-wire",
  "lucem-core",
  "lucem-io",
  "lucem-operations",
  "lucem-ops",
- "lucem-stream",
  "prost",
  "serde_json",
  "wasm-bindgen",
@@ -7881,8 +7913,10 @@ dependencies = [
 name = "lucem-objects"
 version = "0.0.6"
 dependencies = [
+ "lucem-table",
  "rayon",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -7970,6 +8004,7 @@ dependencies = [
  "lucem-formats",
  "lucem-histology",
  "lucem-io",
+ "lucem-ml",
  "lucem-model",
  "lucem-operations",
  "serde",
@@ -7982,6 +8017,7 @@ name = "lucem-session"
 version = "0.0.6"
 dependencies = [
  "geo",
+ "kitchen-contract",
  "lucem-objects",
  "lucem-operations",
  "rayon",
@@ -7989,44 +8025,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "lucem-stream"
-version = "0.0.6"
-dependencies = [
- "futures-channel",
- "futures-util",
- "getrandom 0.2.17",
- "getrandom 0.4.3",
- "hmac 0.13.0",
- "http-body-util",
- "hyper",
- "hyper-util",
- "js-sys",
- "lucem-core",
- "lucem-io",
- "lucem-ml",
- "prost",
- "prost-build",
- "protox",
- "quinn",
- "rcgen",
- "rustls",
- "rustls-pki-types",
- "serde",
- "serde_json",
- "sha2 0.11.2",
- "spake2",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "tracing",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "wtransport",
 ]
 
 [[package]]
@@ -8063,8 +8061,11 @@ dependencies = [
  "js-sys",
  "kitchen-client",
  "kitchen-contract",
+ "kitchen-network",
+ "kitchen-server",
  "kitchen-shell",
  "kitchen-ui",
+ "kitchen-web",
  "lucem-core",
  "lucem-io",
  "lucem-ml",
@@ -8073,7 +8074,6 @@ dependencies = [
  "lucem-ops",
  "lucem-runtime",
  "lucem-session",
- "lucem-stream",
  "lucem-view",
  "rayon",
  "serde",
@@ -8097,6 +8097,8 @@ dependencies = [
  "image",
  "js-sys",
  "kitchen-contract",
+ "kitchen-editor",
+ "kitchen-pipeline",
  "kitchen-shell",
  "kitchen-ui",
  "lsp-types",
@@ -8107,7 +8109,6 @@ dependencies = [
  "lucem-operations",
  "lucem-ops",
  "lucem-session",
- "lucem-stream",
  "lucem-table",
  "lucem-view",
  "lucem-viewmodels",
@@ -9881,7 +9882,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.17.2",
+ "hashbrown 0.13.2",
  "hi_sparse_bitset 0.10.1",
  "indexmap",
  "inventory",
@@ -12415,17 +12416,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sha1"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.3.1",
- "digest 0.11.3",
-]
-
-[[package]]
 name = "sha1_smol"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13469,18 +13459,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tokio-tungstenite"
-version = "0.30.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17a073bfed563fa236697a068031408a93cd9522e08abf9933ead3e73411bd71"
-dependencies = [
- "futures-util",
- "log",
- "tokio",
- "tungstenite",
-]
-
-[[package]]
 name = "tokio-util"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13868,22 +13846,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 dependencies = [
  "core_maths",
-]
-
-[[package]]
-name = "tungstenite"
-version = "0.30.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e48ac77174b19c110a50ab2128b24215ac9cb40e0e12e093fb602d175c569d22"
-dependencies = [
- "bytes",
- "data-encoding",
- "http",
- "httparse",
- "log",
- "rand 0.10.4",
- "sha1 0.11.0",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -16558,7 +16520,7 @@ dependencies = [
  "flate2",
  "hmac 0.12.1",
  "pbkdf2 0.11.0",
- "sha1 0.10.7",
+ "sha1",
  "time",
  "zstd 0.11.2+zstd.1.5.2",
 ]

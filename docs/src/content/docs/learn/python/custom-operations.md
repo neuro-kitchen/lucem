@@ -49,7 +49,7 @@ Save the same file under `~/.config/lucem/plugins/ops/` (or create it in the **C
 
 - **Typed array args** (`image: np.ndarray`, `Mask`, `Labels`) automatically become **Pipeline input ports**.
 - **Scalar args with defaults** (`sigma: float = 3.0`, `strength: float = 1.8`) automatically become **click-to-type / drag-to-scrub Inspector controls**.
-- **Warm `/dev/shm` worker pool:** `lucem serve` keeps a persistent Python worker alive (`uv run --no-project`) reading `/dev/shm` `np.memmap` buffers zero-copy and hot-reloading your script by SHA-256 on every save.
+- **Warm `/dev/shm` worker pool:** `lucem runtime` keeps a persistent Python worker alive (`uv run --no-project`) reading `/dev/shm` `np.memmap` buffers zero-copy and hot-reloading your script by SHA-256 on every save.
 
 :::caution
 Set `halo` to at least the spatial radius of your filter (for a Gaussian blur, `ceil(3 * sigma)`). A halo that is too small produces visible seams at tile boundaries.

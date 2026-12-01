@@ -23,7 +23,7 @@ lucem plugins install stardist   # or instanseg, sam, all
 ```
 
 Binaries are installed into `~/.local/share/lucem/plugins` and discovered automatically by both the
-desktop app and `lucem serve`.
+desktop app and `lucem runtime`.
 
 ## Installing weights
 

@@ -17,7 +17,7 @@ All 52 built-in image processing operations (`lucem-ops`) are written once in Ru
 
 ## 3. Persistent warm `/dev/shm` Python workers
 
-When `lucem serve` runs a custom `@lucem.op` Python script, it does **not** spawn a fresh Python interpreter per tile. Instead, a persistent warm `uv` worker pool exchanges tile buffers over shared memory (`/dev/shm` `np.memmap`), keeping per-tile overhead in the low milliseconds while supporting full NumPy / SciPy / scikit-image ecosystems.
+When `lucem runtime` runs a custom `@lucem.op` Python script, it does **not** spawn a fresh Python interpreter per tile. Instead, a persistent warm `uv` worker pool exchanges tile buffers over shared memory (`/dev/shm` `np.memmap`), keeping per-tile overhead in the low milliseconds while supporting full NumPy / SciPy / scikit-image ecosystems.
 
 ## 4. Server-side viewport rasterization for 100k–1M+ cells
 
@@ -32,9 +32,9 @@ Following the architecture pioneered by **QuPath**, **Cytomine**, and **Vitessce
 StarDist and InstanSeg tile any ROI into canonical **`512×512`** (`tile: 384, halo: 64`) squares so CubeCL autotunes once and reuses cached CUDA kernels across every future ROI (~28–32 ms per tile on an RTX 2070).
 
 - **Default (`LUCEM_ML_BATCH=1`):** Keeps peak VRAM around **~250–350 MiB** so shared 6–8 GB laptop/desktop GPUs (running a compositor + browser WebGPU canvas) never hit PCIe VRAM swapping. Switching between StarDist and InstanSeg automatically evicts the idle model plugin from VRAM first.
-- **High-VRAM workstations & servers (`LUCEM_ML_BATCH=4` or `8`):** On dedicated 16–80 GB GPUs (RTX 4090, A6000, L40S, H100), set `LUCEM_ML_BATCH=4` (or `8`) before starting `lucem serve` or `lucem hist`. Lucem stacks `B` canonical tiles into a single 4D volume `[B, C, 512, 512]` and evaluates them in one parallel GPU forward pass — saturating GPU SMs with one kernel-launch and readback cycle per batch (padding partial tail batches to `B` so CubeCL never re-autotunes).
+- **High-VRAM workstations & servers (`LUCEM_ML_BATCH=4` or `8`):** On dedicated 16–80 GB GPUs (RTX 4090, A6000, L40S, H100), set `LUCEM_ML_BATCH=4` (or `8`) before starting `lucem runtime` or `lucem hist`. Lucem stacks `B` canonical tiles into a single 4D volume `[B, C, 512, 512]` and evaluates them in one parallel GPU forward pass — saturating GPU SMs with one kernel-launch and readback cycle per batch (padding partial tail batches to `B` so CubeCL never re-autotunes).
 
 ```bash
 # Dedicated 24 GB+ GPU server: 4-tile batched volume inference
-LUCEM_ML_BATCH=4 lucem serve --data ./slides
+LUCEM_ML_BATCH=4 lucem runtime --data ./slides
 ```
