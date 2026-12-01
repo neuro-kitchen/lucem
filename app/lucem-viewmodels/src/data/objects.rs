@@ -8,7 +8,9 @@
 //! when it opens.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_family = "wasm"))]
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::{AppContext as _, Context, RenderImage};
@@ -135,26 +137,32 @@ pub struct DensityLayer {
 }
 
 /// An image's objects: its cells and its tiles (shared with the layers, never copied to save).
+// In a page it is only made: saving is the desktop's
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 #[derive(Default)]
 struct ObjectsDoc {
     cells: Arc<Vec<HistObject>>,
     tiles: Arc<Vec<HistObject>>,
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn objects_dir(folder: &Path) -> PathBuf {
     folder.join("objects")
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn safe_name(image: &str) -> String {
     image.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
 }
 
 /// `<folder>/objects/<image>.objects.parquet`.
+#[cfg(not(target_family = "wasm"))]
 fn objects_file(folder: &Path, image: &str) -> PathBuf {
     objects_dir(folder).join(format!("{}.objects.parquet", safe_name(image)))
 }
 
 /// Where a project saved before kept them (`<image>.objects.json.gz`): converted on open.
+#[cfg(not(target_family = "wasm"))]
 fn old_objects_file(folder: &Path, image: &str) -> PathBuf {
     objects_dir(folder).join(format!("{}.objects.json.gz", safe_name(image)))
 }

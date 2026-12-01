@@ -761,7 +761,10 @@ impl Store {
         self.save_prefs();
         self.device = None;
         // The project's runtime ran on the old device: made again on the new one
-        self.runtime = None;
+        #[cfg(not(target_family = "wasm"))]
+        {
+            self.runtime = None;
+        }
         self.device_pending = false;
         // Another runtime: try again (a page still has none)
         if cfg!(not(target_family = "wasm")) {
