@@ -10,4 +10,5 @@ pub mod geometry;
 pub mod graph;
 pub mod hierarchy;
 pub mod paths;
+pub mod pipeline;
 pub mod project;

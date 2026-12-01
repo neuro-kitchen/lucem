@@ -1,6 +1,6 @@
 [package]
 name = "lucem-engine-web"
-description = "lucem's engine in a browser worker: the images a page picked, read in pieces and answered with lucem serve's requests (a page with no server: GitHub Pages)"
+description = "lucem's engine in a browser worker: the images a page picked, read in pieces and answered with lucem runtime's requests (a page with no server: GitHub Pages)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,7 +18,9 @@ lucem-core = { workspace = true, default-features = false, features = ["compute"
 lucem-io.workspace = true
 lucem-ops = { workspace = true, default-features = false, features = ["wgpu"] }
 lucem-operations.workspace = true
-lucem-stream = { workspace = true, default-features = false, features = ["web"] }
+kitchen-client.workspace = true
+kitchen-contract.workspace = true
+kitchen-wire.workspace = true
 prost.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true

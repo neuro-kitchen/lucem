@@ -104,6 +104,8 @@ pub enum Command {
     /// Puts annotations in another class.
     SetAnnotationsClass { ids: Vec<String>, class: String },
     Rename { name: String },
+    /// Replaces the whole graph (the Pipeline workspace's edit, as one step).
+    SetGraph { graph: super::graph::GraphDoc },
     /// Several commands as one step: all of them apply, or none.
     Batch { commands: Vec<Command> },
 }
@@ -149,6 +151,7 @@ impl Command {
             C::RenameClass { from, to } => format!("Rename class {from} to {to}"),
             C::SetAnnotationsClass { ids, class } => format!("Move {} annotation(s) to {class}", ids.len()),
             C::Rename { name } => format!("Rename to {name}"),
+            C::SetGraph { .. } => "Edit pipeline".into(),
             C::Batch { commands } => match commands.first() {
                 Some(c) if commands.len() == 1 => c.label(),
                 _ => format!("{} changes", commands.len()),
@@ -574,6 +577,13 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
             }
             doc.name = name;
             Ok(Changed::Project)
+        }
+        C::SetGraph { graph } => {
+            for n in &graph.nodes {
+                check_kind(doc, &n.kind)?;
+            }
+            doc.graph = graph;
+            Ok(Changed::Graph)
         }
     }
 }

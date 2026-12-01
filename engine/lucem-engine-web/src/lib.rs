@@ -1,4 +1,4 @@
-//! lucem's engine in a browser worker: what `lucem serve` is to a page served by a server, this is
+//! lucem's engine in a browser worker: what `lucem runtime` is to a page served by a server, this is
 //! to a page that runs alone (GitHub Pages). It runs in a dedicated web worker as a module of its
 //! own, built without threads, so the browser objects it holds (the picked `File`s) stay on its
 //! one thread while the page draws on its own threads. (As dsp-kitchen's `dspk-engine-web`.)
@@ -7,9 +7,10 @@
 //!   picked; nothing is read until asked: an OME-Zarr chunk is read when a tile needs it, with
 //!   the worker's synchronous reader (`FileReaderSync`: workers only), through
 //!   [`lucem_io::ZarrStore`]; a plain image (PNG, TIFF, JPEG) is read whole once.
-//! - **Requests.** The page sends the same protobuf requests it sends a server (list, describe,
-//!   tile) and gets the same answers; the page's side is `lucem_stream::web_client`
-//!   (`start_worker`).
+//! - **Requests.** The page makes the same calls of kitchen's runtime API it makes a server
+//!   (`sources`, `source.describe`, `source.range`, `preview`) and gets the same answers; the
+//!   page's side is `kitchen_web::page::start_worker`, the worker script kitchen-web's
+//!   `engine-worker.js`.
 //! - **Processing** (operators on tiles, histology, models) needs a server or the desktop app for
 //!   now: running operators here needs reading results back from WebGPU asynchronously, which
 //!   lucem-core does not do yet. The answer says so, and the page shows where it runs.
@@ -25,12 +26,12 @@ use lucem_core::memory::DeviceArray;
 use lucem_core::{ComputeTarget, Shape};
 use lucem_io::{Pyramid, ZarrStore};
 use lucem_operations::{align_region, at_downsample, crop_and_download_async, evaluate_cached, halo, EvalCache, PipelineSpec, Value};
-use lucem_stream::wire;
+use kitchen_client::{Answer, PreviewOutput, Request, RuntimeError, Source, SourceEntry};
 use prost::Message as _;
 use wasm_bindgen::prelude::*;
 
 /// Why ML model plugins / server-only plugins do not run in the standalone browser worker.
-const NO_PLUGINS: &str = "ML model plugins and server scripts require the desktop app (`lucem app`) or `lucem serve --web`";
+const NO_PLUGINS: &str = "histology, ML model plugins and server scripts need the desktop app (`lucem app`) or `lucem runtime --web`";
 
 /// A picked file, read whole with the worker's synchronous reader.
 struct FileBytes(web_sys::File);
@@ -199,41 +200,76 @@ impl Inner {
         Ok(pyramid)
     }
 
-    async fn answer_kind(inner: &RefCell<Inner>, request: wire::Request) -> Result<wire::response::Kind, String> {
-        use wire::request::Kind as Ask;
-        use wire::response::Kind as Say;
-        Ok(match request.kind.ok_or("an empty request")? {
-            Ask::List(_) => Say::Images(wire::ImageList { paths: inner.borrow().list() }),
-            Ask::Info(i) => Say::Info(wire::info_to_wire(&lucem_stream::protocol::describe(inner.borrow_mut().open(&i.path)?.as_ref()))),
-            Ask::Tile(t) => {
-                if let Some(proc) = t.processing.as_ref() {
-                    let spec_json = proc.spec_json.as_str();
-                    let (p, client, cache, no_compute) = {
-                        let mut me = inner.borrow_mut();
-                        let p = me.open(&t.path)?;
-                        (p, me.client.clone(), me.cache.clone(), me.no_compute.clone())
-                    };
-                    if let Some(why) = lucem_core::compute::browser_gpu_lost() {
-                        return Err(format!("the browser took its GPU back ({why}): reload the page to process again"));
-                    }
-                    let Some(client) = client else {
-                        return Err(format!("processing needs WebGPU: {}", no_compute.unwrap_or_else(|| "no WebGPU adapter".into())));
-                    };
-                    let (w, h, data) = run_pipeline_tile_async(&client, &cache, &p, spec_json, t.level as usize, t.z as usize, t.tx as usize, t.ty as usize).await?;
-                    return Ok(Say::Tile(wire::encode_tile(w, h, &data, "float32")));
+    /// Answers one call of kitchen's runtime API on the files picked: `sources`, a source's
+    /// description and regions, and lucem's previews (its spec in the options, on WebGPU).
+    async fn answer_call(inner: &RefCell<Inner>, request: Request) -> Result<Answer, RuntimeError> {
+        let bad = RuntimeError::Invalid;
+        Ok(match request {
+            Request::Hello { .. } => Answer::Welcome { contract: kitchen_contract::CONTRACT_VERSION.into(), capabilities: vec!["preview".into()], apps: vec!["lucem".into()] },
+            Request::Types => Answer::Types { types: kitchen_contract::types::shared() },
+            Request::Ops { .. } => Answer::Ops { ops: Vec::new() },
+            Request::Sources => Answer::Sources {
+                sources: inner
+                    .borrow()
+                    .list()
+                    .into_iter()
+                    .map(|path| {
+                        let zarr = image_kind(path.rsplit('/').next().unwrap_or(&path)) == Some(true);
+                        SourceEntry { path, ty: kitchen_contract::Type::new("image"), format: kitchen_contract::Format::parse(if zarr { "ome-zarr" } else { "image" }).expect("a format") }
+                    })
+                    .collect(),
+            },
+            Request::SourceDescribe { path } => {
+                let p = inner.borrow_mut().open(&path).map_err(RuntimeError::NotFound)?;
+                Answer::Described { description: serde_json::to_value(lucem_io::description::describe(&p)).map_err(|e| RuntimeError::Io(e.to_string()))? }
+            }
+            Request::SourceRange { path, array, start, size, compression } => {
+                let (level, channel) = array.split_once('/').and_then(|(l, c)| Some((l.parse::<usize>().ok()?, c.parse::<usize>().ok()?))).ok_or_else(|| bad(format!("array {array:?}: <level>/<channel>")))?;
+                let ([z0, y0, x0], [d, h, w]) = (zyx(&start)?, zyx(&size)?);
+                let p = inner.borrow_mut().open(&path).map_err(RuntimeError::NotFound)?;
+                let mut data = Vec::with_capacity(d * h * w * 4);
+                for z in z0..z0 + d.max(1) {
+                    let plane = p.read_region_at(level, channel, z, x0, y0, w, h).map_err(|e| bad(e.to_string()))?;
+                    data.extend(plane.iter().flat_map(|v| v.to_le_bytes()));
                 }
-                let p = inner.borrow_mut().open(&t.path)?;
-                let tile = p.read_tile_at(t.level as usize, t.channel as usize, t.z as usize, t.tx as usize, t.ty as usize).map_err(|e| e.to_string())?;
-                Say::Tile(wire::encode_tile(tile.width, tile.height, &tile.data, &p.dtype))
+                Answer::Region { dtype: "f32".into(), start, size, data, compression }
             }
-            Ask::Plane(q) => {
-                let p = inner.borrow_mut().open(&q.path)?;
-                let axis = [lucem_io::PlaneAxis::Z, lucem_io::PlaneAxis::Y, lucem_io::PlaneAxis::X].get(q.axis as usize).copied().ok_or("no such axis")?;
-                let plane = p.read_plane(q.level as usize, q.channel as usize, axis, q.index as usize).map_err(|e| e.to_string())?;
-                Say::Tile(wire::encode_tile(plane.width, plane.height, &plane.data, &p.dtype))
+            Request::Preview { filling, start, options, .. } => {
+                let path = match filling.into_values().next() {
+                    Some(Source::Path { path, .. }) => path.to_string_lossy().into_owned(),
+                    _ => return Err(bad("a preview here reads a picked image".into())),
+                };
+                let spec = options.get("spec").map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).ok_or_else(|| RuntimeError::Unsupported("a page alone previews lucem's processing specs only".into()))?;
+                let level = options.get("level").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                let [z, y0, x0] = zyx(&start)?;
+                let (p, client, cache, no_compute) = {
+                    let mut me = inner.borrow_mut();
+                    let p = me.open(&path).map_err(RuntimeError::NotFound)?;
+                    (p, me.client.clone(), me.cache.clone(), me.no_compute.clone())
+                };
+                if let Some(why) = lucem_core::compute::browser_gpu_lost() {
+                    return Err(RuntimeError::Unsupported(format!("the browser took its GPU back ({why}): reload the page to process again")));
+                }
+                let Some(client) = client else {
+                    return Err(RuntimeError::Unsupported(format!("processing needs WebGPU: {}", no_compute.unwrap_or_else(|| "no WebGPU adapter".into()))));
+                };
+                let l = p.levels.get(level).ok_or_else(|| bad(format!("no level {level}")))?.clone();
+                let (w, h, data) = run_pipeline_tile_async(&client, &cache, &p, &spec, level, z, x0 / l.tile_w, y0 / l.tile_h).await.map_err(bad)?;
+                Answer::Previewed {
+                    outputs: vec![PreviewOutput { name: "tile".into(), ty: kitchen_contract::Type::new("image"), dtype: "f32".into(), shape: vec![h as u64, w as u64], data: data.iter().flat_map(|v| v.to_le_bytes()).collect() }],
+                }
             }
-            Ask::Plugin(_) => return Err(NO_PLUGINS.into()),
+            Request::AppCall { .. } => return Err(RuntimeError::Unsupported(NO_PLUGINS.into())),
+            other => return Err(RuntimeError::Unsupported(format!("a page alone does not answer {other:?}: it keeps no results"))),
         })
+    }
+}
+
+/// `[z, y, x]` from a region's values.
+fn zyx(v: &[u64]) -> Result<[usize; 3], RuntimeError> {
+    match v {
+        [z, y, x] => Ok([*z as usize, *y as usize, *x as usize]),
+        _ => Err(RuntimeError::Invalid(format!("a region of {} dimensions: lucem's are [z, y, x]", v.len()))),
     }
 }
 
@@ -249,7 +285,7 @@ async fn run_pipeline_tile_async(
     ty: usize,
 ) -> Result<(usize, usize, Vec<f32>), String> {
     if spec_json.contains("\"script_node\"") {
-        return Err("Python/Rust script nodes require the desktop app (`lucem app`) or `lucem serve --web`".into());
+        return Err("Python/Rust script nodes need the desktop app (`lucem app`) or `lucem runtime --web`".into());
     }
     let spec: PipelineSpec = serde_json::from_str(spec_json).map_err(|e| format!("the pipeline: {e}"))?;
     spec.validate()?;
@@ -307,8 +343,9 @@ impl Engine {
         Engine { inner: Rc::new(RefCell::new(Inner::default())) }
     }
 
-    /// Opens the browser's WebGPU device for computing. Resolves to `""` when ops can run, else why not.
-    pub fn start(&self) -> js_sys::Promise {
+    /// Opens the browser's WebGPU device for computing (kitchen-web's worker asks it once, at
+    /// start). Resolves to `""` when ops can run, else why not.
+    pub fn ready(&self) -> js_sys::Promise {
         let inner = self.inner.clone();
         wasm_bindgen_futures::future_to_promise(async move {
             let why = match lucem_core::compute::open_browser_gpu().await {
@@ -349,18 +386,15 @@ impl Engine {
         inner.cache.clear();
     }
 
-    /// Answers a protobuf `Request` with a protobuf `Response` (an error is a `Response` too).
+    /// Answers a `kitchen.runtime.v1.Request` with an `Answer` (an error is an `Answer` too).
     pub fn answer(&self, request: Vec<u8>) -> js_sys::Promise {
         let inner = self.inner.clone();
         wasm_bindgen_futures::future_to_promise(async move {
-            let response = match wire::Request::decode(request.as_slice()) {
-                Ok(request) => match Inner::answer_kind(&inner, request).await {
-                    Ok(kind) => wire::Response { kind: Some(kind) },
-                    Err(reason) => wire::error(reason),
-                },
-                Err(e) => wire::error(format!("a request that could not be read: {e}")),
+            let answer = match kitchen_wire::parse_request(&request) {
+                Ok((_, request)) => Inner::answer_call(&inner, request).await,
+                Err(e) => Err(RuntimeError::Invalid(format!("a request that could not be read: {e}"))),
             };
-            let bytes: JsValue = js_sys::Uint8Array::from(response.encode_to_vec().as_slice()).into();
+            let bytes: JsValue = js_sys::Uint8Array::from(kitchen_wire::encode_answer(&answer).encode_to_vec().as_slice()).into();
             Ok(bytes)
         })
     }

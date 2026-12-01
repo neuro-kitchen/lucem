@@ -13,6 +13,8 @@ publish = true
 geo.workspace = true
 lucem-objects.workspace = true
 lucem-operations.workspace = true
+# The graph as kitchen's contract pipeline (what kitchen-pipeline's workspace edits)
+kitchen-contract.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
