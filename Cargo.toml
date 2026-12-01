@@ -119,6 +119,8 @@ kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.
 # The runtime API from a browser page (WebTransport or Connect; the page's own engine worker)
 kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
 kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+# Verified downloads and their cache, shared by the neuro-kitchen apps (lucem-hub is lucem's part)
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
 # tuning; decision 0018). Its tag, as dsp-kitchen v0.0.14.
 kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }

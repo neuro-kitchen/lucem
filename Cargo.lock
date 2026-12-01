@@ -7654,11 +7654,9 @@ dependencies = [
 name = "lucem-hub"
 version = "0.0.6"
 dependencies = [
- "flate2",
+ "kitchen-downloads",
  "serde",
  "serde_json",
- "sha2 0.11.2",
- "tar",
  "ureq 3.5.2",
 ]
 
