@@ -14,8 +14,10 @@
 //! - [`serve`]: the same runtime served by kitchen-server (WebTransport; Connect, gRPC and
 //!   gRPC-Web on TCP), clients paired with a short code.
 
+pub mod paired;
 pub mod recipes;
 pub mod serve;
+pub mod server_api;
 pub mod tiles;
 
 use std::collections::BTreeMap;
@@ -109,12 +111,14 @@ impl<T, F: FnOnce(&Client) -> T> ComputeTask for OnDevice<F> {
 /// pixels), `normalize` (each channel to 0–1 by its range, default on), `channels` (source name →
 /// channel; by default the sources take the image's channels in order).
 pub struct LucemRunner {
-    target: ComputeTarget,
+    /// The backend runs, previews and the histology service compute on; switched by a client
+    /// (`app.call server.compute.set`) while serving.
+    target: Mutex<ComputeTarget>,
     folder: PathBuf,
     /// Images kept open for viewers (`source.*`, `preview`), the most recent last.
     open: Mutex<Vec<(PathBuf, Arc<Pyramid>)>>,
-    /// lucem's tuned previews, on the device (made on the first one).
-    tiles: std::sync::OnceLock<Result<Arc<tiles::PipelineTiles>, String>>,
+    /// lucem's tuned previews, on the device (made on the first one, again after a switch).
+    tiles: Mutex<Option<(ComputeTarget, Result<Arc<tiles::PipelineTiles>, String>)>>,
     /// The histology service (`app.call` `hist.*`).
     hist: lucem_histology::service::Service,
     scripts: Vec<Script>,
@@ -131,16 +135,55 @@ impl LucemRunner {
             .iter()
             .any(|s| s.language == kitchen_engine::Language::Python)
             .then(|| Arc::new(Mutex::new(PythonWorker::new(&tools, &script_options()))));
+        plugins_on(target);
         Self {
-            target,
+            target: Mutex::new(target),
             folder: folder.to_path_buf(),
             open: Mutex::new(Vec::new()),
-            tiles: std::sync::OnceLock::new(),
-            hist: Default::default(),
+            tiles: Mutex::new(None),
+            hist: lucem_histology::service::Service::on(target),
             scripts,
             python,
             rust: RustBuild::new(&tools),
         }
+    }
+
+    /// The backend it computes on now.
+    pub fn target(&self) -> ComputeTarget {
+        *self.target.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Computes on `target` from the next run, preview or histology step on (one running keeps
+    /// its device); model plugins follow at their next request. Refused when `target` is not
+    /// compiled in or its driver is missing.
+    pub fn set_target(&self, target: ComputeTarget) -> Result<(), String> {
+        let target = target.checked().map_err(|e| e.to_string())?;
+        let before = std::mem::replace(&mut *self.target.lock().unwrap_or_else(|e| e.into_inner()), target);
+        if before != target {
+            plugins_on(target);
+            self.hist.set_target(target);
+            // The old device's pooled memory goes back to the driver (its kernels stay compiled)
+            lucem_core::compute::release_device_memory();
+        }
+        Ok(())
+    }
+
+    /// The backends of this build, which can run here, and the one in use, for a client's
+    /// Settings → Compute (`app.call server.compute`).
+    pub fn compute(&self) -> serde_json::Value {
+        let current = self.target();
+        let backends: Vec<serde_json::Value> = ComputeTarget::available()
+            .into_iter()
+            .map(|t| {
+                serde_json::json!({
+                    "name": t.name(),
+                    "label": backend_label(t),
+                    "usable": t.is_usable(),
+                    "reason": t.unusable_reason(),
+                })
+            })
+            .collect();
+        serde_json::json!({ "current": current.name(), "label": backend_label(current), "backends": backends })
     }
 
     /// `engine` with the usable scripts added (a Rust script compiled once per version).
@@ -150,6 +193,22 @@ impl LucemRunner {
             engine.add(op)?;
         }
         Ok(())
+    }
+}
+
+/// Model plugins start on `target` (they have no ROCm build: their default then), never a second
+/// GPU runtime beside the server's.
+fn plugins_on(target: ComputeTarget) {
+    lucem_ml::set_plugin_runtime((target != ComputeTarget::Hip).then(|| target.name()));
+}
+
+/// A backend in plain words: which processor, through what.
+pub fn backend_label(target: ComputeTarget) -> &'static str {
+    match target {
+        ComputeTarget::Wgpu => "GPU · Vulkan / Metal",
+        ComputeTarget::Cuda => "GPU · CUDA",
+        ComputeTarget::Hip => "GPU · ROCm",
+        ComputeTarget::Cpu => "CPU",
     }
 }
 
@@ -204,7 +263,12 @@ impl LucemRunner {
     }
 
     fn tiles(&self) -> Result<Arc<tiles::PipelineTiles>, RuntimeError> {
-        self.tiles.get_or_init(|| tiles::PipelineTiles::open(self.target)).clone().map_err(RuntimeError::Unsupported)
+        let target = self.target();
+        let mut tiles = self.tiles.lock().unwrap_or_else(|e| e.into_inner());
+        if tiles.as_ref().is_none_or(|(t, _)| *t != target) {
+            *tiles = Some((target, tiles::PipelineTiles::open(target)));
+        }
+        tiles.as_ref().map(|(_, r)| r.clone()).unwrap_or_else(|| Err("no tiles".into())).map_err(RuntimeError::Unsupported)
     }
 }
 
@@ -350,7 +414,7 @@ impl Runner for LucemRunner {
         let slide_options = SlideOptions { level, sources, normalize: true, tile: DEFAULT_TILE, output: None, paths: BTreeMap::new() };
         let graph_ = graph.clone();
         let out = self
-            .target
+            .target()
             .run(OnDevice(move |client: &Client| -> Result<Vec<kitchen_client::PreviewOutput>, String> {
                 let mut slide = Slide::new(client.clone(), p, slide_options).map_err(|e| e.to_string())?;
                 let mut engine = contract::engine(&slide);
@@ -373,8 +437,21 @@ impl Runner for LucemRunner {
     }
 
     fn app_call(&self, folder: &Path, method: &str, body: serde_json::Value) -> Result<serde_json::Value, RuntimeError> {
+        match method {
+            "server.compute" => return Ok(self.compute()),
+            "server.compute.set" => {
+                let name = body.get("backend").and_then(|v| v.as_str()).ok_or_else(|| RuntimeError::Invalid("server.compute.set: give the backend's name".into()))?;
+                let target = ComputeTarget::parse(name).map_err(|e| RuntimeError::Invalid(e.to_string()))?;
+                self.set_target(target).map_err(RuntimeError::Invalid)?;
+                return Ok(self.compute());
+            }
+            _ => {}
+        }
+        if let Some(m) = method.strip_prefix("server.") {
+            return server_api::call(folder, m, body).map_err(RuntimeError::Invalid);
+        }
         let Some(hist) = method.strip_prefix("hist.") else {
-            return Err(RuntimeError::Unsupported(format!("lucem has no call {method} (hist.*)")));
+            return Err(RuntimeError::Unsupported(format!("lucem has no call {method} (hist.*, server.*)")));
         };
         let resolve = |p: &str| -> Result<PathBuf, String> {
             let full = kitchen_client::inside(folder, Path::new(p)).map_err(|e| e.to_string())?;
@@ -441,7 +518,7 @@ impl Runner for LucemRunner {
         };
         let engine_cancel = kitchen_engine::Cancel::new();
         let out = self
-            .target
+            .target()
             .run(OnDevice(|client: &Client| -> Result<Vec<Produced>, String> {
                 let mut slide = Slide::new(client.clone(), pyramid, options).map_err(|e| e.to_string())?;
                 let mut engine = contract::engine(&slide);

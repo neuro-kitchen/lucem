@@ -1,5 +1,5 @@
 //! Histology as a service: what the app computes, answered by method with JSON, transport-free.
-//! A server registers it as its `hist` plugin (`lucem serve`) so a page computes on the server;
+//! A server registers it as its `hist` plugin (`lucem runtime`) so a page computes on the server;
 //! the app calls the same functions locally. As dsp-kitchen's `curation::service`.
 //!
 //! Each image keeps its [`Analysis`] (what the steps so far left) for the server's life.
@@ -267,6 +267,8 @@ pub struct Service {
     analyses: Mutex<HashMap<PathBuf, Analysis>>,
     pyramids: Mutex<HashMap<PathBuf, std::sync::Arc<lucem_io::Pyramid>>>,
     models: Mutex<PluginModels>,
+    /// The device steps run on (`None`: `LUCEM_BACKEND`'s, else the first usable one).
+    target: Mutex<Option<lucem_core::ComputeTarget>>,
 }
 
 /// A body that does not read, said with the method's name.
@@ -279,6 +281,17 @@ fn counts(a: &Analysis) -> Value {
 }
 
 impl Service {
+    /// A service whose steps run on `target`: the same device as the runtime it serves, so a run
+    /// never lands on another backend than the one the server was started on.
+    pub fn on(target: lucem_core::ComputeTarget) -> Self {
+        Self { target: Mutex::new(Some(target)), ..Self::default() }
+    }
+
+    /// Steps from now on run on `target` (one running keeps its device).
+    pub fn set_target(&self, target: lucem_core::ComputeTarget) {
+        *self.target.lock().unwrap_or_else(|e| e.into_inner()) = Some(target);
+    }
+
     /// Answers `method` with `body`; `resolve` turns a path the caller names into one it may read
     /// (the server's data folder; refused outside it).
     pub fn call(&self, method: &str, body: Value, resolve: &dyn Fn(&str) -> Result<PathBuf, String>, _caller: Caller) -> Result<Value, String> {
@@ -298,7 +311,12 @@ impl Service {
                         p
                     }
                 };
-                let client = lucem_core::ComputeTarget::from_env().and_then(|t| t.client()).map_err(|e| e.to_string())?;
+                let chosen = *self.target.lock().unwrap_or_else(|e| e.into_inner());
+                let target = match chosen {
+                    Some(t) => t,
+                    None => lucem_core::ComputeTarget::from_env().map_err(|e| e.to_string())?,
+                };
+                let client = target.client().map_err(|e| e.to_string())?;
                 // The analysis is taken out while the step runs: other images go on meanwhile
                 let mut analysis = self.analyses.lock().unwrap_or_else(|e| e.into_inner()).remove(&path).unwrap_or_default();
                 if let Some(tissue) = call.tissue {

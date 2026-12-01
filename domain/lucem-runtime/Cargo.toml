@@ -24,6 +24,8 @@ lucem-model.workspace = true
 lucem-operations.workspace = true
 # The histology service (app.call hist.*)
 lucem-histology.workspace = true
+# The model plugins a page lists and installs (app.call server.ml.*)
+lucem-ml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

@@ -2,7 +2,7 @@
 //! node once (memoized), with the source rasters given by the caller (an image region, a mask
 //! drawn by hand, …).
 //!
-//! For interactive processed views (desktop and `lucem serve --web`), [`evaluate_cached`] adds:
+//! For interactive processed views (desktop and `lucem runtime --web`), [`evaluate_cached`] adds:
 //! - **Incremental recompute** ([`EvalCache`]): uploaded inputs and intermediate node outputs stay
 //!   on the device keyed by their structural subgraph and region; editing step `k` or toggling an
 //!   op reuses step `k − 1` directly on the GPU without re-reading or re-uploading.
@@ -108,7 +108,7 @@ struct CacheInner {
 
 /// Thread-safe LRU cache of device-resident [`Value`]s keyed by structural subgraph + region.
 ///
-/// Shared across processed-view evaluations (in the desktop app's `Store` and on `lucem serve`)
+/// Shared across processed-view evaluations (in the desktop app's `Store` and on `lucem runtime`)
 /// so editing step `k` or toggling an op reuses step `k − 1` directly on the GPU.
 ///
 /// By default ([`EvalCache::default`]), its byte budget is sized lazily from the GPU's reported

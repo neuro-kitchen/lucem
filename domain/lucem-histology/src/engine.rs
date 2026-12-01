@@ -7,7 +7,7 @@
 //! Training a classifier is not a step: it makes a step's parameters (the classifier) from the
 //! user's examples; applying it is the step.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use lucem_core::cubecl::prelude::Client;
@@ -119,7 +119,7 @@ impl Models for NoModels {
 #[derive(Default)]
 pub struct PluginModels {
     found: Option<Vec<lucem_ml::PluginInfo>>,
-    running: HashMap<String, lucem_ml::PluginProcess>,
+    running: Option<lucem_ml::PluginProcess>,
 }
 
 impl PluginModels {
@@ -135,14 +135,18 @@ impl Models for PluginModels {
     }
     fn request(&mut self, id: &str, req: &lucem_ml::Request) -> Result<serde_json::Value, String> {
         let (program, _) = self.find(id).map_err(|e| e.to_string())?;
-        if !self.running.contains_key(&program) {
-            // Keep at most one ML model plugin resident in GPU VRAM at a time so switching between
-            // StarDist and InstanSeg never exhausts 8 GB laptop GPUs or triggers PCIe VRAM swapping.
-            self.running.clear();
-            self.running.insert(program.clone(), lucem_ml::PluginProcess::start(&program)?);
+        // At most one model plugin holds the GPU's memory at a time: switching between StarDist
+        // and InstanSeg never runs an 8 GB laptop GPU out of it
+        if self.running.as_ref().is_some_and(|p| p.program != program) {
+            self.running = None;
         }
-        let p = self.running.get_mut(&program).ok_or("the plugin stopped")?;
-        p.request(req, &mut |_, _| {})
+        // Started again when it stopped, or on the host's runtime when it runs on another
+        let p = lucem_ml::PluginProcess::ensure(&mut self.running, &program)?;
+        let r = p.request(req, &mut |_, _| {});
+        if r.is_err() && !p.alive() {
+            self.running = None;
+        }
+        r
     }
 }
 
