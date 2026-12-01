@@ -6,8 +6,8 @@ sidebar:
 ---
 
 ```text
-lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME] [--pair]
-lucem runtime-pair [--data DIR] [--page URL]
+lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME]
+lucem runtime-pair [--data DIR] [--page URL] [--out FILE]
 lucem runtime-clients [--data DIR] [list | revoke NAME]
 lucem pair <url> <code> --certificate HEX [--name NAME]
 ```
@@ -18,8 +18,10 @@ the page too. Paired computers and pages view its images and run its ops and scr
 results are kept in `DIR/.lucem`. On start it prints its URLs and its certificate's SHA-256.
 
 A computer or a page pairs once with a one-time code, then comes back with its token. Codes are
-secrets: `runtime` shows one on a terminal only (`--pair`: also without one), and `runtime-pair`
-makes a new one for the running runtime (`--page URL`: the page's sign-in link too). A code works
+secrets and never reach a log: `runtime` shows one at start on a terminal only (written to the
+terminal itself, not standard output or error); `runtime-pair` makes a new one for the running
+runtime (`--page URL` or `LUCEM_PAGE_URL`: the page's sign-in link too; `--out FILE`: to a file
+only its owner can read, for a script). A code works
 once, for 10 minutes, and never crosses the network (SPAKE2). `runtime-clients` lists who is
 paired; `revoke` refuses one from its next connection on.
 

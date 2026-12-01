@@ -61,12 +61,14 @@ podman run --rm --device nvidia.com/gpu=all --security-opt=label=disable --usern
 ## Who can connect
 
 Only computers and pages that paired with a one-time code. Codes exist only when asked for, and
-never reach the log. A code works once, for 10 minutes; it never crosses the network (SPAKE2). The
+never reach a log: they are written to the terminal itself (`-it`), or with `--out` to a file only
+its owner can read. A code works once, for 10 minutes; it never crosses the network (SPAKE2). The
 runtime keeps its authority and the paired clients in `/data/.lucem/authority`: back it up.
 
 ```bash
-podman exec lucem-runtime lucem runtime-pair --data /data            # a code
-podman exec lucem-runtime lucem runtime-pair --data /data --page URL # a code, and the page's sign-in link
+podman exec -it lucem-runtime lucem runtime-pair --data /data            # a code, on your terminal
+podman exec -it lucem-runtime lucem runtime-pair --data /data --page URL # and the page's sign-in link
+podman exec lucem-runtime lucem runtime-pair --data /data --out /data/code.txt  # a script: a file only you can read
 podman exec lucem-runtime lucem runtime-clients --data /data         # who is paired
 podman exec lucem-runtime lucem runtime-clients --data /data revoke alice
 ```

@@ -26,12 +26,12 @@ USAGE
                                          Ratio and speed of zstd, LZ4 and Pcodec on its tiles
   lucem sample <output.ome.zarr> [--size N] [--depth N]
                                          Write a synthetic image (a volume with --depth)
-  lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME] [--pair]
+  lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME]
                                          Serve lucem's runtime for DIR (kitchen's runtime API:
                                          WebTransport, Connect on TCP): its ops and scripts, runs
                                          and results kept in DIR/.lucem; shows a pairing code on
-                                         a terminal (--pair: also without one)
-  lucem runtime-pair [--data DIR] [--page URL]
+                                         a terminal (never in a log)
+  lucem runtime-pair [--data DIR] [--page URL] [--out FILE]
                                          A new one-time code for the runtime serving DIR (a
                                          running one accepts it at once); --page: the link too
   lucem runtime-clients [--data DIR] [list | revoke NAME]
@@ -285,14 +285,48 @@ fn sample(mut args: Args) -> Result<(), String> {
 /// A new one-time pairing code for the runtime of a folder (its authority in `.lucem/`).
 fn runtime_pair(mut args: Args) -> Result<(), String> {
     let data = PathBuf::from(args.take_value("--data")?.unwrap_or_else(|| ".".into()));
-    let page = args.take_value("--page")?;
+    let page = args.take_value("--page")?.or_else(|| std::env::var("LUCEM_PAGE_URL").ok());
+    let out = args.take_value("--out")?.map(PathBuf::from);
     let authority = lucem_runtime::serve::authority(&data)?;
     let code = lucem_runtime::serve::pairing_code(&authority)?;
-    eprintln!("pairing code {code} (once, {} minutes)", kitchen_network_minutes());
+    let mut text = format!("pairing code {code} (once, {} minutes)", kitchen_network_minutes());
     if let Some(page) = page {
-        eprintln!("open         {}/#pair={code}", page.trim_end_matches('/'));
+        text.push_str(&format!("\nopen         {}/#pair={code}", page.trim_end_matches('/')));
     }
-    Ok(())
+    show_secret(&text, out.as_deref())
+}
+
+/// Shows a secret (a pairing code) where no log reaches it: written to `out` readable by this
+/// user only, else to the terminal itself (not standard output or error, which a service manager
+/// or a container keeps). With neither, nothing is made public: an error says how.
+fn show_secret(text: &str, out: Option<&Path>) -> Result<(), String> {
+    use std::io::Write as _;
+    if let Some(path) = out {
+        let mut f = private_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        return writeln!(f, "{text}").map_err(|e| format!("{}: {e}", path.display()));
+    }
+    let mut tty = terminal().map_err(|_| "no terminal here (a service, or `podman exec` without -it): --out FILE writes the code to a file only you can read".to_string())?;
+    writeln!(tty, "{text}").and_then(|_| tty.flush()).map_err(|e| format!("the terminal: {e}"))
+}
+
+/// The controlling terminal, for writing.
+fn terminal() -> std::io::Result<std::fs::File> {
+    #[cfg(windows)]
+    let name = "CONOUT$";
+    #[cfg(not(windows))]
+    let name = "/dev/tty";
+    std::fs::OpenOptions::new().write(true).open(name)
+}
+
+#[cfg(unix)]
+fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)
+}
+
+#[cfg(not(unix))]
+fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::create(path)
 }
 
 /// The computers and pages paired with the runtime of a folder: list them, or revoke one.
@@ -328,7 +362,6 @@ fn serve_runtime(mut args: Args) -> Result<(), String> {
     let bind: std::net::SocketAddr = args.take_value("--bind")?.unwrap_or_else(|| "127.0.0.1:4443".into()).parse().map_err(|e| format!("--bind: {e}"))?;
     let names = args.take_values("--name")?;
     let web_root = args.take_value("--web")?.map(PathBuf::from);
-    let pair = args.take_flag("--pair");
     let workers = args.take_value("--workers")?.map(|w| w.parse::<usize>().map_err(|e| format!("--workers: {e}"))).transpose()?.unwrap_or(1);
     let target = match args.take_value("--runtime")? {
         Some(r) => ComputeTarget::parse(&r).and_then(ComputeTarget::checked).map_err(|e| e.to_string())?,
@@ -347,13 +380,16 @@ fn serve_runtime(mut args: Args) -> Result<(), String> {
             eprintln!("  connect      {http}");
         }
         eprintln!("  certificate  {}", server.serve_info().certificate_sha256.iter().map(|b| format!("{b:02x}")).collect::<String>());
-        // A code is a secret: on the terminal only, unless asked (--pair); it works once
-        if pair || std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        // A code is a secret: on the terminal itself only, never in a log; it works once
+        if std::io::IsTerminal::is_terminal(&std::io::stderr()) && terminal().is_ok() {
             let code = lucem_runtime::serve::pairing_code(&authority)?;
-            eprintln!("  pairing code {code} (once)");
+            let mut text = format!("  pairing code {code} (once)");
             if let Some(http) = server.http_url(&host).map_err(|e| e.to_string())? {
-                eprintln!("  open         {http}/#pair={code}");
+                text.push_str(&format!("\n  open         {http}/#pair={code}"));
             }
+            show_secret(&text, None)?;
+        } else {
+            eprintln!("  pairing      `lucem runtime-pair --data {}` on a terminal gives a code", data.display());
         }
         server.run().await;
         Ok::<_, String>(())

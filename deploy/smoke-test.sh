@@ -72,12 +72,15 @@ podman run -d --name "$NAME" -p "$PORT:4443/udp" -p "127.0.0.1:$PORT:4443/tcp" -
 sleep 3
 podman ps --filter "name=$NAME" --format '{{.Status}}' | grep -q Up || { podman logs "$NAME"; fail "the runtime did not start"; }
 pass "serving"
-podman logs "$NAME" 2>&1 | grep -q "pairing code" && fail "a pairing code reached the log" || pass "no pairing code in the log"
+podman logs "$NAME" 2>&1 | grep -qE "pairing code [0-9]" && fail "a pairing code reached the log" || pass "no pairing code in the log"
 CERT=$(podman logs "$NAME" 2>&1 | awk '/certificate/ {print $2; exit}')
 [ ${#CERT} = 64 ] && pass "the certificate's hash is printed" || fail "no certificate hash in the log"
 
 step "pair"
-CODE=$(podman exec "$NAME" lucem runtime-pair --data /data 2>&1 | awk '/pairing code/ {print $3; exit}')
+podman exec "$NAME" lucem runtime-pair --data /data >/dev/null 2>&1 && fail "a code was shown with no terminal" || pass "no terminal: no code"
+podman exec "$NAME" lucem runtime-pair --data /data --out /data/code.txt || fail "runtime-pair --out"
+[ "$(stat -c %a "$WORK/code.txt")" = 600 ] && pass "the code's file is the owner's only" || fail "the code's file is readable by others"
+CODE=$(awk '/pairing code/ {print $3; exit}' "$WORK/code.txt")
 [ -n "$CODE" ] || fail "no pairing code"
 PAIR=(podman run --rm --network=host --userns=keep-id:uid=10001,gid=10001 -v "$WORK:/data:z" -e XDG_CONFIG_HOME=/data/client "$IMAGE")
 "${PAIR[@]}" pair "https://127.0.0.1:$PORT/kitchen" "$CODE" --certificate "$CERT" --name alice && pass "paired" || fail "pairing"
