@@ -140,7 +140,7 @@ thiserror = "2.0.21"
 toml_edit = "0.25.21"
 num-traits = "0.2.19"
 smallvec = "1.16.6"
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 sha2 = "0.11.2"
 prost = "0.14.6"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std", "async-await", "async-await-macro"] }
@@ -156,7 +156,7 @@ log = "0.4"
 # Machine learning plugins: ONNX Runtime loaded at run time (no download at build, nothing in the
 # app); HTTP for verified weight downloads (lucem-hub)
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std", "api-31", "cuda"] }
-ureq = "3.5.2"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 flate2 = "1.1.11"
 tar = "0.4.46"
 lucem-hub = { path = "packages/hub/lib/lucem-hub", version = "0.0.6" }

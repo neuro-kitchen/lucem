@@ -67,7 +67,7 @@ fn main() -> ExitCode {
         .filter(|f| !f.trim().is_empty())
         .unwrap_or_else(|| "warn,kitchen_server=info".into());
     let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(args) {
         Ok(()) => ExitCode::SUCCESS,

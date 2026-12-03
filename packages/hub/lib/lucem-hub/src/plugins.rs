@@ -84,12 +84,29 @@ pub fn release_url(version: &str) -> String {
     format!("{}/v{version}", base.trim().trim_end_matches('/'))
 }
 
+/// The HTTPS client: rustls with the aws-lc-rs provider (post-quantum key exchange first), so no
+/// process-wide provider has to be installed.
+fn http() -> ureq::Agent {
+    use std::sync::{Arc, OnceLock};
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT
+        .get_or_init(|| {
+            let tls = ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::Rustls)
+                .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+                .build();
+            ureq::Agent::config_builder().tls_config(tls).build().new_agent()
+        })
+        .clone()
+}
+
 /// Downloads and parses [`MANIFEST_FILE`] for `version`.
 pub fn fetch_manifest(version: &str) -> Result<PluginsManifest, String> {
     let url = format!("{}/{MANIFEST_FILE}", release_url(version));
     let text = match url.strip_prefix("file://") {
         Some(path) => std::fs::read_to_string(path).map_err(|e| format!("no plugin manifest at {url}: {e}"))?,
-        None => ureq::get(&url)
+        None => http()
+            .get(&url)
             .call()
             .map_err(|e| format!("no plugin manifest at {url} (is v{version} released with ML plugin binaries?): {e}"))?
             .into_body()

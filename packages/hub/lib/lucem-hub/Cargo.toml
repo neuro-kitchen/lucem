@@ -15,3 +15,4 @@ kitchen-downloads.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+rustls.workspace = true
