@@ -47,6 +47,7 @@ export default defineConfig({
       // (src/components/Header.astro, grouped by src/data/nav.mjs).
       components: {
         Header: './src/components/Header.astro',
+        Hero: './src/components/Hero.astro',
         Sidebar: './src/components/Sidebar.astro',
       },
       plugins: [
