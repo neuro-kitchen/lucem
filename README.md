@@ -1,5 +1,7 @@
 # lucem
 
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/BSNxQrhVJ8)
+
 GPU image analysis for histology and microscopy, written in Rust. Look at whole-slide and 3D
 images, find tissue and cells, classify and measure them, build pipelines, and run the same
 analysis headless over a folder of slides. Image operations are written once in
