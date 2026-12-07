@@ -6,7 +6,7 @@
 #
 # Usage (from the repository root):
 #   deploy/smoke-test.sh                 # target picked from the host: nvidia (CDI), mesa (/dev/dri), cpu
-#   deploy/smoke-test.sh --target cpu    # or nvidia, mesa
+#   deploy/smoke-test.sh --target cpu    # or nvidia, mesa, gpu
 #   deploy/smoke-test.sh --no-build      # test the image already built
 #
 # Settings (environment): PORT=50079, WORK=$XDG_CACHE_HOME/lucem-smoke-test
@@ -37,6 +37,15 @@ fi
 case "$TARGET" in
     nvidia) DEVICE=(--device nvidia.com/gpu=all --security-opt=label=disable) ;;
     mesa) DEVICE=(--device /dev/dri --group-add keep-groups --security-opt=label=disable) ;;
+    gpu)
+        if [ -e /etc/cdi/nvidia.yaml ] || [ -e /var/run/cdi/nvidia.yaml ]; then
+            DEVICE=(--device nvidia.com/gpu=all --security-opt=label=disable)
+        elif [ -e /dev/dri ]; then
+            DEVICE=(--device /dev/dri --group-add keep-groups --security-opt=label=disable)
+        else
+            DEVICE=()
+        fi
+        ;;
     cpu) DEVICE=() ;;
     *) echo "unknown target: $TARGET" >&2; exit 2 ;;
 esac

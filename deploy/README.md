@@ -7,21 +7,23 @@ runs `lucem run` (a pipeline over a whole image) and `lucem doctor`.
 
 | File | What it is |
 |---|---|
-| `Containerfile` | The image: the `lucem` command line on Debian slim, run as a non-root user |
+| `Containerfile` | The image: the `lucem` command line on Debian 13 slim, run as a non-root user, no setuid programs |
 | `.containerignore` | Keeps build output, data and notes out of the build context |
 | `lucem-runtime.container` | A Podman Quadlet: the runtime as a systemd service |
+| `serve-local.sh` | Runs the local image over `../datasets` (or `--data DIR`) on `127.0.0.1:4443` |
 | `smoke-test.sh` | Checks an image end to end |
 
 ## Build
 
-One `Containerfile`, three targets. They hold the same `lucem` (CUDA, wgpu and CPU compiled in) and
+One `Containerfile`, four targets. They hold the same `lucem` (CUDA, wgpu and CPU compiled in) and
 differ only in the system libraries each GPU needs:
 
 | Target | For | Run with |
 |---|---|---|
 | `cpu` (default) | no GPU | — |
-| `nvidia` | NVIDIA: CUDA and Vulkan; the driver comes from the host | `--device nvidia.com/gpu=all` |
+| `nvidia` | NVIDIA: CUDA (minimal NVRTC runtime files) and Vulkan; the driver comes from the host | `--device nvidia.com/gpu=all` |
 | `mesa` | AMD, Intel: Vulkan (wgpu) | `--device /dev/dri` |
+| `gpu` | Published image (`ghcr.io/neuro-kitchen/lucem`): wgpu on any vendor's GPU (Mesa + NVIDIA EGL ICD), or CPU; no NVIDIA software bundled | `--device nvidia.com/gpu=all` or `--device /dev/dri` |
 
 From the repository root:
 
@@ -106,7 +108,9 @@ counts localhost as secure).
 
 ## Hardening
 
-The image runs as a non-root user (uid 10001). The service file adds a read-only root, no Linux
+The image runs on Debian 13 slim as a non-root user (uid 10001) with all setuid/setgid bits removed.
+The published image (`ghcr.io/neuro-kitchen/lucem`) is scanned with Syft + Grype and published with
+build provenance and SBOM attestations. The service file adds a read-only root, no Linux
 capabilities, no privilege gain and a process cap. Open the port only to the network that needs it, or
 reach the runtime through a VPN.
 
