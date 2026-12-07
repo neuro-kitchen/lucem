@@ -693,7 +693,7 @@ Loads the specified pyramid level, channel selection, or label group from an `Om
 pub fn discover_workspace_data_paths(workspace_dir: &Path) -> Vec<PathBuf>
 ```
 
-Scans `.data/` in the workspace for top-level `.ome.zarr` containers and standard image files.
+Scans the workspace's data folder (`datasets/` beside it, else `.data/` in it) for `.ome.zarr` containers and standard image files.
 
 ### `generate_phantom`
 

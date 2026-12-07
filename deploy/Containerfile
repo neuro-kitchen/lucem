@@ -19,7 +19,7 @@
 #   podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target nvidia -t lucem-runtime:nvidia .
 # The page must be built first (it goes into every target): apps/desktop/web/build.sh
 # Run (images under ./data; a pairing code for a computer or a page:
-# podman exec <container> lucem runtime-pair --data /data):
+# podman exec <container> lucem clients pair --data /data):
 #   podman run --rm -p 4443:4443/udp -p 4443:4443/tcp -v ./data:/data:Z --device nvidia.com/gpu=all lucem-runtime:nvidia
 
 # Rust toolchain of the build
@@ -57,10 +57,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=binaries /out/lucem /usr/local/bin/
-# The page (the threaded browser build, its loader and service worker), built before the image
-# with apps/desktop/web/build.sh (nightly Rust; the release workflow does it): served by
-# `lucem runtime --web`, it views the images under /data and the runtime computes for it
-COPY apps/desktop/web/dist/index.html apps/desktop/web/dist/loader.js apps/desktop/web/dist/isolate-sw.js /usr/share/lucem/web/
+# The page (kitchen's start page and page scripts and the threaded browser build), built
+# before the image with apps/desktop/web/build.sh (nightly Rust; the release workflow does it):
+# served by `lucem runtime --web`, it views the images under /data and the runtime computes for it
+COPY apps/desktop/web/dist/index.html apps/desktop/web/dist/start.css apps/desktop/web/dist/start.js* apps/desktop/web/dist/files.js* \
+     apps/desktop/web/dist/kitchen-transport.js* apps/desktop/web/dist/app.json apps/desktop/web/dist/isolate-sw.js* \
+     apps/desktop/web/dist/matemasie-lucem.woff2 /usr/share/lucem/web/
 COPY apps/desktop/web/dist/mt /usr/share/lucem/web/mt
 # Not root (uid 10001); /data holds the images, and the runtime's store and authority (.lucem/)
 RUN useradd --create-home --uid 10001 lucem && install -d -o lucem -g lucem /data
@@ -73,11 +75,12 @@ VOLUME /home/lucem/.cache
 # The runtime: WebTransport on UDP 4443; Connect, gRPC and the page on TCP 4443 (TLS from the
 # runtime's own authority off loopback: put a proxy with a real certificate in front for browsers,
 # deploy/README.md)
+# Computers pair on the same address (`--pair`, `lucem clients pair`): no port of its own
 EXPOSE 4443/udp 4443/tcp
 ENTRYPOINT ["lucem"]
 # Every interface of the container; only paired computers and pages get in. A pairing code
-# never reaches the log: `podman exec <container> lucem runtime-pair --data /data` gives one
-CMD ["runtime", "--data", "/data", "--bind", "0.0.0.0:4443", "--web", "/usr/share/lucem/web"]
+# never reaches the log: `podman exec <container> lucem clients pair --data /data` gives one
+CMD ["runtime", "--data", "/data", "--bind", "0.0.0.0:4443", "--web", "/usr/share/lucem/web", "--pair"]
 
 # NVIDIA: CUDA and Vulkan. The host's driver is passed in by the NVIDIA Container Toolkit (CDI); the
 # image brings what the driver does not: NVRTC, the Vulkan loader, and libX11 / libXext.

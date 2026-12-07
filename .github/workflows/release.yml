@@ -165,7 +165,7 @@ jobs:
           path: packages/python/dist
 
   # The platform-independent `lucem-web` wheel (`py3-none-any`), bundling the static browser WASM
-  # build from `web` (`index.html`, `loader.js`, `isolate-sw.js`, `mt/`) for `pip install "lucem[web]"`.
+  # build from `web` (kitchen's start page, `page.js`, `app.json`, `mt/`) for `pip install "lucem[web]"`.
   web-wheel:
     name: Wheel lucem-web (py3-none-any)
     needs: [check, web]
@@ -402,7 +402,7 @@ jobs:
           ## Install
 
           The library crates from crates.io: `cargo add lucem` (core, io, ops, ml) and the others
-          (`lucem-hist`, `lucem-operations`, `lucem-view`, `lucem-hub`). The app and the `lucem`
+          (`lucem-hist`, `lucem-session`, `lucem-hub`). The app and the `lucem`
           command build from this tag: `cargo install --git https://github.com/neuro-kitchen/lucem --tag <this tag> lucem-cli`.
           ML model plugins (`lucem-ml-stardist`, `lucem-ml-instanseg`, `lucem-ml-sam`) are attached
           below and installed with `lucem plugins install all`.

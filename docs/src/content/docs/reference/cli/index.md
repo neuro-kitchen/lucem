@@ -21,7 +21,8 @@ lucem session run <session.json> <image>... [--out DIR] [--runtime NAME]
                                        Run an analysis saved by the app on many images
 lucem runtime [--data DIR] [--bind ADDR] …
                                        Serve DIR's images and compute to paired computers and pages
-lucem runtime-pair | runtime-clients   Pairing codes; who is paired (revoke)
+lucem clients [list | enroll | pair | revoke] …
+                                       Who a runtime lets in: certificates, one-time codes
 lucem pair <url> <code> --certificate HEX
                                        Pair this computer with a runtime
 ```

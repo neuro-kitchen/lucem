@@ -68,7 +68,7 @@ step "runtime (hardened)"
 podman run -d --name "$NAME" -p "$PORT:4443/udp" -p "127.0.0.1:$PORT:4443/tcp" --userns=keep-id:uid=10001,gid=10001 "${DEVICE[@]}" \
     --read-only --cap-drop=all --security-opt=no-new-privileges --pids-limit=1024 \
     -v "$WORK:/data:z" -v lucem-smoke-cache:/home/lucem/.cache "$IMAGE" runtime --data /data --bind 0.0.0.0:4443 --name localhost \
-    --web /usr/share/lucem/web >/dev/null
+    --web /usr/share/lucem/web --pair >/dev/null
 sleep 3
 podman ps --filter "name=$NAME" --format '{{.Status}}' | grep -q Up || { podman logs "$NAME"; fail "the runtime did not start"; }
 pass "serving"
@@ -77,16 +77,17 @@ CERT=$(podman logs "$NAME" 2>&1 | awk '/certificate/ {print $2; exit}')
 [ ${#CERT} = 64 ] && pass "the certificate's hash is printed" || fail "no certificate hash in the log"
 
 step "pair"
-podman exec "$NAME" lucem runtime-pair --data /data >/dev/null 2>&1 && fail "a code was shown with no terminal" || pass "no terminal: no code"
-podman exec "$NAME" lucem runtime-pair --data /data --out /data/code.txt || fail "runtime-pair --out"
+podman exec "$NAME" lucem clients pair --data /data >/dev/null 2>&1 && fail "a code was shown with no terminal" || pass "no terminal: no code"
+podman exec "$NAME" lucem clients pair --data /data --out /data/code.txt || fail "clients pair --out"
 [ "$(stat -c %a "$WORK/code.txt")" = 600 ] && pass "the code's file is the owner's only" || fail "the code's file is readable by others"
-CODE=$(awk '/pairing code/ {print $3; exit}' "$WORK/code.txt")
+# The link names the container's own port; the code is taken from it
+CODE=$(sed -n 's/.*#pair=\([^&]*\).*/\1/p' "$WORK/code.txt" | head -1)
 [ -n "$CODE" ] || fail "no pairing code"
 PAIR=(podman run --rm --network=host --userns=keep-id:uid=10001,gid=10001 -v "$WORK:/data:z" -e XDG_CONFIG_HOME=/data/client "$IMAGE")
-"${PAIR[@]}" pair "https://127.0.0.1:$PORT/kitchen" "$CODE" --certificate "$CERT" --name alice && pass "paired" || fail "pairing"
-"${PAIR[@]}" pair "https://127.0.0.1:$PORT/kitchen" "$CODE" --certificate "$CERT" --name eve >/dev/null 2>&1 && fail "a code worked twice" || pass "a code works once"
-podman exec "$NAME" lucem runtime-clients --data /data | grep -q alice && pass "alice is listed" || fail "alice is not listed"
-podman exec "$NAME" lucem runtime-clients --data /data revoke alice && pass "revoked" || fail "revoke"
+"${PAIR[@]}" pair "https://127.0.0.1:$PORT/lucem" "$CODE" --certificate "$CERT" --name alice && pass "paired" || fail "pairing"
+"${PAIR[@]}" pair "https://127.0.0.1:$PORT/lucem" "$CODE" --certificate "$CERT" --name eve >/dev/null 2>&1 && fail "a code worked twice" || pass "a code works once"
+podman exec "$NAME" lucem clients --data /data | grep -q alice && pass "alice is listed" || fail "alice is not listed"
+podman exec "$NAME" lucem clients --data /data revoke alice && pass "revoked" || fail "revoke"
 
 step "the page"
 code=$(curl -sk -o /dev/null -w "%{http_code}" "https://127.0.0.1:$PORT/")

@@ -49,7 +49,7 @@ podman run --rm --name lucem-runtime -p 4443:4443/udp -p 4443:4443/tcp \
   --device nvidia.com/gpu=all --security-opt=label=disable \
   --userns=keep-id:uid=10001,gid=10001 --read-only --cap-drop=all --security-opt=no-new-privileges \
   --pids-limit=1024 -v ~/lucem-data:/data:Z -v lucem-cache:/home/lucem/.cache lucem-runtime:nvidia \
-  runtime --data /data --bind 0.0.0.0:4443 --name $(hostname) --web /usr/share/lucem/web
+  runtime --data /data --bind 0.0.0.0:4443 --name $(hostname) --web /usr/share/lucem/web --pair
 ```
 
 On start it prints its WebTransport URL, its Connect URL and its certificate's SHA-256.
@@ -65,24 +65,42 @@ podman run --rm --device nvidia.com/gpu=all --security-opt=label=disable --usern
 
 ## Who can connect
 
-Only computers and pages that paired with a one-time code. Codes exist only when asked for, and
-never reach a log: they are written to the terminal itself (`-it`), or with `--out` to a file only
-its owner can read. A code works once, for 10 minutes; it never crosses the network (SPAKE2). The
-runtime keeps its authority and the paired clients in `/data/.lucem/authority`: back it up.
+The runtime's own authority decides, kept in `/data/.lucem/authority` (back it up): each computer
+holds a client certificate it signed, presented in the handshake, and can be revoked by name.
+A computer gets one in either of two ways:
+
+- **Pairing with a one-time code.** `--pair` (or `lucem clients pair`) shows a one-time link; the
+  runtime accepts it on its own address, no other port. The computer proves it has the code (SPAKE2: the code never crosses the
+  network), makes its own key pair, sends only the public half, and gets its certificate back;
+  the private key never leaves it.
+- **Enrolling.** `lucem clients enroll NAME` writes a certificate and key into one file (mode
+  0600) to hand over.
+
+Codes (and the links that hold them) exist only when asked for and never reach a log: they are written to the terminal itself
+(`-it`), or with `--out` to a file only its owner can read. A code works once, for 10 minutes.
+`--read` makes a client that can view but not run.
 
 ```bash
-podman exec -it lucem-runtime lucem runtime-pair --data /data            # a code, on your terminal
-podman exec -it lucem-runtime lucem runtime-pair --data /data --page URL # and the page's sign-in link
-podman exec lucem-runtime lucem runtime-pair --data /data --out /data/code.txt  # a script: a file only you can read
-podman exec lucem-runtime lucem runtime-clients --data /data         # who is paired
-podman exec lucem-runtime lucem runtime-clients --data /data revoke alice
+podman exec -it lucem-runtime lucem clients pair --data /data            # a pairing link, on your terminal
+podman exec -it lucem-runtime lucem clients pair --data /data --page URL # a page behind a proxy: its own address
+podman exec lucem-runtime lucem clients pair --data /data --out /data/code.txt  # a script: a file only you can read
+podman exec lucem-runtime lucem clients enroll lab-pc --data /data --out /data/lab-pc.pem  # a file to hand over
+podman exec lucem-runtime lucem clients --data /data         # who is let in
+podman exec lucem-runtime lucem clients --data /data revoke alice
 ```
 
-A computer pairs with the URL and certificate the runtime printed; the desktop app then lists its
-images under `lucem://host:4443/…`:
+A code comes as one **pairing link**, `https://<server>:4443/#pair=<code>&cert=<sha-256 hex>`:
+the runtime's address, the code and its certificate's hash. Open it in a browser and the page signs
+in (it removes the code from the address bar and history at once). On a computer, run `lucem pair`
+and paste it when asked: the hash says which server it must be, and the code stays out of the
+shell's history and the process list. The part after `#` is never sent to a server, so the code
+reaches no log or proxy. Name the server with `--name` when it starts, so the link has the address
+clients use. The desktop app then lists its images under `lucem://host:4443/…`.
 
 ```bash
-lucem pair https://<server>:4443/kitchen <code> --certificate <sha-256 hex>
+lucem pair                                                    # paste the link
+lucem pair https://<server>:4443/lucem <code> --certificate <sha-256 hex>      # scripts
+lucem pair https://<server>:4443/lucem --identity lab-pc.pem --certificate <sha-256 hex>
 ```
 
 A page served by the runtime (`--web`) signs in with a code once and keeps a token. Off loopback,
