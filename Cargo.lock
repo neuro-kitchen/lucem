@@ -6924,6 +6924,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "kitchen-plot"
+version = "0.0.15"
+dependencies = [
+ "bytemuck",
+ "gpui-kit",
+ "image",
+ "kitchen-scene",
+ "kitchen-time",
+ "kitchen-ui",
+ "serde",
+ "smallvec",
+]
+
+[[package]]
+name = "kitchen-scene"
+version = "0.0.15"
+dependencies = [
+ "getrandom 0.4.3",
+ "kitchen-contract",
+ "kitchen-time",
+ "schemars",
+ "serde",
+ "serde_json",
+ "web-time",
+]
+
+[[package]]
 name = "kitchen-scripts"
 version = "0.0.15"
 dependencies = [
@@ -7058,9 +7085,12 @@ version = "0.0.15"
 dependencies = [
  "gpui-kit",
  "image",
+ "kitchen-plot",
+ "kitchen-scene",
  "kitchen-time",
  "kitchen-ui",
  "serde",
+ "serde_json",
  "smallvec",
 ]
 
@@ -7625,6 +7655,7 @@ dependencies = [
  "kitchen-dataframe",
  "kitchen-editor",
  "kitchen-pipeline",
+ "kitchen-plot",
  "kitchen-scripts",
  "kitchen-shell",
  "kitchen-table",
