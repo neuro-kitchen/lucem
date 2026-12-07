@@ -34,11 +34,11 @@ use gpui_kit::EventEmitter;
 use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, AppContext as _, Bounds, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
+    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Task, WeakEntity, Window, canvas, div, fill, img, point, px, size,
+    Task, WeakEntity, Window, div, img, px,
 };
-use kitchen_dataframe::{ColumnData, Table as DataFrame, TableView as Model, parse_csv, parse_filters, short_num};
+use kitchen_dataframe::{ColumnData, Table as DataFrame, TableView as Model, parse_csv, parse_filters};
 use lucem::io::Pyramid;
 
 use crate::data::results::centroid_l0;
@@ -177,6 +177,8 @@ pub struct AnalyzeView {
     preview_task: Option<Task<()>>,
     /// The plot views (each a panel of the dock).
     pub(crate) plots: Vec<PlotView>,
+    /// Each plot's chart (kitchen-plot's view) and what it was built from.
+    plot_charts: HashMap<usize, (u64, Entity<kitchen_plot::gpui::ChartView>)>,
     next_plot: usize,
     /// Explore's container: the table and the plots are views in this dock, dragged into tabs
     /// and splits; the table's panel (when shown) and each plot's.
@@ -273,6 +275,7 @@ impl AnalyzeView {
             pending: HashSet::new(),
             preview_task: None,
             plots: Vec::new(),
+            plot_charts: HashMap::new(),
             next_plot: 1,
             code_open: false,
             lang: Language::Python,

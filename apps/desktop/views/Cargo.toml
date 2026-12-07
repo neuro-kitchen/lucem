@@ -46,6 +46,8 @@ lucem-operations.workspace = true
 lucem-session.workspace = true
 kitchen-dataframe.workspace = true
 kitchen-table.workspace = true
+# Analyze's plots: kitchen-plot's charts and chart view
+kitchen-plot = { workspace = true, features = ["gpui"] }
 schemars.workspace = true
 # The agent's snapshot of the shown image (PNG)
 image.workspace = true
