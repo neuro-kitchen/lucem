@@ -2,7 +2,7 @@
 //! when its job ends, not `null` at once; the plugin's commands and panel are in the app.
 
 use gpui_kit::{AppContext as _, TestAppContext};
-use lucem_views::test_support::{frame, open, open_sample, wait_until};
+use lucem_app_views::test_support::{frame, open, open_sample, wait_until};
 use serde_json::Value;
 
 fn register() {

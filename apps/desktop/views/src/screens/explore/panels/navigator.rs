@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::view::{ChannelDisplay, bgra_image, composite_bgra};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::{
@@ -12,7 +13,6 @@ use gpui_kit::{
     MouseDownEvent, MouseMoveEvent, ParentElement as _, PathBuilder, Pixels, Render, RenderImage, Styled as _,
     Subscription, Task, WeakEntity, Window, canvas, div, fill, point, px, size,
 };
-use lucem_view::{ChannelDisplay, bgra_image, composite_bgra};
 
 use crate::data::store::{AppEvent, Store};
 use crate::screens::explore::canvas::ImageCanvas;

@@ -6,13 +6,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::view::bgra_image;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Bounds, Context, Corners, EventEmitter, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement as _, PathBuilder, Pixels, Render, RenderImage,
     StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point, px, size,
 };
-use lucem_view::bgra_image;
 
 use super::theme::{self, color};
 

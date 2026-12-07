@@ -46,7 +46,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
     }
     // The session: what the analysis did, replayable headless
     let mut steps: Vec<crate::plugin::Step> =
-        lucem_viewmodels::plugin::plugins().iter().flat_map(|p| p.steps(s)).collect();
+        lucem_app_viewmodels::plugin::plugins().iter().flat_map(|p| p.steps(s)).collect();
     steps.sort_by_key(|st| st.at);
     let mut session = v_flex()
         .gap(px(2.))

@@ -1,7 +1,7 @@
 //! Publication **Figure** composer workspace (MVVM ViewModel / orchestrator).
 //!
 //! Split cleanly along MVVM lines:
-//! - Model: `crate::domain::figure` (`FigureDoc`, `FigurePanel`, `PanelSource`, scale-bar math)
+//! - Model: `lucem_app_viewmodels::screens::figure` (`FigureDoc`, `FigurePanel`, `PanelSource`, scale-bar math)
 //! - Render & Export engine: `export.rs` (async crop rasterization + PNG/SVG export)
 //! - Sub-views: `panels.rs` (top toolbar, panel list, center artboard, right inspector)
 
@@ -19,13 +19,13 @@ use kitchen_shell::MenuSpec;
 use lucem::io::Pyramid;
 
 use crate::data::store::{AppEvent, Store};
-use crate::domain::figure::{
-    FigureDoc, FigurePanel, PanelSource, ScaleCorner, node_stage_label, pan_panel_region, panel_render_key,
-    sanitize_filename, zoom_panel_region,
-};
 use crate::domain::project::ChannelDoc;
 use crate::screens::figure::export::{
     RenderedPanel, compose_artboard_rgb, compose_artboard_svg, render_image_to_rgb, render_panel_rgb, save_or_download,
+};
+use lucem_app_viewmodels::screens::figure::{
+    FigureDoc, FigurePanel, PanelSource, ScaleCorner, node_stage_label, pan_panel_region, panel_render_key,
+    sanitize_filename, zoom_panel_region,
 };
 
 /// Publication Figure Composer workspace view-model.
@@ -76,19 +76,19 @@ impl FigureView {
             }
         }));
         subs.push(cx.subscribe(&panel_title_in, |this, inp, ev: &InputEvent, cx| {
-            if matches!(ev, InputEvent::Change) {
-                if let Some(sel) = this.doc.selected.and_then(|i| this.doc.panels.get_mut(i)) {
-                    sel.title = inp.read(cx).value().to_string();
-                    cx.notify();
-                }
+            if matches!(ev, InputEvent::Change)
+                && let Some(sel) = this.doc.selected.and_then(|i| this.doc.panels.get_mut(i))
+            {
+                sel.title = inp.read(cx).value().to_string();
+                cx.notify();
             }
         }));
         subs.push(cx.subscribe(&panel_sub_in, |this, inp, ev: &InputEvent, cx| {
-            if matches!(ev, InputEvent::Change) {
-                if let Some(sel) = this.doc.selected.and_then(|i| this.doc.panels.get_mut(i)) {
-                    sel.subtitle = inp.read(cx).value().to_string();
-                    cx.notify();
-                }
+            if matches!(ev, InputEvent::Change)
+                && let Some(sel) = this.doc.selected.and_then(|i| this.doc.panels.get_mut(i))
+            {
+                sel.subtitle = inp.read(cx).value().to_string();
+                cx.notify();
             }
         }));
 
@@ -304,8 +304,16 @@ impl FigureView {
     fn sync_panel_renders(&mut self, cx: &mut Context<Self>) {
         let s = self.store.read(cx);
         let z = 0usize;
-        let mut to_render: Vec<(usize, String, PanelSource, Option<[f64; 4]>, Arc<Pyramid>, Vec<ChannelDoc>, usize)> =
-            Vec::new();
+        #[allow(clippy::type_complexity)]
+        let mut to_render: Vec<(
+            usize,
+            String,
+            PanelSource,
+            Option<[f64; 4]>,
+            Arc<Pyramid>,
+            Vec<ChannelDoc>,
+            usize,
+        )> = Vec::new();
         for p in &self.doc.panels {
             let img_id = p.source.image_id();
             let Some(pyr) = s.pyramids.get(img_id).cloned() else { continue };
@@ -321,14 +329,13 @@ impl FigureView {
         let _ = s;
 
         for (pid, key, source, region, pyr, channels_doc, z) in to_render {
-            if let PanelSource::PipelineStage { ref node_id, .. } = source {
-                if let Some(preview_img) =
+            if let PanelSource::PipelineStage { ref node_id, .. } = source
+                && let Some(preview_img) =
                     self.store.read(cx).analysis.as_ref().and_then(|a| a.previews.get(node_id).cloned())
-                {
-                    let (w, h, rgb) = render_image_to_rgb(&preview_img);
-                    self.renders.insert(pid, RenderedPanel { key, image: preview_img, rgb: Arc::new(rgb), w, h });
-                    continue;
-                }
+            {
+                let (w, h, rgb) = render_image_to_rgb(&preview_img);
+                self.renders.insert(pid, RenderedPanel { key, image: preview_img, rgb: Arc::new(rgb), w, h });
+                continue;
             }
             self.inflight.insert(pid, key.clone());
             let work = cx.background_spawn(async move { render_panel_rgb(&pyr, &channels_doc, &source, region, z) });
@@ -338,10 +345,10 @@ impl FigureView {
                     v.inflight.remove(&pid);
                     if let Some((w, h, rgb)) = res {
                         let mut bgra = Vec::with_capacity(w * h * 4);
-                        for px in rgb.chunks_exact(3) {
+                        for px in rgb.as_chunks::<3>().0 {
                             bgra.extend_from_slice(&[px[2], px[1], px[0], 255]);
                         }
-                        let image = lucem_view::bgra_image(w, h, bgra);
+                        let image = crate::view::bgra_image(w, h, bgra);
                         v.renders.insert(pid, RenderedPanel { key, image, rgb: Arc::new(rgb), w, h });
                         cx.notify();
                     }

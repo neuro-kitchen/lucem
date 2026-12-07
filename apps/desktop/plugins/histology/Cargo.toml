@@ -32,5 +32,5 @@ lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 [target.'cfg(target_family = "wasm")'.dependencies]
 
 [dev-dependencies]
-lucem-views = { workspace = true, features = ["test-support"] }
+lucem-app-views = { workspace = true, features = ["test-support"] }
 gpui-kit = { workspace = true, features = ["test-support"] }

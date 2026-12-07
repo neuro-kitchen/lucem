@@ -147,13 +147,7 @@ const RECENT: usize = 12;
 impl Prefs {
     /// The configuration folder.
     pub fn dir() -> Option<PathBuf> {
-        if let Some(x) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
-            return Some(PathBuf::from(x).join("lucem"));
-        }
-        if let Some(a) = std::env::var_os("APPDATA").filter(|v| !v.is_empty()) {
-            return Some(PathBuf::from(a).join("lucem"));
-        }
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("lucem"))
+        lucem_app_runtime::paths::config_dir()
     }
 
     pub fn path() -> Option<PathBuf> {

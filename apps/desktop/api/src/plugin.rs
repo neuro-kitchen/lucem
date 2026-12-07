@@ -1,6 +1,6 @@
 //! What a domain plugin draws in the app (histology: `lucem-app-hist`): its commands, its menus,
 //! its tab in the Pipeline workspace and its panel on Explore's rail. Its state and steps are
-//! the view-models' `AppPlugin` ([`lucem_viewmodels::plugin`]).
+//! the view-models' `AppPlugin` ([`lucem_app_viewmodels::plugin`]).
 //!
 //! | Extension | The app asks | e.g. histology |
 //! |---|---|---|
@@ -20,7 +20,7 @@ use kitchen_shell::{CommandSpec, MenuItem, MenuSpec, Registry};
 
 use crate::data::store::Store;
 
-pub use lucem_viewmodels::plugin::{AppPlugin, PluginState, Step, plugins, register as register_app};
+pub use lucem_app_viewmodels::plugin::{AppPlugin, PluginState, Step, plugins, register as register_app};
 
 /// A domain plugin tab contributed to the Pipeline menu bar (placed right after `Process`).
 #[derive(Debug, Clone, Copy)]

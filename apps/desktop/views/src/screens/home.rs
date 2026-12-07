@@ -1,5 +1,5 @@
 //! The home view (no image yet): open an image, an OME-Zarr container or a project; recent
-//! files; samples (generated, and what is in the workspace's `.data/`).
+//! files; samples (generated, and what is in the workspace's data folder: neuro-kitchen's `datasets/` beside it, else `.data/`).
 
 use std::path::PathBuf;
 
@@ -77,7 +77,7 @@ pub fn home(
             SharedString::from(format!("data-{i}")),
             IconName::Microscope,
             display_name(p),
-            "workspace .data/".into(),
+            "workspace datasets".into(),
             p.clone(),
         ));
     }

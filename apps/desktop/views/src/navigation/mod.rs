@@ -1,5 +1,4 @@
-//! Navigation: the workspaces of the title bar ([`route`], the view-models') and the app's actions
-//! and key bindings.
+//! Navigation: the workspaces of the title bar and the app's actions and key bindings (the
+//! view-models').
 
-pub mod actions;
-pub use lucem_viewmodels::navigation::route;
+pub use lucem_app_viewmodels::navigation::{actions, route};

@@ -13,11 +13,11 @@ use gpui_kit::{
 };
 
 use crate::data::store::Store;
-use crate::domain::tool::Tool;
 use crate::screens::explore::canvas::ImageCanvas;
 use crate::ui::scrub_input::{ScrubState, scrub_number};
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{MenuSelect, divider_v, format_area, format_length, swatch};
+use lucem_app_viewmodels::ui::tool::Tool;
 
 /// The tool column at the left edge of Explore.
 pub fn tool_bar(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> impl IntoElement + use<> {
@@ -604,17 +604,20 @@ pub fn overlay_toggles(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: 
     let own = canvas.read(cx).overlays;
     let shared = store.read(cx).tool.overlays();
     let o = own.unwrap_or(shared);
-    let toggle =
-        |id: &'static str, icon: IconName, tip: &'static str, on: bool, f: fn(&mut crate::domain::tool::Overlays)| {
-            let cv = canvas.clone();
-            Button::new(id)
-                .ghost()
-                .small()
-                .icon(Icon::new(icon))
-                .selected(on)
-                .tooltip(tip)
-                .on_click(move |_, _, cx| cv.update(cx, |c, cx| c.toggle_overlay(f, cx)))
-        };
+    let toggle = |id: &'static str,
+                  icon: IconName,
+                  tip: &'static str,
+                  on: bool,
+                  f: fn(&mut lucem_app_viewmodels::ui::tool::Overlays)| {
+        let cv = canvas.clone();
+        Button::new(id)
+            .ghost()
+            .small()
+            .icon(Icon::new(icon))
+            .selected(on)
+            .tooltip(tip)
+            .on_click(move |_, _, cx| cv.update(cx, |c, cx| c.toggle_overlay(f, cx)))
+    };
     let scope = {
         let cv = canvas.clone();
         Button::new("ov-scope")

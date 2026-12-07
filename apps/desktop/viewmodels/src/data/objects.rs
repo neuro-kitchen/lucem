@@ -257,7 +257,7 @@ pub fn intensity_color(c: IntensityClass) -> [u8; 3] {
 /// A colour per class name, stable (classes the project does not have).
 pub fn hashed_color(name: &str) -> [u8; 3] {
     let h = name.bytes().fold(2_166_136_261u32, |h, b| (h ^ b as u32).wrapping_mul(16_777_619));
-    lucem_view::label_color(h | 1)
+    crate::screens::explore::view::label_color(h | 1)
 }
 
 /// Multi-resolution Level-of-Detail (LOD) cell overlay renderer:
@@ -267,6 +267,7 @@ pub fn hashed_color(name: &str) -> [u8; 3] {
 ///   configurable stroke thickness, and nucleus/cytoplasm distinction
 ///
 /// Selected objects (`selected`: their indices) are highlighted in bright white.
+#[allow(clippy::too_many_arguments)]
 pub fn cells_raster(
     cells: &[HistObject],
     color: &dyn Fn(&HistObject) -> [u8; 3],
@@ -384,7 +385,7 @@ pub fn cells_raster(
                     out[i..i + 4].copy_from_slice(&[b, g, r, a]);
                 }
             }
-            return Some(lucem_view::bgra_image(w, h, out));
+            return Some(crate::screens::explore::view::bgra_image(w, h, out));
         }
         CellStyle::Centroids => {
             // Tier 2 (Mid LOD): anti-aliased centroid disks with dark halo & selection ring
@@ -433,7 +434,7 @@ pub fn cells_raster(
                     }
                 }
             }
-            return Some(lucem_view::bgra_image(w, h, out));
+            return Some(crate::screens::explore::view::bgra_image(w, h, out));
         }
         CellStyle::Outlines | CellStyle::FillOutline | CellStyle::Auto => {}
     }
@@ -562,7 +563,7 @@ pub fn cells_raster(
             out[i * 4..i * 4 + 4].copy_from_slice(&[rgb[2], rgb[1], rgb[0], a]);
         }
     }
-    Some(lucem_view::bgra_image(w, h, out))
+    Some(crate::screens::explore::view::bgra_image(w, h, out))
 }
 
 impl Store {
@@ -836,5 +837,5 @@ pub async fn server_cells_raster(
     for px in bgra.chunks_exact_mut(4) {
         px.swap(0, 2);
     }
-    Some(lucem_view::bgra_image(w, h, bgra))
+    Some(crate::screens::explore::view::bgra_image(w, h, bgra))
 }

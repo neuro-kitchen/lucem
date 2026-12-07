@@ -6,8 +6,8 @@ use std::sync::Arc;
 use gpui_kit::RenderImage;
 use lucem::io::Pyramid;
 
-use crate::domain::figure::{FigureDoc, PanelSource, ScaleCorner, panel_letter, panel_scale_bar};
 use crate::domain::project::ChannelDoc;
+use lucem_app_viewmodels::screens::figure::{FigureDoc, PanelSource, ScaleCorner, panel_letter, panel_scale_bar};
 
 /// Cached rendered panel image (both GPUI texture and raw RGB for PNG/SVG export).
 #[derive(Clone)]
@@ -80,7 +80,7 @@ pub fn render_image_to_rgb(img: &RenderImage) -> (usize, usize, Vec<u8>) {
     let (w, h) = (sz.width.0.max(1) as usize, sz.height.0.max(1) as usize);
     let mut rgb = vec![0u8; w * h * 3];
     if let Some(bytes) = img.as_bytes(0) {
-        for (src, dst) in bytes.chunks_exact(4).zip(rgb.chunks_exact_mut(3)) {
+        for (src, dst) in bytes.as_chunks::<4>().0.iter().zip(rgb.as_chunks_mut::<3>().0) {
             dst[0] = src[2];
             dst[1] = src[1];
             dst[2] = src[0];
@@ -106,7 +106,7 @@ pub fn compose_artboard_rgb(
     let out_h = pad * 2 + rows * cell_h + rows.saturating_sub(1) * gap;
     let bg = doc.bg.rgb();
     let mut out = vec![0u8; out_w * out_h * 3];
-    for px in out.chunks_exact_mut(3) {
+    for px in out.as_chunks_mut::<3>().0 {
         px.copy_from_slice(&bg);
     }
     for (idx, p) in doc.panels.iter().enumerate() {
@@ -127,23 +127,23 @@ pub fn compose_artboard_rgb(
                 out[dst..dst + 3].copy_from_slice(&r.rgb[src..src + 3]);
             }
         }
-        if p.show_scale_bar {
-            if let Some((frac, _)) = panel_scale_bar(p, pyramids.get(p.source.image_id())) {
-                let bar_w = ((dw as f64 * frac).round() as usize).clamp(12, dw / 2);
-                let (bar_h, margin) = (6usize, 16usize);
-                let bx = match p.scale_corner {
-                    ScaleCorner::BottomLeft | ScaleCorner::TopLeft => dx0 + margin,
-                    ScaleCorner::BottomRight | ScaleCorner::TopRight => (dx0 + dw).saturating_sub(margin + bar_w),
-                };
-                let by = match p.scale_corner {
-                    ScaleCorner::TopLeft | ScaleCorner::TopRight => dy0 + margin,
-                    ScaleCorner::BottomLeft | ScaleCorner::BottomRight => (dy0 + dh).saturating_sub(margin + bar_h),
-                };
-                for y in by..(by + bar_h).min(out_h) {
-                    for x in bx..(bx + bar_w).min(out_w) {
-                        let dst = (y * out_w + x) * 3;
-                        out[dst..dst + 3].copy_from_slice(&[255, 255, 255]);
-                    }
+        if p.show_scale_bar
+            && let Some((frac, _)) = panel_scale_bar(p, pyramids.get(p.source.image_id()))
+        {
+            let bar_w = ((dw as f64 * frac).round() as usize).clamp(12, dw / 2);
+            let (bar_h, margin) = (6usize, 16usize);
+            let bx = match p.scale_corner {
+                ScaleCorner::BottomLeft | ScaleCorner::TopLeft => dx0 + margin,
+                ScaleCorner::BottomRight | ScaleCorner::TopRight => (dx0 + dw).saturating_sub(margin + bar_w),
+            };
+            let by = match p.scale_corner {
+                ScaleCorner::TopLeft | ScaleCorner::TopRight => dy0 + margin,
+                ScaleCorner::BottomLeft | ScaleCorner::BottomRight => (dy0 + dh).saturating_sub(margin + bar_h),
+            };
+            for y in by..(by + bar_h).min(out_h) {
+                for x in bx..(bx + bar_w).min(out_w) {
+                    let dst = (y * out_w + x) * 3;
+                    out[dst..dst + 3].copy_from_slice(&[255, 255, 255]);
                 }
             }
         }
@@ -231,24 +231,24 @@ pub fn compose_artboard_svg(
                 svg.push_str(&format!("  <image x=\"{ox}\" y=\"{img_y}\" width=\"{cell_w}\" height=\"{cell_h}\" preserveAspectRatio=\"xMidYMid meet\" href=\"data:image/png;base64,{b64}\"/>\n"));
             }
         }
-        if p.show_scale_bar {
-            if let Some((frac, label)) = panel_scale_bar(p, pyramids.get(p.source.image_id())) {
-                let bar_w = ((cell_w as f64 * frac).round() as usize).clamp(16, cell_w / 2);
-                let margin = 14usize;
-                let bx = match p.scale_corner {
-                    ScaleCorner::BottomLeft | ScaleCorner::TopLeft => ox + margin,
-                    ScaleCorner::BottomRight | ScaleCorner::TopRight => (ox + cell_w).saturating_sub(margin + bar_w),
-                };
-                let by = match p.scale_corner {
-                    ScaleCorner::TopLeft | ScaleCorner::TopRight => img_y + margin + 14,
-                    ScaleCorner::BottomLeft | ScaleCorner::BottomRight => (img_y + cell_h).saturating_sub(margin + 4),
-                };
-                svg.push_str(&format!(
+        if p.show_scale_bar
+            && let Some((frac, label)) = panel_scale_bar(p, pyramids.get(p.source.image_id()))
+        {
+            let bar_w = ((cell_w as f64 * frac).round() as usize).clamp(16, cell_w / 2);
+            let margin = 14usize;
+            let bx = match p.scale_corner {
+                ScaleCorner::BottomLeft | ScaleCorner::TopLeft => ox + margin,
+                ScaleCorner::BottomRight | ScaleCorner::TopRight => (ox + cell_w).saturating_sub(margin + bar_w),
+            };
+            let by = match p.scale_corner {
+                ScaleCorner::TopLeft | ScaleCorner::TopRight => img_y + margin + 14,
+                ScaleCorner::BottomLeft | ScaleCorner::BottomRight => (img_y + cell_h).saturating_sub(margin + 4),
+            };
+            svg.push_str(&format!(
                     "  <rect x=\"{bx}\" y=\"{by}\" width=\"{bar_w}\" height=\"4\" rx=\"1\" fill=\"#ffffff\"/>\n  <text x=\"{bx}\" y=\"{}\" class=\"scale-label\">{}</text>\n",
                     by.saturating_sub(5),
                     xml_escape(&label)
                 ));
-            }
         }
     }
     svg.push_str("</svg>\n");

@@ -211,7 +211,7 @@ pub fn segment(
 /// its level, read through the shared tile cache.
 #[derive(Clone)]
 pub struct ZRun {
-    pub reader: lucem_view::RegionReader,
+    pub reader: crate::screens::explore::view::RegionReader,
     pub level: usize,
     /// The plane of `level` the first job was on, and how many the level has.
     pub plane: usize,
@@ -221,7 +221,7 @@ pub struct ZRun {
     /// The region (level px) and the channels shown, in their display.
     pub x0: usize,
     pub y0: usize,
-    pub displays: Vec<(usize, lucem_view::ChannelDisplay)>,
+    pub displays: Vec<(usize, crate::screens::explore::view::ChannelDisplay)>,
 }
 
 /// The most planes followed each way.
@@ -263,9 +263,9 @@ pub fn carry_through_z(
             for (c, d) in &run.displays {
                 planes.push((run.reader.read_region(run.level, plane, *c, run.x0, run.y0, w, h)?, *d));
             }
-            let refs: Vec<(&[f32], lucem_view::ChannelDisplay)> =
+            let refs: Vec<(&[f32], crate::screens::explore::view::ChannelDisplay)> =
                 planes.iter().map(|(p, d)| (p.as_slice(), *d)).collect();
-            let bgra = lucem_view::composite_bgra(&refs, w * h);
+            let bgra = crate::screens::explore::view::composite_bgra(&refs, w * h);
             let pad = 0.1 * (bx[2] - bx[0]).max(bx[3] - bx[1]);
             let prompt = Prompt::Box {
                 x0: (bx[0] - pad).max(0.0),
@@ -328,14 +328,14 @@ mod tests {
         assert!(program.exists(), "build lucem-ml-sam first");
         let program = program.to_string_lossy().into_owned();
         let py = Arc::new(lucem::io::sample_volume(256, 32).unwrap());
-        let (service, _rx) = lucem_view::TileService::new(py.clone(), 1);
+        let (service, _rx) = crate::screens::explore::view::TileService::new(py.clone(), 1);
         let reader = service.region_reader();
         let (w, h, plane) = (256usize, 256usize, 16usize);
-        let display = lucem_view::ChannelDisplay::new([255, 255, 255], (0.0, 1.0));
+        let display = crate::screens::explore::view::ChannelDisplay::new([255, 255, 255], (0.0, 1.0));
         let nuclei = reader.read_region(0, plane, 0, 0, 0, w, h).unwrap();
         let (best, _) = nuclei.iter().enumerate().fold((0, f32::MIN), |b, (i, &v)| if v > b.1 { (i, v) } else { b });
         let (px, py_) = ((best % w) as f32, (best / w) as f32);
-        let bgra = lucem_view::composite_bgra(&[(nuclei.as_slice(), display)], w * h);
+        let bgra = crate::screens::explore::view::composite_bgra(&[(nuclei.as_slice(), display)], w * h);
         let job = SegmentJob {
             image: "img1".into(),
             z: Some(plane),

@@ -4,14 +4,14 @@
 //! - [`plugin`]: the contract a plugin implements ([`plugin::ViewPlugin`] for what it draws and
 //!   adds to the frame, [`plugin::AppPlugin`] for its state and steps) and registers.
 //! - [`data`], [`domain`], [`navigation`], [`platform`]: the store and the session, the domain's
-//!   documents, the jobs, the platform's calls (lucem-viewmodels, under the paths the app uses).
-//! - [`view`]: colormaps and images for the canvas (lucem-view).
+//!   documents, the jobs, the platform's calls (lucem-app-viewmodels, under the paths the app uses).
+//! - [`view`]: colormaps and images for the canvas (the view-models' `screens::explore::view`).
 //! - [`ui`]: the app's UI kit: theme and widgets.
 //!
-//! `lucem-views` draws the screens on it.
+//! `lucem-app-views` draws the screens on it.
 
-pub use lucem_view as view;
-pub use lucem_viewmodels::{data, domain, legacy, navigation, platform};
+pub use lucem_app_viewmodels::screens::explore::view;
+pub use lucem_app_viewmodels::{data, domain, legacy, navigation, platform};
 
 pub mod plugin;
 pub mod ui;

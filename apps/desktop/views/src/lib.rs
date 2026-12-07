@@ -1,5 +1,5 @@
 //! The lucem app's views (MVVM, kitchen's decision 0010): drawing only, over the view-models
-//! (`lucem-viewmodels`). The workstation on kitchen-shell's frame (title bar, workspaces, menus,
+//! (`lucem-app-viewmodels`). The workstation on kitchen-shell's frame (title bar, workspaces, menus,
 //! search, status bar, Settings), the screens, the image canvas and the widgets. The `lucem-app`
 //! and `lucem-app-web` binaries are these views and their plugins.
 //!
@@ -18,4 +18,6 @@ pub mod screens;
 pub mod test_support;
 pub mod ui;
 
-pub use lucem_viewmodels::{data, domain, legacy, platform};
+/// The canvas' viewing (tiles, tonemap, viewport, volume): the view-models'.
+pub use lucem_app_viewmodels::screens::explore::view;
+pub use lucem_app_viewmodels::{data, domain, legacy, platform};

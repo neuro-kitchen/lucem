@@ -1,6 +1,6 @@
 [package]
 name = "lucem-app-api"
-description = "What a plugin of the lucem app may use: the plugin contract, the store and the domain (lucem-viewmodels), the viewing (lucem-view), the UI kit"
+description = "What a plugin of the lucem app may use: the plugin contract, the store and the domain (lucem-app-viewmodels), the viewing (its screens::explore::view), the UI kit"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,9 +10,8 @@ publish = false
 
 [dependencies]
 # The store, the domain, the jobs and the view-models' plugin contract
-lucem-viewmodels.workspace = true
+lucem-app-viewmodels.workspace = true
 # Colormaps and images for the canvas
-lucem-view.workspace = true
 gpui-kit.workspace = true
 # The frame's commands, menus and providers a plugin adds
 kitchen-shell.workspace = true

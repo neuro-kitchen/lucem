@@ -2,12 +2,18 @@
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::{AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
-use lucem_views::app::LucemApp;
-use lucem_views::data::prefs::Prefs;
-use lucem_views::data::store::Store;
-use lucem_views::navigation::actions;
+use lucem_app_views::app::LucemApp;
+use lucem_app_views::data::prefs::Prefs;
+use lucem_app_views::data::store::Store;
+use lucem_app_views::navigation::actions;
 
 fn main() {
+    // lucem's names on the wire, before any authority, TLS configuration or connection
+    kitchen_network::set_service(kitchen_network::Service {
+        name: lucem_core::wire::NAME,
+        alpn: lucem_core::wire::ALPN,
+        pair_alpn: lucem_core::wire::PAIR_ALPN,
+    });
     // Profiling: every span goes to Tracy while it runs
     #[cfg(feature = "tracy")]
     {
@@ -17,14 +23,14 @@ fn main() {
         );
     }
     lucem_core::init();
-    lucem_views::legacy::adopt();
+    lucem_app_views::legacy::adopt();
     // The domain plugins this build has, registered before anything opens a project
     lucem_app_hist::register();
     // `lucem-app <path>` opens an image, an OME-Zarr container or a project
     let open = std::env::args().nth(1).map(std::path::PathBuf::from);
-    gpui_kit::application().with_assets(lucem_views::ui::assets::app_assets()).run(move |cx| {
+    gpui_kit::application().with_assets(lucem_app_views::ui::assets::app_assets()).run(move |cx| {
         gpui_kit::init(cx);
-        lucem_views::ui::assets::register_brand_fonts(cx);
+        lucem_app_views::ui::assets::register_brand_fonts(cx);
         actions::bind_keys(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let prefs_path = Prefs::path();

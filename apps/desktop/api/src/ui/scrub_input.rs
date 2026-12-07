@@ -13,12 +13,14 @@ use gpui_kit::{
 };
 use kitchen_ui::widgets::scrub_field;
 
+type CommitFn = Rc<dyn Fn(f64, &mut Window, &mut App)>;
+
 /// Shared editing state for all [`scrub_number`] fields in one toolbar / panel (only one field
 /// can be in click-to-type text mode at a time).
 pub struct ScrubState {
     active_id: Option<String>,
     input: Entity<InputState>,
-    commit: Option<Rc<dyn Fn(f64, &mut Window, &mut App)>>,
+    commit: Option<CommitFn>,
     _sub: Subscription,
 }
 
@@ -50,7 +52,7 @@ impl ScrubState {
         &mut self,
         id: String,
         initial: String,
-        on_commit: Rc<dyn Fn(f64, &mut Window, &mut App)>,
+        on_commit: CommitFn,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -95,7 +97,7 @@ pub fn scrub_number(
         return div().w(px(76.)).child(Input::new(&s.input).xsmall()).into_any_element();
     }
     let st_edit = state.clone();
-    let on_set: Rc<dyn Fn(f64, &mut Window, &mut App)> = Rc::new(on_set);
+    let on_set: CommitFn = Rc::new(on_set);
     let tip_id = SharedString::from(format!("scrub-tip-{id}"));
     let field_id = format!("scrub-{id}");
     div()

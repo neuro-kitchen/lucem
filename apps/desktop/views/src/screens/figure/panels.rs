@@ -14,10 +14,10 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, FontWeight, ObjectFit, SharedString, div, img, px};
 use lucem::io::Pyramid;
 
-use crate::domain::figure::{FigureBg, PanelSource, ScaleCorner, panel_letter, panel_scale_bar};
 use crate::screens::figure::FigureView;
 use crate::ui::theme::{self, color};
 use crate::ui::widgets::{MenuSelect, divider_v, icon_button, row};
+use lucem_app_viewmodels::screens::figure::{FigureBg, PanelSource, ScaleCorner, panel_letter, panel_scale_bar};
 
 fn heading(title: impl Into<SharedString>) -> AnyElement {
     div()

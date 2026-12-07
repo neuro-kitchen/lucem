@@ -206,7 +206,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
         let st_stroke = store.clone();
         let stroke_step = stepper("hist-cell-stroke", format!("{stroke_val:.1} px"), move |d, _, cx| {
             st_stroke.update(cx, |s, cx| {
-                s.objects.cell_stroke_px = (s.objects.cell_stroke_px + d as f32 * 0.5).clamp(1.0, 3.0);
+                s.objects.cell_stroke_px = (s.objects.cell_stroke_px + d * 0.5).clamp(1.0, 3.0);
                 cx.notify();
             });
         });
@@ -372,7 +372,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
             });
         recipes = recipes.child(header);
         if is_open {
-            recipes = recipes.child(recipe_body(store, s, r, &img, &cells, regions, brightfield, idle, cx));
+            recipes = recipes.child(recipe_body(store, s, r, &img, cells, regions, brightfield, idle, cx));
         }
     }
 
@@ -380,7 +380,7 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
     let mut readout = v_flex().gap(px(theme::SM)).child(heading("Readout"));
     match (selected.first(), um) {
         (Some(a), Some(um)) if count > 0 => {
-            let m = lucem_hist::export::region_summary(&a.shape.outline(), &cells, um);
+            let m = lucem_hist::export::region_summary(&a.shape.outline(), cells, um);
             let name = if a.note.is_empty() {
                 format!("{} {}", a.shape.kind(), a.id)
             } else {

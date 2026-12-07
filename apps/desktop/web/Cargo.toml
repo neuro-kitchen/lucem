@@ -13,12 +13,13 @@ crate-type = ["cdylib", "rlib"]
 
 # Everything is for the browser; on other targets the crate is empty (so the workspace builds)
 [target.'cfg(target_family = "wasm")'.dependencies]
-lucem-views.workspace = true
-lucem-viewmodels.workspace = true
+lucem-app-views.workspace = true
+lucem-app-viewmodels.workspace = true
 lucem-app-hist.workspace = true
 lucem-core.workspace = true
 kitchen-web.workspace = true
 kitchen-network.workspace = true
+kitchen-threads.workspace = true
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
 wasm-bindgen.workspace = true
