@@ -36,7 +36,8 @@ impl AnalyzeView {
         {
             return o.clone();
         }
-        let o = Arc::new(self.order(m, cx));
+        // Filters and search only: the grid applies its own sort (`order`), which starts from here.
+        let o = Arc::new(m.order(&self.filter_values(m, cx), &self.search.read(cx).value(), None));
         self.order_cache = Some((key, o.clone()));
         o
     }
