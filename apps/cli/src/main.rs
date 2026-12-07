@@ -26,20 +26,27 @@ USAGE
                                          Ratio and speed of zstd, LZ4 and Pcodec on its tiles
   lucem sample <output.ome.zarr> [--size N] [--depth N]
                                          Write a synthetic image (a volume with --depth)
-  lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME]
+  lucem runtime [--data DIR] [--bind ADDR] [--name HOST]... [--web DIST] [--workers N] [--runtime NAME] [--pair]
                                          Serve lucem's runtime for DIR (kitchen's runtime API:
                                          WebTransport, Connect on TCP): its ops and scripts, runs
-                                         and results kept in DIR/.lucem; shows a pairing code on
-                                         a terminal (never in a log)
-  lucem runtime-pair [--data DIR] [--page URL] [--out FILE]
-                                         A new one-time code for the runtime serving DIR (a
-                                         running one accepts it at once); --page: the link too
-  lucem runtime-clients [--data DIR] [list | revoke NAME]
-                                         Who is paired with the runtime serving DIR; revoke one
+                                         and results kept in DIR/.lucem. Computers connect with a
+                                         client certificate its authority signed; --pair shows
+                                         a one-time pairing link on a terminal (never in a log),
+                                         accepted on the runtime's own address
+  lucem clients [--data DIR] [list | enroll NAME [--read] [--out FILE] | pair [--read] [--page URL] [--out FILE] | revoke NAME]
+                                         Who the runtime serving DIR lets in: list them, enroll a
+                                         computer (a certificate file to hand over), make a
+                                         one-time pairing link (a running runtime accepts it at
+                                         once), revoke one
+  lucem pair                             Pair this computer with a `lucem runtime`: paste the
+                                         pairing link it printed (asked for, so the code stays
+                                         out of the shell's history); the computer gets a
+                                         certificate for a key made here, which never leaves it.
+                                         The app then lists its images (lucem://host:port/…)
   lucem pair <url> <code> --certificate HEX [--name NAME]
-                                         Pair this computer with a `lucem runtime` (the URL,
-                                         certificate and code it prints); the app then lists
-                                         its images (lucem://host:port/…)
+  lucem pair <url> --identity FILE --certificate HEX
+                                         The same with the pieces (scripts), or with the file
+                                         `lucem clients enroll` wrote
   lucem hist stains | tissue | cells <image> …
                                          Histology: stain vectors, tissue, cells (lucem hist)
   lucem plugins [list | install <stardist|instanseg|sam|all> [--version V]]
@@ -51,6 +58,7 @@ USAGE
                                          Run an analysis saved by the app on many images
 ";
 
+mod access;
 mod autotune;
 mod bench;
 mod hist;
@@ -60,6 +68,8 @@ mod session;
 
 fn main() -> ExitCode {
     lucem_core::init();
+    // lucem's names on the wire, before any authority or connection is made
+    lucem_runtime::init();
     lucem_ml::legacy::adopt();
     // RUST_LOG when set; else warnings, and who connects to the runtime (kitchen_server's info)
     let filter = std::env::var("RUST_LOG")
@@ -125,6 +135,14 @@ impl Args {
         }
         Ok(self.rest)
     }
+
+    /// The positional arguments left (no option may remain).
+    pub(crate) fn positional_any(self) -> Result<Vec<String>, String> {
+        if let Some(flag) = self.rest.iter().find(|a| a.starts_with("--")) {
+            return Err(format!("unknown option {flag}"));
+        }
+        Ok(self.rest)
+    }
 }
 
 fn run(mut args: Vec<String>) -> Result<(), String> {
@@ -147,9 +165,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "samples" => samples(args),
         "bench-codecs" => bench_codecs(args),
         "runtime" => serve_runtime(args),
-        "runtime-pair" => runtime_pair(args),
-        "runtime-clients" => runtime_clients(args),
-        "pair" => pair(args),
+        "clients" => access::clients(args),
+        "pair" => access::pair(args),
         "hist" => hist::hist(args),
         "plugins" => plugins::run(args.rest),
         "session" => session::session(args),
@@ -297,79 +314,6 @@ fn sample(mut args: Args) -> Result<(), String> {
     Ok(())
 }
 
-/// A new one-time pairing code for the runtime of a folder (its authority in `.lucem/`).
-fn runtime_pair(mut args: Args) -> Result<(), String> {
-    let data = PathBuf::from(args.take_value("--data")?.unwrap_or_else(|| ".".into()));
-    let page = args.take_value("--page")?.or_else(|| std::env::var("LUCEM_PAGE_URL").ok());
-    let out = args.take_value("--out")?.map(PathBuf::from);
-    let authority = lucem_runtime::serve::authority(&data)?;
-    let code = lucem_runtime::serve::pairing_code(&authority)?;
-    let mut text = format!("pairing code {code} (once, {} minutes)", kitchen_network_minutes());
-    if let Some(page) = page {
-        text.push_str(&format!("\nopen         {}/#pair={code}", page.trim_end_matches('/')));
-    }
-    show_secret(&text, out.as_deref())
-}
-
-/// Shows a secret (a pairing code) where no log reaches it: written to `out` readable by this
-/// user only, else to the terminal itself (not standard output or error, which a service manager
-/// or a container keeps). With neither, nothing is made public: an error says how.
-fn show_secret(text: &str, out: Option<&Path>) -> Result<(), String> {
-    use std::io::Write as _;
-    if let Some(path) = out {
-        let mut f = private_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        return writeln!(f, "{text}").map_err(|e| format!("{}: {e}", path.display()));
-    }
-    let mut tty = terminal().map_err(|_| "no terminal here (a service, or `podman exec` without -it): --out FILE writes the code to a file only you can read".to_string())?;
-    writeln!(tty, "{text}").and_then(|_| tty.flush()).map_err(|e| format!("the terminal: {e}"))
-}
-
-/// The controlling terminal, for writing.
-fn terminal() -> std::io::Result<std::fs::File> {
-    #[cfg(windows)]
-    let name = "CONOUT$";
-    #[cfg(not(windows))]
-    let name = "/dev/tty";
-    std::fs::OpenOptions::new().write(true).open(name)
-}
-
-#[cfg(unix)]
-fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)
-}
-
-#[cfg(not(unix))]
-fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
-    std::fs::File::create(path)
-}
-
-/// The computers and pages paired with the runtime of a folder: list them, or revoke one.
-fn runtime_clients(mut args: Args) -> Result<(), String> {
-    let data = PathBuf::from(args.take_value("--data")?.unwrap_or_else(|| ".".into()));
-    let authority = lucem_runtime::serve::authority(&data)?;
-    let rest = std::mem::take(&mut args.rest);
-    match rest.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        [] | ["list"] => {
-            for c in authority.clients().map_err(|e| e.to_string())? {
-                let state = if c.revoked_unix.is_some() { "revoked" } else { "active" };
-                println!("{}\t{:?}\t{state}", c.name, c.permission);
-            }
-            Ok(())
-        }
-        ["revoke", name] => {
-            authority.revoke(name).map_err(|e| e.to_string())?;
-            eprintln!("revoked {name}: refused from its next connection on");
-            Ok(())
-        }
-        _ => Err("lucem runtime-clients [--data DIR] [list | revoke NAME]".into()),
-    }
-}
-
-fn kitchen_network_minutes() -> u64 {
-    10
-}
-
 /// Serves lucem's runtime for a folder (kitchen-server): the runtime API over WebTransport, and
 /// Connect, gRPC and gRPC-Web on TCP; a pairing code for the first client.
 fn serve_runtime(mut args: Args) -> Result<(), String> {
@@ -381,6 +325,7 @@ fn serve_runtime(mut args: Args) -> Result<(), String> {
         .map_err(|e| format!("--bind: {e}"))?;
     let names = args.take_values("--name")?;
     let web_root = args.take_value("--web")?.map(PathBuf::from);
+    let pair = args.take_flag("--pair");
     let workers = args
         .take_value("--workers")?
         .map(|w| w.parse::<usize>().map_err(|e| format!("--workers: {e}")))
@@ -394,7 +339,7 @@ fn serve_runtime(mut args: Args) -> Result<(), String> {
         folder: data.clone(),
         bind,
         names,
-        server_name: computer_name(),
+        server_name: kitchen_server::admin::computer_name(),
         web_root,
         workers,
     };
@@ -413,16 +358,31 @@ fn serve_runtime(mut args: Args) -> Result<(), String> {
             "  certificate  {}",
             server.serve_info().certificate_sha256.iter().map(|b| format!("{b:02x}")).collect::<String>()
         );
-        // A code is a secret: on the terminal itself only, never in a log; it works once
-        if std::io::IsTerminal::is_terminal(&std::io::stderr()) && terminal().is_ok() {
-            let code = lucem_runtime::serve::pairing_code(&authority)?;
-            let mut text = format!("  pairing code {code} (once)");
-            if let Some(http) = server.http_url(&host).map_err(|e| e.to_string())? {
-                text.push_str(&format!("\n  open         {http}/#pair={code}"));
+        // Where it is, for `lucem clients pair`'s links: the name it is reached by (the first
+        // --name), its port and its certificate's hash; never a code
+        let port = server.serve_info().webtransport_port.unwrap_or(bind.port());
+        let reached = options.names.first().cloned().unwrap_or_else(|| host.clone());
+        let running = kitchen_server::admin::Running {
+            addr: format!("{}:{port}", if reached.contains(':') { format!("[{reached}]") } else { reached }),
+            certificate_sha256: server.serve_info().certificate_sha256.clone(),
+        };
+        let _running_guard = running.keep(&lucem_runtime::serve::state_dir(&data))?;
+        // Computers and pages pair on the runtime's own session (SPAKE2 with a one-time code; a
+        // computer gets a certificate for a key it made). A code is a secret: on the terminal
+        // itself only, never in a log
+        if pair {
+            if kitchen_server::admin::has_terminal() {
+                let code = lucem_runtime::serve::pairing_code(&authority, kitchen_network::pair::Permission::Control)?;
+                let text = format!(
+                    "  pairing link {}\n               once, 10 minutes: open it in a browser, or paste it into `lucem pair` on a computer",
+                    running.link(&code)
+                );
+                kitchen_server::admin::show_secret(&text, None)?;
+            } else {
+                eprintln!("  pairing      `lucem clients pair --data {} --out FILE` writes a link", data.display());
             }
-            show_secret(&text, None)?;
         } else {
-            eprintln!("  pairing      `lucem runtime-pair --data {}` on a terminal gives a code", data.display());
+            eprintln!("  clients      `lucem clients --data {}` (enroll, pair, list, revoke)", data.display());
         }
         server.run().await;
         Ok::<_, String>(())
@@ -438,36 +398,4 @@ fn mcp(mut args: Args) -> Result<(), String> {
 
 fn runtime() -> Result<tokio::runtime::Runtime, String> {
     tokio::runtime::Runtime::new().map_err(|e| e.to_string())
-}
-
-/// Pairs this computer with a `lucem runtime`: the code it showed proves who asks (SPAKE2); the
-/// token it gives back is kept in `~/.config/lucem/servers/`, readable by this user only.
-fn pair(mut args: Args) -> Result<(), String> {
-    let name = args.take_value("--name")?.unwrap_or_else(computer_name);
-    let certificate =
-        args.take_value("--certificate")?.ok_or("--certificate HEX is required (`lucem runtime` prints it)")?;
-    let a = args.positional(2)?;
-    let (server, _) = lucem_runtime::paired::pair(&a[0], &certificate, &a[1], &name)?;
-    eprintln!(
-        "paired as {name} with {} ({}); the app lists its images under lucem://{}/",
-        server.name, server.url, server.addr
-    );
-    Ok(())
-}
-
-/// This computer's name (for the server's list of paired computers).
-fn computer_name() -> String {
-    // /etc/hostname is not on every system (Fedora Silverblue, containers): the kernel's name too
-    let raw = ["/etc/hostname", "/proc/sys/kernel/hostname"]
-        .iter()
-        .find_map(|p| std::fs::read_to_string(p).ok().filter(|s| !s.trim().is_empty()))
-        .or_else(|| std::env::var("COMPUTERNAME").ok())
-        .or_else(|| std::env::var("HOSTNAME").ok())
-        .unwrap_or_else(|| "computer".into());
-    let clean: String = raw
-        .trim()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' })
-        .collect();
-    if clean.is_empty() { "computer".into() } else { clean }
 }

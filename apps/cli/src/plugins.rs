@@ -71,16 +71,15 @@ fn install(mut a: Args) -> Result<(), String> {
         eprintln!("Installing {prog} v{version}…");
         let mut last_pct = 0u64;
         let path = lucem_hub::plugins::install(&prog, &version, &mut |done, total| {
-            if total > 0 {
-                let pct = done.saturating_mul(100) / total;
-                if pct >= last_pct + 20 || done == total {
-                    last_pct = pct;
-                    eprint!(
-                        "\r  {prog}: {pct}% ({:.1} / {:.1} MiB)",
-                        done as f64 / 1_048_576.0,
-                        total as f64 / 1_048_576.0
-                    );
-                }
+            if let Some(pct) = done.saturating_mul(100).checked_div(total)
+                && (pct >= last_pct + 20 || done == total)
+            {
+                last_pct = pct;
+                eprint!(
+                    "\r  {prog}: {pct}% ({:.1} / {:.1} MiB)",
+                    done as f64 / 1_048_576.0,
+                    total as f64 / 1_048_576.0
+                );
             }
         })?;
         eprintln!("\r  {prog} installed → {}", path.display());

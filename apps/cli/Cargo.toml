@@ -28,6 +28,9 @@ lucem = { workspace = true, features = ["io", "objects"] }
 lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
 lucem-histology.workspace = true
 lucem-runtime.workspace = true
+# The runtime's authority: clients, pairing codes
+kitchen-network.workspace = true
+kitchen-server.workspace = true
 lucem-ops.workspace = true
 lucem-operations.workspace = true
 # `lucem mcp`, and the runners `lucem ops`, `run` and `session run` share with it
