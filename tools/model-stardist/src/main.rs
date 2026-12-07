@@ -65,12 +65,12 @@ fn synthetic(w: usize, h: usize, channels: usize) -> Vec<u8> {
         .into_iter()
         .flat_map(|a| {
             let a = (a + (next() - 0.5) as f32 * 0.08).clamp(0.0, 1.0);
-            let px = if channels == 1 {
+
+            if channels == 1 {
                 vec![(20.0 + 200.0 * a) as u8]
             } else {
                 [230.0 - 140.0 * a, 190.0 - 130.0 * a, 210.0 - 70.0 * a].map(|v| v.clamp(0.0, 255.0) as u8).to_vec()
-            };
-            px
+            }
         })
         .collect()
 }

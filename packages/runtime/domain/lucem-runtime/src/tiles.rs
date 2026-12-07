@@ -383,7 +383,8 @@ fn run_script_tile(
     }
     let out_bytes = std::fs::read(&out_path).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(&dir);
-    let full: Vec<f32> = out_bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    let full: Vec<f32> =
+        out_bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     if full.len() != rw * rh {
         return Err(format!("script returned {} pixels, expected {} ({rw}×{rh})", full.len(), rw * rh));
     }

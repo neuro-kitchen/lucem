@@ -87,13 +87,30 @@ pub fn density_map(
         .collect();
     let disk_slice = disk.as_slice();
     let sum = |src: &[f32]| -> Vec<f32> {
-        #[cfg(not(target_family = "wasm"))]
-        {
-            use rayon::prelude::*;
-            (0..height as isize)
-                .into_par_iter()
-                .flat_map_iter(|y| {
-                    (0..width as isize).map(move |x| {
+        // Split over kitchen's threads: rayon's, a page's web workers, or one
+        kitchen_threads::run(
+            || {
+                use rayon::prelude::*;
+                (0..height as isize)
+                    .into_par_iter()
+                    .flat_map_iter(|y| {
+                        (0..width as isize).map(move |x| {
+                            let mut acc = 0.0;
+                            for (dx, dy) in disk_slice {
+                                let (sx, sy) = (x + dx, y + dy);
+                                if sx >= 0 && sy >= 0 && sx < width as isize && sy < height as isize {
+                                    acc += src[sy as usize * width + sx as usize];
+                                }
+                            }
+                            acc
+                        })
+                    })
+                    .collect()
+            },
+            || {
+                let mut out = vec![0f32; n];
+                for y in 0..height as isize {
+                    for x in 0..width as isize {
                         let mut acc = 0.0;
                         for (dx, dy) in disk_slice {
                             let (sx, sy) = (x + dx, y + dy);
@@ -101,28 +118,12 @@ pub fn density_map(
                                 acc += src[sy as usize * width + sx as usize];
                             }
                         }
-                        acc
-                    })
-                })
-                .collect()
-        }
-        #[cfg(target_family = "wasm")]
-        {
-            let mut out = vec![0f32; n];
-            for y in 0..height as isize {
-                for x in 0..width as isize {
-                    let mut acc = 0.0;
-                    for (dx, dy) in disk_slice {
-                        let (sx, sy) = (x + dx, y + dy);
-                        if sx >= 0 && sy >= 0 && sx < width as isize && sy < height as isize {
-                            acc += src[sy as usize * width + sx as usize];
-                        }
+                        out[y as usize * width + x as usize] = acc;
                     }
-                    out[y as usize * width + x as usize] = acc;
                 }
-            }
-            out
-        }
+                out
+            },
+        )
     };
     let counts = sum(&all);
     let values = match s.value {

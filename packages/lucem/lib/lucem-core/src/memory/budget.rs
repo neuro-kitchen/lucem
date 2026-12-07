@@ -213,11 +213,11 @@ fn detect_automatic_ram_budget() -> usize {
     {
         if let Ok(text) = std::fs::read_to_string("/proc/meminfo") {
             for line in text.lines() {
-                if let Some(rest) = line.strip_prefix("MemTotal:") {
-                    if let Some(kb) = rest.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
-                        let quarter = (kb * 1024 / 4) as usize;
-                        return quarter.clamp(128 * 1024 * 1024, 16 * 1024 * 1024 * 1024);
-                    }
+                if let Some(rest) = line.strip_prefix("MemTotal:")
+                    && let Some(kb) = rest.split_whitespace().next().and_then(|s| s.parse::<u64>().ok())
+                {
+                    let quarter = (kb * 1024 / 4) as usize;
+                    return quarter.clamp(128 * 1024 * 1024, 16 * 1024 * 1024 * 1024);
                 }
             }
         }

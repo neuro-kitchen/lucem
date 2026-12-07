@@ -3,6 +3,8 @@
 //! - [`ComputeTarget`]: the name of a CubeCL backend across the workspace (CLI flag, Python
 //!   argument, app setting, `LUCEM_BACKEND`), from kitchen-compute. Needs no GPU libraries.
 //! - [`init`]: call first in every front end, so the environment variables read are `LUCEM_*`.
+//! - [`stats`]: host statistics shared by lucem's crates (Otsu's split; percentiles are
+//!   kitchen-math's).
 //! - [`shape`]: [`Shape`] of C-contiguous arrays and [`AxisSplit`], the `[outer, len, inner]` view of
 //!   one axis that lets a 1-D kernel work along any axis.
 //! - [`compute`] (`compute` feature): kitchen-compute's layer (clients, persisted kernel and
@@ -18,7 +20,18 @@
 //! maintainers' notes (`neuro-kitchen/knowledge/cubecl/`, outside this repository).
 
 pub mod error;
+/// lucem's names on the wire, as plain values: the runtime and the page both build kitchen-network's
+/// `Service` from them (`lucem_runtime::SERVICE`, the page's start).
+pub mod wire {
+    /// The service's name: `/lucem`, `/lucem-serve.json`, `lucem-token`, `~/.config/lucem/`.
+    pub const NAME: &str = "lucem";
+    /// The session's protocol.
+    pub const ALPN: &[u8] = b"lucem-stream/1";
+    /// The pairing protocol.
+    pub const PAIR_ALPN: &[u8] = b"lucem-pair/1";
+}
 pub mod shape;
+pub mod stats;
 pub mod tiling;
 
 #[cfg(feature = "compute")]

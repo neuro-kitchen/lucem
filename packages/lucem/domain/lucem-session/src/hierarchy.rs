@@ -59,7 +59,7 @@ impl Hierarchy {
         regions.sort_by(|a, b| b.area.total_cmp(&a.area));
         // The smallest region holding `p` (regions are largest first: the last that holds it)
         let smallest = |p: [f64; 2], skip: Option<usize>| {
-            regions.iter().enumerate().filter(|(i, r)| Some(*i) != skip && r.holds(p)).last().map(|(_, r)| r.id.clone())
+            regions.iter().enumerate().rfind(|(i, r)| Some(*i) != skip && r.holds(p)).map(|(_, r)| r.id.clone())
         };
         let mut region_parent = HashMap::new();
         for (i, r) in regions.iter().enumerate() {
@@ -70,20 +70,13 @@ impl Hierarchy {
                 .iter()
                 .enumerate()
                 .take(i)
-                .filter(|(_, o)| o.area > r.area && o.holds(c) && r.outline.iter().all(|p| o.holds(*p)))
-                .last()
+                .rfind(|(_, o)| o.area > r.area && o.holds(c) && r.outline.iter().all(|p| o.holds(*p)))
                 .map(|(_, o)| o.id.clone());
             region_parent.insert(r.id.clone(), parent);
         }
-        // Many objects: their regions found in parallel on native (a browser page has no rayon
-        // pool and aborts if `par_iter` is called on the main UI thread).
-        #[cfg(not(target_family = "wasm"))]
-        let object_parent: Vec<Option<String>> = {
-            use rayon::prelude::*;
-            objects.par_iter().map(|o| smallest(o.centroid, None)).collect()
-        };
-        #[cfg(target_family = "wasm")]
-        let object_parent: Vec<Option<String>> = objects.iter().map(|o| smallest(o.centroid, None)).collect();
+        // Many objects: their regions found over kitchen's threads (rayon's, a page's web workers
+        // when it has them, one on the page's own thread, which may never wait)
+        let object_parent: Vec<Option<String>> = kitchen_threads::map(objects, |o| smallest(o.centroid, None));
         // Totals with the regions inside: each object counts for its region and every ancestor
         let mut in_subtree: HashMap<String, usize> = HashMap::new();
         for p in object_parent.iter().flatten() {

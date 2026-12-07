@@ -14,6 +14,6 @@ publish = false
 kitchen-engine.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
 lucem-ops = { workspace = true, default-features = false }
-kitchen-table.workspace = true
+kitchen-dataframe.workspace = true
 schemars.workspace = true
 serde.workspace = true

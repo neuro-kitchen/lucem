@@ -1,6 +1,6 @@
 //! Measurements as tables: GPU measurement outputs from [`crate::measure`],
 //! [`crate::core::histogram`] and [`crate::metric`] as typed Arrow [`RecordBatch`]es and
-//! kitchen-table [`Table`]s (Arrow underneath: filtering, sorting, Parquet and CSV), for the app
+//! kitchen-dataframe [`Table`]s (Arrow underneath: filtering, sorting, Parquet and CSV), for the app
 //! and the command line.
 
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use std::sync::Arc;
 use arrow::array::{ArrayRef, Float64Array, UInt32Array, UInt64Array};
 use arrow::datatypes::{DataType, Field, Schema};
 use arrow::record_batch::RecordBatch;
-use kitchen_table::{ColumnData, Table};
+use kitchen_dataframe::{ColumnData, Table};
 
 use crate::error::{OpsError, OpsResult};
 use crate::measure::regions::RegionFeatures;

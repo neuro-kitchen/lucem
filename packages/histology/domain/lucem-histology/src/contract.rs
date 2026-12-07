@@ -115,7 +115,8 @@ fn example(tag: &str) -> Json {
     use lucem_hist::density::DensitySettings;
     use lucem_hist::superpixel::SuperpixelSettings;
     use lucem_hist::tissue::TissueSettings;
-    let action = match tag {
+
+    match tag {
         "tissue" => json!({ "action": "tissue", "settings": TissueSettings::default() }),
         "cells" => json!({
             "action": "cells",
@@ -138,8 +139,7 @@ fn example(tag: &str) -> Json {
         }
         "density" => json!({ "action": "density", "settings": DensitySettings::default() }),
         _ => json!({ "action": tag }),
-    };
-    action
+    }
 }
 
 /// The contract id of step `tag` (`hist:cells`).

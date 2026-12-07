@@ -89,11 +89,12 @@ pub fn op_of(op_id: &str, params: &BTreeMap<String, ParamValue>) -> Result<Op, S
     }
     // Integers given as numbers (a slider) are whole again: the op's fields say which
     for (name, default) in fields(&template) {
-        if let (Some(Json::Number(given)), Json::Number(d)) = (m.get(&name).cloned(), default) {
-            if (d.is_u64() || d.is_i64()) && !(given.is_u64() || given.is_i64()) {
-                let v = given.as_f64().unwrap_or(0.0).round().max(0.0) as u64;
-                m.insert(name, Json::from(v));
-            }
+        if let (Some(Json::Number(given)), Json::Number(d)) = (m.get(&name).cloned(), default)
+            && (d.is_u64() || d.is_i64())
+            && !(given.is_u64() || given.is_i64())
+        {
+            let v = given.as_f64().unwrap_or(0.0).round().max(0.0) as u64;
+            m.insert(name, Json::from(v));
         }
     }
     let op: Op = serde_json::from_value(Json::Object(m)).map_err(|e| format!("{op_id}: {e}"))?;

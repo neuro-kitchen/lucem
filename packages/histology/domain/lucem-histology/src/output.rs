@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arrow::array::{ArrayRef, BinaryArray, StringArray};
-use kitchen_table::{ColumnData, Compression, Table};
+use kitchen_dataframe::{ColumnData, Compression, Table};
 use lucem::objects::parquet::{wkb, write_geo};
 
 use lucem_hist::error::{HistResult, invalid};
@@ -82,7 +82,7 @@ pub fn write_objects(
     }
     let table = Table::from_columns(cols.iter().map(|(n, d)| (n.as_str(), d.clone())).collect()).map_err(io)?;
     let path = dir.join(format!("{name}.parquet"));
-    kitchen_table::parquet::write_parquet_file(&table, &path, Compression::Zstd).map_err(io)?;
+    kitchen_dataframe::parquet::write_parquet_file(&table, &path, Compression::Zstd).map_err(io)?;
     Ok(path)
 }
 
@@ -91,8 +91,10 @@ pub fn write_objects(
 pub fn write_shapes(store: &Path, objects: &[HistObject], regions: &[RegionShape]) -> HistResult<PathBuf> {
     let dir = store.join("lucem");
     std::fs::create_dir_all(&dir).map_err(io)?;
-    let (mut id, mut kind, mut class, mut geom): (Vec<String>, Vec<String>, Vec<Option<String>>, Vec<Vec<u8>>) =
-        (vec![], vec![], vec![], vec![]);
+    let mut id: Vec<String> = Vec::new();
+    let mut kind: Vec<String> = Vec::new();
+    let mut class: Vec<Option<String>> = Vec::new();
+    let mut geom: Vec<Vec<u8>> = Vec::new();
     for o in objects {
         let k = format!("{:?}", o.kind).to_lowercase();
         id.push(format!("{}{}", &k[..1], o.id));
@@ -150,6 +152,7 @@ pub fn write_labels(
     };
     let writer = lucem::io::ZarrWriter::create::<u32>(&root, options).map_err(io)?;
     // Each object once: its outline's box, for the chunks it touches
+    #[allow(clippy::type_complexity)]
     let shapes: Vec<(u32, &Polygon, (f64, f64, f64, f64))> = objects
         .iter()
         .filter_map(|o| {
@@ -158,6 +161,7 @@ pub fn write_labels(
         })
         .collect();
     let (nx, ny) = (width.div_ceil(CHUNK), height.div_ceil(CHUNK));
+    #[allow(clippy::type_complexity)]
     let blocks: Vec<(usize, [usize; 3], [usize; 3], Vec<u32>)> = {
         use rayon::prelude::*;
         (0..nx * ny)
@@ -344,12 +348,12 @@ mod tests {
             vec![[1500.0, 1500.0], [1520.0, 1500.0], [1520.0, 1520.0], [1500.0, 1520.0]],
         );
         let p = write_objects(&dir, "cells", &[a.clone(), b.clone()], &[Some("r1".into()), None], 0.5).unwrap();
-        let df = kitchen_table::parquet::read_parquet_file(&p).unwrap();
+        let df = kitchen_dataframe::parquet::read_parquet_file(&p).unwrap();
         assert_eq!(df.height(), 2);
         assert!(df.has("Nucleus: Area µm^2"));
         let region = RegionShape { id: "r1", class: "Region", outline: &[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]] };
         let s = write_shapes(&dir, &[a.clone(), b.clone()], &[region]).unwrap();
-        let shapes = kitchen_table::parquet::read_parquet_file(&s).unwrap();
+        let shapes = kitchen_dataframe::parquet::read_parquet_file(&s).unwrap();
         assert_eq!(shapes.height(), 4, "two cells, one nucleus, one region");
         let l = write_labels(&dir, "cells", &[a, b], false, (2048, 2048), Some(0.5)).unwrap();
         let py = lucem::io::Pyramid::open(&l).unwrap();

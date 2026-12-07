@@ -149,29 +149,30 @@ pub fn classify(
         return Err(invalid(format!("the classifier was trained on {:?}", c.channels)));
     }
     let planes = features(client, channels, w, h, &c.features)?;
-    #[cfg(not(target_family = "wasm"))]
-    {
-        use rayon::prelude::*;
-        Ok((0..w * h)
-            .into_par_iter()
-            .map(|i| {
-                let row: Vec<f64> = planes.iter().map(|(_, p)| p[i] as f64).collect();
-                (c.forest.predict(&row).0 + 1) as u8
-            })
-            .collect())
-    }
-    #[cfg(target_family = "wasm")]
-    {
-        let mut row = vec![0f64; planes.len()];
-        Ok((0..w * h)
-            .map(|i| {
-                for (r, (_, p)) in row.iter_mut().zip(&planes) {
-                    *r = p[i] as f64;
-                }
-                (c.forest.predict(&row).0 + 1) as u8
-            })
-            .collect())
-    }
+    // Split over kitchen's threads: rayon's, a page's web workers, or one
+    kitchen_threads::run(
+        || {
+            use rayon::prelude::*;
+            Ok((0..w * h)
+                .into_par_iter()
+                .map(|i| {
+                    let row: Vec<f64> = planes.iter().map(|(_, p)| p[i] as f64).collect();
+                    (c.forest.predict(&row).0 + 1) as u8
+                })
+                .collect())
+        },
+        || {
+            let mut row = vec![0f64; planes.len()];
+            Ok((0..w * h)
+                .map(|i| {
+                    for (r, (_, p)) in row.iter_mut().zip(&planes) {
+                        *r = p[i] as f64;
+                    }
+                    (c.forest.predict(&row).0 + 1) as u8
+                })
+                .collect())
+        },
+    )
 }
 
 /// The regions of one class of a class map lying on the slide as `grid` (pieces under

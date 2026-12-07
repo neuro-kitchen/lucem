@@ -427,25 +427,14 @@ fn measure(img: &CellImage, nuclei: &[u32], cells: &[u32], n: u32, expanded: boo
     }
     let trace_and_smooth = |labels: &[u32]| -> std::collections::HashMap<u32, Polygon> {
         let raw = polygon::trace_labels(labels, w, h, img.origin, img.downsample);
-        #[cfg(not(target_family = "wasm"))]
-        {
-            use rayon::prelude::*;
-            raw.into_par_iter().map(|(l, p)| (l, smooth(&p, img.downsample))).collect()
-        }
-        #[cfg(target_family = "wasm")]
-        {
-            raw.into_iter().map(|(l, p)| (l, smooth(&p, img.downsample))).collect()
-        }
+        // Split over kitchen's threads: rayon's, a page's web workers, or one
+        kitchen_threads::map_into(raw, |(l, p)| (l, smooth(&p, img.downsample))).into_iter().collect()
     };
-    #[cfg(not(target_family = "wasm"))]
     let (nucleus_polys, cell_polys) = if expanded {
-        rayon::join(|| trace_and_smooth(nuclei), || trace_and_smooth(cells))
+        kitchen_threads::join(|| trace_and_smooth(nuclei), || trace_and_smooth(cells))
     } else {
         (trace_and_smooth(nuclei), Default::default())
     };
-    #[cfg(target_family = "wasm")]
-    let (nucleus_polys, cell_polys) =
-        (trace_and_smooth(nuclei), if expanded { trace_and_smooth(cells) } else { Default::default() });
     let um = img.pixel_um;
     let px_area = img.um_per_px().powi(2);
     let build_one = |l: u32| -> Option<HistObject> {
@@ -505,15 +494,8 @@ fn measure(img: &CellImage, nuclei: &[u32], cells: &[u32], n: u32, expanded: boo
         o.nucleus = Some(nuc);
         Some(o)
     };
-    #[cfg(not(target_family = "wasm"))]
-    {
-        use rayon::prelude::*;
-        (1..=n).into_par_iter().filter_map(build_one).collect()
-    }
-    #[cfg(target_family = "wasm")]
-    {
-        (1..=n).filter_map(build_one).collect()
-    }
+    // Split over kitchen's threads: rayon's, a page's web workers, or one
+    kitchen_threads::map_into((1..=n).collect(), build_one).into_iter().flatten().collect()
 }
 
 #[cfg(test)]

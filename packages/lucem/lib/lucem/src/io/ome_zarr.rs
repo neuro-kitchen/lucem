@@ -750,14 +750,18 @@ fn is_openable_image(path: &Path) -> bool {
     IMAGES.iter().any(|e| name.ends_with(&format!(".{e}")))
 }
 
-/// Scans `.data/` in the workspace for `.ome.zarr` containers and image files, at its top and one
-/// folder down (files lucem does not open are left out).
+/// The data folder for a workspace: `datasets/` beside it (neuro-kitchen's one folder of data,
+/// shared by its projects), else `.data/` in it (a checkout of lucem alone).
+pub fn workspace_data_dir(workspace_dir: &Path) -> Option<PathBuf> {
+    let shared = workspace_dir.parent().map(|p| p.join("datasets"));
+    shared.into_iter().chain([workspace_dir.join(".data")]).find(|d| d.is_dir())
+}
+
+/// Scans the workspace's data folder ([`workspace_data_dir`]) for `.ome.zarr` containers and image
+/// files, at its top and one folder down (files lucem does not open are left out).
 pub fn discover_workspace_data_paths(workspace_dir: &Path) -> Vec<PathBuf> {
-    let data_dir = workspace_dir.join(".data");
     let mut found = Vec::new();
-    if !data_dir.is_dir() {
-        return found;
-    }
+    let Some(data_dir) = workspace_data_dir(workspace_dir) else { return found };
 
     if let Ok(entries) = fs::read_dir(&data_dir) {
         let mut top_paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
@@ -825,7 +829,8 @@ mod tests {
     fn loads_workspace_ome_zarr_container_and_views() {
         // packages/lucem/lib/lucem → the workspace root
         let ws_root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(4).expect("workspace root");
-        let zarr_path = ws_root.join(".data/TDTNI1_P4_M_SAL_S1_stack.ome.zarr");
+        let Some(data) = workspace_data_dir(ws_root) else { return };
+        let zarr_path = data.join("TDTNI1_P4_M_SAL_S1_stack.ome.zarr");
         if !zarr_path.exists() {
             return;
         }

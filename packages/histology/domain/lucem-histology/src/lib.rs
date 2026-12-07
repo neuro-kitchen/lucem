@@ -9,7 +9,7 @@
 //! | [`output`] | where an analysis is stored: labels, Parquet tables, GeoParquet shapes, provenance |
 //! | [`models`] | histology models as plugins (`plugins/tools/lucem-ml-<family>`): their families, tasks and licences |
 //!
-//! The app shows these through its histology plugin (`plugins/app/lucem-app-hist`); the app's
+//! The app shows these through its histology plugin (`apps/desktop/plugins/histology`, lucem-app-hist); the app's
 //! core, the session document and the command line's general commands never depend on them.
 
 pub mod contract;

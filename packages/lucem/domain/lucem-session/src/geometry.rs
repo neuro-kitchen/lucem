@@ -184,33 +184,14 @@ pub fn histogram(v: &[f32], lo: f32, hi: f32, bins: usize) -> Vec<u32> {
     out
 }
 
-/// The Otsu threshold of a histogram over `[lo, hi]`.
+/// The Otsu threshold of a histogram over `[lo, hi]`: the upper edge of the split's bin.
 pub fn otsu(hist: &[u32], lo: f32, hi: f32) -> f32 {
-    let total: f64 = hist.iter().map(|&c| c as f64).sum();
-    if total == 0.0 {
+    let counts: Vec<f64> = hist.iter().map(|&c| c as f64).collect();
+    if counts.iter().sum::<f64>() == 0.0 {
         return (lo + hi) / 2.0;
     }
-    let n = hist.len();
-    let sum_all: f64 = hist.iter().enumerate().map(|(i, &c)| i as f64 * c as f64).sum();
-    let (mut w0, mut sum0, mut best, mut at) = (0.0, 0.0, -1.0, 0usize);
-    for (i, &c) in hist.iter().enumerate() {
-        w0 += c as f64;
-        if w0 == 0.0 {
-            continue;
-        }
-        let w1 = total - w0;
-        if w1 == 0.0 {
-            break;
-        }
-        sum0 += i as f64 * c as f64;
-        let (m0, m1) = (sum0 / w0, (sum_all - sum0) / w1);
-        let between = w0 * w1 * (m0 - m1) * (m0 - m1);
-        if between > best {
-            best = between;
-            at = i;
-        }
-    }
-    lo + (at as f32 + 1.0) / n as f32 * (hi - lo)
+    let at = lucem_core::stats::otsu_bin(&counts).unwrap_or(0);
+    lo + (at as f32 + 1.0) / hist.len() as f32 * (hi - lo)
 }
 
 #[cfg(test)]

@@ -17,9 +17,11 @@ cuda = ["lucem-core/cuda", "lucem-ops/cuda"]
 
 [dependencies]
 rayon.workspace = true
+kitchen-threads.workspace = true
 lucem = { workspace = true, features = ["objects"] }
 cubecl.workspace = true
 lucem-core = { workspace = true, features = ["compute"] }
+kitchen-math.workspace = true
 lucem-ops.workspace = true
 serde.workspace = true
 serde_json.workspace = true

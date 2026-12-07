@@ -222,7 +222,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lucem-objects-parquet-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("img.objects.parquet");
-        write(&path, &[("cells", &[cell.clone(), other.clone()]), ("tiles", &[tile.clone()])]).unwrap();
+        write(&path, &[("cells", &[cell.clone(), other.clone()]), ("tiles", std::slice::from_ref(&tile))]).unwrap();
         let back = read(&path).unwrap();
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!(back, vec![("cells".to_string(), vec![cell, other]), ("tiles".to_string(), vec![tile])]);

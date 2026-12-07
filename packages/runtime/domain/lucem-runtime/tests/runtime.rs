@@ -144,7 +144,8 @@ fn a_paired_client_runs_a_pipeline_over_webtransport() {
         rt.block_on(async move {
             let (server, authority, problems) = lucem_runtime::serve::bind(&options, target).unwrap();
             assert!(problems.is_empty(), "{problems:?}");
-            let code = lucem_runtime::serve::pairing_code(&authority).unwrap();
+            let code =
+                lucem_runtime::serve::pairing_code(&authority, kitchen_network::pair::Permission::Control).unwrap();
             tx.send((server.url("127.0.0.1").unwrap(), server.serve_info().certificate_sha256.clone(), code)).unwrap();
             server.run().await;
         });
@@ -170,6 +171,46 @@ fn a_paired_client_runs_a_pipeline_over_webtransport() {
     assert_eq!(record.by, "tester", "the server records whom it let in");
     let objects = String::from_utf8(remote.read(&me, &record.outputs["cells.objects"]).unwrap()).unwrap();
     assert_eq!(objects.lines().count() - 1, 36);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A computer pairs on the runtime's own session with a code (its key made here, never sent), is
+/// let in as itself at once, connects again with the certificate it got, and is refused once
+/// revoked; a code works once.
+#[test]
+fn a_computer_pairs_for_a_certificate_and_is_refused_once_revoked() {
+    use kitchen_network::auth::ClientIdentity;
+    use kitchen_network::pair::Permission;
+    use kitchen_server::{Remote, RemoteOptions};
+    let Some(target) = test_targets().into_iter().next() else { return };
+    let dir = folder("certified");
+    let options = lucem_runtime::serve::ServeOptions::loopback(&dir);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        rt.block_on(async move {
+            let (server, authority, _) = lucem_runtime::serve::bind(&options, target).unwrap();
+            let code = lucem_runtime::serve::pairing_code(&authority, Permission::Read).unwrap();
+            let sent = (server.url("127.0.0.1").unwrap(), server.serve_info().certificate_sha256.clone(), code);
+            tx.send((sent, authority)).unwrap();
+            server.run().await;
+        });
+    });
+    let ((url, certificate_sha256, code), authority) = rx.recv().unwrap();
+    assert!(url.ends_with("/lucem"), "lucem's own path: {url}");
+    let options = RemoteOptions { url, certificate_sha256 };
+    let (first, paired) = Remote::pair_certificate(&options, &code, "lab-pc").unwrap();
+    assert_eq!(paired.permission, Permission::Read);
+    assert_eq!(first.welcome().peer_name, "lab-pc");
+    drop(first);
+    assert!(Remote::pair_certificate(&options, &code, "again").is_err(), "a code works once");
+    let identity = ClientIdentity::from_pem(paired.identity_pem.as_bytes()).unwrap();
+    let remote = Remote::connect_with_certificate(&options, &identity).unwrap();
+    assert_eq!(remote.welcome().server_name, "lucem");
+    drop(remote);
+    assert!(authority.clients().unwrap().iter().any(|c| c.name == "lab-pc" && c.active()));
+    authority.revoke("lab-pc").unwrap();
+    assert!(Remote::connect_with_certificate(&options, &identity).is_err(), "revoked: refused");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

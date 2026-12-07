@@ -71,23 +71,8 @@ pub fn otsu(values: &[f32]) -> f32 {
     for &v in values.iter().filter(|v| v.is_finite()) {
         hist[(((v - lo) / (hi - lo)) * 255.0).round() as usize] += 1;
     }
-    let total: u64 = hist.iter().sum();
-    let sum_all: f64 = hist.iter().enumerate().map(|(i, &c)| i as f64 * c as f64).sum();
-    let (mut w0, mut s0, mut best, mut best_t) = (0.0, 0.0, -1.0, 0usize);
-    for (t, &c) in hist.iter().enumerate() {
-        w0 += c as f64;
-        s0 += t as f64 * c as f64;
-        let w1 = total as f64 - w0;
-        if w0 == 0.0 || w1 == 0.0 {
-            continue;
-        }
-        let (m0, m1) = (s0 / w0, (sum_all - s0) / w1);
-        let between = w0 * w1 * (m0 - m1).powi(2);
-        if between > best {
-            best = between;
-            best_t = t;
-        }
-    }
+    let counts: Vec<f64> = hist.iter().map(|&c| c as f64).collect();
+    let best_t = lucem_core::stats::otsu_bin(&counts).unwrap_or(0);
     lo + (best_t as f32 + 0.5) / 255.0 * (hi - lo)
 }
 

@@ -1,10 +1,10 @@
 //! Executes a chain of [`ModifierNode`]s on the active CubeCL [`Client`] and computes live
-//! Arrow tables (kitchen-table), Marching Squares vector contours, and summary statistics.
+//! Arrow tables (kitchen-dataframe), Marching Squares vector contours, and summary statistics.
 
 use std::time::Instant;
 
 use arrow::record_batch::RecordBatch;
-use kitchen_table::Table;
+use kitchen_dataframe::Table;
 use lucem_core::cubecl::prelude::Client;
 use lucem_core::memory::DeviceArray;
 use lucem_ops::analytics::{histogram_to_table, regions_to_record_batch, regions_to_table};

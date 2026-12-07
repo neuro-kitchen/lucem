@@ -1,6 +1,6 @@
 # lucem-web
 
-Platform-independent (`py3-none-any`) companion package bundling the static Lucem WebAssembly app (`index.html`, `loader.js`, `isolate-sw.js`, `mt/`).
+Platform-independent (`py3-none-any`) companion package bundling the static Lucem WebAssembly app (kitchen's start page `index.html`, lucem's `page.js` and `app.json`, `mt/`).
 
 Install through the extra on `lucem`:
 

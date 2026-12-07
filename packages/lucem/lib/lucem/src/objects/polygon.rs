@@ -168,13 +168,9 @@ pub fn trace_labels(labels: &[u32], w: usize, h: usize, origin: Point, ds: f64) 
             .collect();
         (corners.len() >= 3).then_some((label as u32, corners))
     };
-    #[cfg(not(target_family = "wasm"))]
-    let mut out: Vec<(u32, Polygon)> = {
-        use rayon::prelude::*;
-        by_label.into_par_iter().enumerate().skip(1).filter_map(trace_one).collect()
-    };
-    #[cfg(target_family = "wasm")]
-    let mut out: Vec<(u32, Polygon)> = by_label.into_iter().enumerate().skip(1).filter_map(trace_one).collect();
+    // Split over kitchen's threads: rayon's, a page's web workers, or one
+    let items: Vec<_> = by_label.into_iter().enumerate().skip(1).collect();
+    let mut out: Vec<(u32, Polygon)> = kitchen_threads::map_into(items, trace_one).into_iter().flatten().collect();
     out.sort_unstable_by_key(|(l, _)| *l);
     out
 }

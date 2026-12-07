@@ -132,15 +132,11 @@ impl Exchange<Value> for Slide {
         let n = h * w;
         // Every numeric type a script may hand back, as f32 or u32
         let floats: Vec<f32> = match descr.as_str() {
-            "<f4" => data.chunks_exact(4).take(n).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect(),
-            "<f8" => data.chunks_exact(8).take(n).map(|b| f64::from_le_bytes(b.try_into().unwrap()) as f32).collect(),
-            "<u4" => {
-                data.chunks_exact(4).take(n).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32).collect()
-            }
-            "<i4" => {
-                data.chunks_exact(4).take(n).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32).collect()
-            }
-            "<i8" => data.chunks_exact(8).take(n).map(|b| i64::from_le_bytes(b.try_into().unwrap()) as f32).collect(),
+            "<f4" => data.as_chunks::<4>().0.iter().take(n).map(|b| f32::from_le_bytes(*b)).collect(),
+            "<f8" => data.as_chunks::<8>().0.iter().take(n).map(|b| f64::from_le_bytes(*b) as f32).collect(),
+            "<u4" => data.as_chunks::<4>().0.iter().take(n).map(|b| u32::from_le_bytes(*b) as f32).collect(),
+            "<i4" => data.as_chunks::<4>().0.iter().take(n).map(|b| i32::from_le_bytes(*b) as f32).collect(),
+            "<i8" => data.as_chunks::<8>().0.iter().take(n).map(|b| i64::from_le_bytes(*b) as f32).collect(),
             "|u1" | "|b1" => data.iter().take(n).map(|&b| b as f32).collect(),
             other => {
                 return Err(io(format!("{}: arrays of {other} are not read (float32, uint32, int, bool)", file.file)));

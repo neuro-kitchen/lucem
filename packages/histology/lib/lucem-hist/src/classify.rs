@@ -94,50 +94,52 @@ impl ObjectClassifier {
 
     /// Classifies every object it applies to (the others keep their class); how many changed.
     pub fn apply(&self, objects: &mut [HistObject]) -> usize {
-        #[cfg(not(target_family = "wasm"))]
-        {
-            use rayon::prelude::*;
-            objects
-                .par_iter_mut()
-                .map(|o| {
+        // Split over kitchen's threads: rayon's, a page's web workers, or one
+        kitchen_threads::run_on(
+            objects,
+            |objects| {
+                use rayon::prelude::*;
+                objects
+                    .par_iter_mut()
+                    .map(|o| {
+                        let applies = match self {
+                            ObjectClassifier::SingleMeasurement { filter, .. }
+                            | ObjectClassifier::RandomTrees { filter, .. } => passes(o, filter),
+                            ObjectClassifier::Composite { .. } => true,
+                        };
+                        if !applies {
+                            return 0usize;
+                        }
+                        let c = self.classify(o);
+                        if c != o.class {
+                            o.class = c;
+                            1
+                        } else {
+                            0
+                        }
+                    })
+                    .sum()
+            },
+            |objects| {
+                let mut changed = 0;
+                for o in objects.iter_mut() {
                     let applies = match self {
                         ObjectClassifier::SingleMeasurement { filter, .. }
                         | ObjectClassifier::RandomTrees { filter, .. } => passes(o, filter),
                         ObjectClassifier::Composite { .. } => true,
                     };
                     if !applies {
-                        return 0usize;
+                        continue;
                     }
                     let c = self.classify(o);
                     if c != o.class {
                         o.class = c;
-                        1
-                    } else {
-                        0
+                        changed += 1;
                     }
-                })
-                .sum()
-        }
-        #[cfg(target_family = "wasm")]
-        {
-            let mut changed = 0;
-            for o in objects.iter_mut() {
-                let applies = match self {
-                    ObjectClassifier::SingleMeasurement { filter, .. }
-                    | ObjectClassifier::RandomTrees { filter, .. } => passes(o, filter),
-                    ObjectClassifier::Composite { .. } => true,
-                };
-                if !applies {
-                    continue;
                 }
-                let c = self.classify(o);
-                if c != o.class {
-                    o.class = c;
-                    changed += 1;
-                }
-            }
-            changed
-        }
+                changed
+            },
+        )
     }
 
     pub fn to_json(&self) -> String {

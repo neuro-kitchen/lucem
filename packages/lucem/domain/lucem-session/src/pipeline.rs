@@ -196,7 +196,7 @@ fn view_id(name: &str) -> String {
 /// their ports), `catalog` describes the scripts and models new to it.
 pub fn from_pipeline(p: &Pipeline, before: &GraphDoc, catalog: &Catalog) -> Result<GraphDoc, String> {
     let mut g = GraphDoc::default();
-    for (name, _) in &p.sources {
+    for name in p.sources.keys() {
         let kind = source_kind(name)
             .ok_or_else(|| format!("the source {name:?} is not a channel or annotations of an image"))?;
         let [x, y] = p.layout.sources.get(name).copied().unwrap_or([0., 0.]);

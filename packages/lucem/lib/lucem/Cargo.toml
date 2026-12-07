@@ -15,8 +15,8 @@ publish = true
 [features]
 default = ["ops", "io", "objects", "wgpu", "cuda", "cpu"]
 ops = ["dep:lucem-ops"]
-io = ["dep:image", "dep:tiff", "dep:ruzstd", "dep:serde", "dep:serde_json", "dep:thiserror", "dep:rayon"]
-objects = ["dep:serde", "dep:rayon"]
+io = ["dep:image", "dep:tiff", "dep:ruzstd", "dep:serde", "dep:serde_json", "dep:thiserror", "dep:rayon", "dep:kitchen-threads"]
+objects = ["dep:serde", "dep:kitchen-threads"]
 parquet = ["objects", "dep:arrow", "dep:parquet", "dep:serde_json"]
 wgpu = ["lucem-core/wgpu", "lucem-ops?/wgpu"]
 cpu = ["lucem-core/cpu", "lucem-ops?/cpu"]
@@ -36,6 +36,7 @@ thiserror = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
+kitchen-threads = { workspace = true, optional = true }
 # objects as GeoParquet: Arrow and the parquet crate, the versions kitchen-table builds
 arrow = { workspace = true, optional = true }
 parquet = { workspace = true, optional = true }

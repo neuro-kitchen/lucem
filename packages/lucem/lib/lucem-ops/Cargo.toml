@@ -23,6 +23,6 @@ arrow.workspace = true
 cubecl.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }
 num-traits.workspace = true
-kitchen-table.workspace = true
+kitchen-dataframe.workspace = true
 serde.workspace = true
 thiserror.workspace = true

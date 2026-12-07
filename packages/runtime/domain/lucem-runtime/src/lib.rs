@@ -14,7 +14,21 @@
 //! - [`serve`]: the same runtime served by kitchen-server (WebTransport; Connect, gRPC and
 //!   gRPC-Web on TCP), clients paired with a short code.
 
-pub mod paired;
+/// lucem's names on the wire (kitchen-network uses them everywhere): the protocols, the pairing
+/// identities, the WebTransport path (`/lucem`), `/lucem-serve.json`, the authority's name, the
+/// page's token (`lucem-token`) and where paired servers are kept (`~/.config/lucem/servers/`).
+pub const SERVICE: kitchen_network::Service = kitchen_network::Service {
+    name: lucem_core::wire::NAME,
+    alpn: lucem_core::wire::ALPN,
+    pair_alpn: lucem_core::wire::PAIR_ALPN,
+};
+
+/// Puts lucem's names in place; every program calls it first (the server and pairing here too).
+pub fn init() {
+    let ours = kitchen_network::set_service(SERVICE);
+    debug_assert!(ours, "another project's service was set before lucem's");
+}
+
 pub mod recipes;
 pub mod serve;
 pub mod server_api;
@@ -118,6 +132,7 @@ pub struct LucemRunner {
     /// Images kept open for viewers (`source.*`, `preview`), the most recent last.
     open: Mutex<Vec<(PathBuf, Arc<Pyramid>)>>,
     /// lucem's tuned previews, on the device (made on the first one, again after a switch).
+    #[allow(clippy::type_complexity)]
     tiles: Mutex<Option<(ComputeTarget, Result<Arc<tiles::PipelineTiles>, String>)>>,
     /// The histology service (`app.call` `hist.*`).
     hist: lucem_histology::service::Service,

@@ -25,5 +25,5 @@ sha2.workspace = true
 # The analysis' files (Parquet, GeoParquet) on computers; a browser build writes none
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 arrow.workspace = true
-kitchen-table.workspace = true
+kitchen-dataframe.workspace = true
 lucem = { workspace = true, features = ["objects", "parquet"] }

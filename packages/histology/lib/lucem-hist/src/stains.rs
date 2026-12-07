@@ -187,9 +187,9 @@ fn eigen3(mut a: [[f64; 3]; 3]) -> [([f64; 3], f64); 3] {
     [out[0], out[1], out[2]]
 }
 
+/// The `p`-th percentile (0–100) of sorted values, as numpy's (kitchen-math's type 7).
 fn percentile(sorted: &[f64], p: f64) -> f64 {
-    let i = ((sorted.len() - 1) as f64 * p / 100.0).round() as usize;
-    sorted[i.min(sorted.len() - 1)]
+    kitchen_math::stats::host::quantile_sorted(sorted, p / 100.0)
 }
 
 /// Two stains fitted to a region (Macenko): the optical densities of its stained pixels (OD

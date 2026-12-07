@@ -16,7 +16,7 @@ pub use image_io::{LoadedImage, load_image_file, save_image_file};
 pub use loader::{BlockLoader, LoadedBlock};
 pub use ome_zarr::{
     OmeZarrContainerInfo, discover_workspace_data_paths, find_ome_zarr_root, inspect_ome_zarr_container,
-    is_ome_zarr_path, load_ome_zarr, load_ome_zarr_with_options,
+    is_ome_zarr_path, load_ome_zarr, load_ome_zarr_with_options, workspace_data_dir,
 };
 pub use phantoms::{PhantomKind, generate_phantom};
 pub use project_io::{ProjectManifest, SavedModifier};

@@ -366,13 +366,13 @@ mod tests {
                 }
                 let ci = coord(i);
                 let mut best = (f64::INFINITY, 0u32);
-                for j in 0..n {
-                    if labels[j] == 0 {
+                for (j, &lbl) in labels.iter().enumerate().take(n) {
+                    if lbl == 0 {
                         continue;
                     }
                     let d2: f64 = ci.iter().zip(coord(j)).map(|(a, b)| (a - b) * (a - b)).sum();
                     if d2 < best.0 {
-                        best = (d2, labels[j]);
+                        best = (d2, lbl);
                     }
                 }
                 if best.0 <= d * d { best.1 } else { 0 }
@@ -388,7 +388,7 @@ mod tests {
                 x ^= x << 13;
                 x ^= x >> 7;
                 x ^= x << 17;
-                if (x as usize) % every == 0 { 1 + (x >> 40) as u32 % 7 } else { 0 }
+                if (x as usize).is_multiple_of(every) { 1 + (x >> 40) as u32 % 7 } else { 0 }
             })
             .collect()
     }

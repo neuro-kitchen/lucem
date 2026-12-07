@@ -274,6 +274,7 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     let threshold = logit(p.mask_threshold);
     // Each seed's window: its top-left and its pixels at `mask_threshold` or above (image index,
     // logit), by index
+    #[allow(clippy::type_complexity)]
     let windows: Vec<(usize, usize, Vec<(u32, f32)>)> = seeds
         .par_iter()
         .map(|&(cy, cx)| {

@@ -155,7 +155,7 @@ impl ProjectDoc {
     /// Reads a project file and, next to it, its `pipeline.json` (format 2).
     pub fn load(path: &Path) -> Result<Self, ProjectError> {
         let text = std::fs::read_to_string(path)
-            .map_err(|e| ProjectError::Io(format!("{}: {e}", crate::paths::short_path(&path))))?;
+            .map_err(|e| ProjectError::Io(format!("{}: {e}", crate::paths::short_path(path))))?;
         let mut doc = Self::from_json(&text)?;
         let pipeline = path.with_file_name(PIPELINE_FILE);
         if pipeline.is_file() {

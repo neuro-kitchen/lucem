@@ -316,7 +316,7 @@ fn text(body: &Value, key: &str) -> Option<String> {
 }
 
 /// Answers `method` (`env`, `env.python`, `scripts.read`, `scripts.write`, `scripts.new`,
-/// `scripts.check`, `recipes.save`, `ml.plugins`, `ml.install`, `analyze.tables`,
+/// `scripts.check`, `scripts.run`, `recipes.save`, `ml.plugins`, `ml.install`, `analyze.tables`,
 /// `analyze.table`) with `body`, for the runtime serving `folder`.
 pub fn call(folder: &Path, method: &str, body: Value) -> Result<Value, String> {
     match method {
@@ -369,6 +369,7 @@ pub fn call(folder: &Path, method: &str, body: Value) -> Result<Value, String> {
             let content = text(&body, "content").unwrap_or_default();
             Ok(json!({"diagnostics": check_script_diagnostics(&lang, &content)}))
         }
+        "scripts.run" => run_script(&body),
         "recipes.save" => {
             let name = text(&body, "name").unwrap_or_else(|| "custom_recipe".into());
             let slug: String =
@@ -410,4 +411,29 @@ pub fn call(folder: &Path, method: &str, body: Value) -> Result<Value, String> {
         }
         other => Err(format!("lucem's server has no call {other}")),
     }
+}
+
+/// Code's Run for a page this runtime serves (as dsp-kitchen's `scripts` plugin): `{name, text,
+/// input}`; the script is written to the runtime's scratch folder for served pages and run once,
+/// as the desktop's Code does (JSON in on stdin, its result as JSON on its last line). Only a
+/// caller that may control reaches `app.call`.
+fn run_script(body: &Value) -> Result<Value, String> {
+    let name = text(body, "name").unwrap_or_default();
+    let text_ = text(body, "text").ok_or("missing text")?;
+    let input = body.get("input").cloned().unwrap_or(Value::Null);
+    // A file name only (no folders), .py or .rs
+    let name = Path::new(&name)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".py") || n.ends_with(".rs"))
+        .ok_or_else(|| format!("{name:?}: a .py or .rs file name"))?;
+    let language = kitchen_contract::Language::of(Path::new(&name))
+        .ok_or_else(|| format!("{name}: not a Python or Rust script"))?;
+    let dir = kitchen_scripts::worker::scratch_root().join("served").join("page");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = dir.join(&name);
+    std::fs::write(&path, text_).map_err(|e| format!("{}: {e}", path.display()))?;
+    let out = kitchen_scripts::run::run_file(&path, language, &input)?;
+    let errors: Vec<Value> = out.errors.iter().map(|(line, m)| json!({"line": line, "message": m})).collect();
+    Ok(json!({"ok": out.ok, "stdout": out.stdout, "stderr": out.stderr, "result": out.result, "errors": errors}))
 }

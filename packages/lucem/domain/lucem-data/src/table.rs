@@ -45,10 +45,10 @@ impl Table {
         self.rows += 1;
     }
 
-    /// As a kitchen-table table (Arrow), for analysis, Parquet and the app's table views.
-    pub fn to_table(&self) -> kitchen_table::TableResult<kitchen_table::Table> {
-        kitchen_table::Table::from_columns(
-            self.columns.iter().map(|(n, v)| (n.as_str(), kitchen_table::ColumnData::F64(v.clone()))).collect(),
+    /// As a kitchen-dataframe table (Arrow), for analysis, Parquet and the app's table views.
+    pub fn to_table(&self) -> kitchen_dataframe::TableResult<kitchen_dataframe::Table> {
+        kitchen_dataframe::Table::from_columns(
+            self.columns.iter().map(|(n, v)| (n.as_str(), kitchen_dataframe::ColumnData::F64(v.clone()))).collect(),
         )
     }
 
