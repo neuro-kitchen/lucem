@@ -21,15 +21,15 @@ members = [
     "packages/histology/lib/lucem-hist",
     "packages/histology/domain/lucem-histology",
     # The runtime: lucem on kitchen's runtime, with histology's ops and the models; what the
-    # command line serves and the desktop runs in-process
+    # command line serves and the desktop runs in-process (the app's side: apps/desktop/runtime)
     "packages/runtime/domain/lucem-runtime",
     # Python: lucem-py is the one extension; the binding crates register into it
     "packages/python/bindings/lucem-py",
     "packages/python/bindings/lucem-py-core",
     "packages/python/bindings/lucem-py-hist",
-    # apps/: the desktop (view-models → views, the binaries, the browser builds, the histology
-    # plugin) and the command line (with its MCP server)
-    "apps/desktop/view",
+    # apps/: the desktop (runtime → view-models → views, the binaries, the browser builds, the
+    # histology plugin), the command line (with its MCP server in cli/mcp)
+    "apps/desktop/runtime",
     "apps/desktop/viewmodels",
     "apps/desktop/api",
     "apps/desktop/views",
@@ -37,7 +37,7 @@ members = [
     "apps/desktop/web",
     "apps/desktop/engine-web",
     "apps/desktop/plugins/histology",
-    "apps/cli/cli",
+    "apps/cli",
     "apps/cli/mcp",
     # tools/: the model programs the app and the command line run (never linked)
     "tools/model-sam",
@@ -57,6 +57,8 @@ repository = "https://github.com/neuro-kitchen/lucem"
 
 [workspace.dependencies]
 # Workspace crates
+# Host statistics (percentiles); its device statistics are not used yet
+kitchen-math = { version = "0.0.1", default-features = false }
 lucem-core = { path = "packages/lucem/lib/lucem-core", version = "0.0.6", default-features = false }
 lucem = { path = "packages/lucem/lib/lucem", version = "0.0.6", default-features = false }
 lucem-ops = { path = "packages/lucem/lib/lucem-ops", version = "0.0.6", default-features = false }
@@ -69,13 +71,13 @@ lucem-runtime = { path = "packages/runtime/domain/lucem-runtime", version = "0.0
 lucem-data = { path = "packages/lucem/domain/lucem-data", version = "0.0.6" }
 lucem-formats = { path = "packages/lucem/domain/lucem-formats", version = "0.0.6" }
 lucem-operations = { path = "packages/lucem/domain/lucem-operations", version = "0.0.6" }
-lucem-view = { path = "apps/desktop/view", version = "0.0.6" }
 # No default features here: a browser build asks for `web`, a computer for `native` (an older
 # cargo, as cargo-deny's, refuses a member turning off defaults the workspace turned on)
 lucem-mcp = { path = "apps/cli/mcp" }
-lucem-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.6" }
+lucem-app-runtime = { path = "apps/desktop/runtime", version = "0.0.6" }
+lucem-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.6" }
 lucem-app-api = { path = "apps/desktop/api", version = "0.0.6" }
-lucem-views = { path = "apps/desktop/views", version = "0.0.6" }
+lucem-app-views = { path = "apps/desktop/views", version = "0.0.6" }
 lucem-app-hist = { path = "apps/desktop/plugins/histology", version = "0.0.6" }
 lucem-py-core = { path = "packages/python/bindings/lucem-py-core", default-features = false }
 lucem-py-hist = { path = "packages/python/bindings/lucem-py-hist", default-features = false }
@@ -98,34 +100,37 @@ gpui-kit = { version = "0.11.0", features = ["syntect"] }
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command
 # registry, menus, search). Every kitchen crate from one source and one version (one `Theme`
 # global, one contract): kitchen's signed tag.
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
 # The shared Pipeline and Code workspaces: lucem gives its ops, sources and runs (PipelineHost)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
 # The runtime (kitchen's architecture): the engine that walks a pipeline over the domain's data,
 # with the contract's types, ops and pipelines (re-exported). kitchen-engine is not on crates.io:
 # the domain/ crates take kitchen from its tag, and so does every other crate (one source, one
 # contract)
-kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
 # kitchen's runtime (not on crates.io): the contract, the client and its in-process runtime, the
 # store, script ops, the server and its network layer
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
-kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
-kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
-kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
-kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+# The threads data work is split over (rayon, or web workers in a page built with threads)
+kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
 # The runtime API from a browser page (WebTransport or Connect; the page's own engine worker)
-kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
-kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
+kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
 # Verified downloads and their cache, shared by the neuro-kitchen apps (lucem-hub is lucem's part)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.12" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", version = "0.0.15" }
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
-# tuning; decision 0018). Its tag, as dsp-kitchen v0.0.14.
-kitchen-compute = { git = "https://github.com/neuro-kitchen/kitchen-compute", tag = "v0.0.2", version = "0.0.2", default-features = false }
-# Tables: kitchen-table (Arrow) on every target, as dsp-kitchen and garnish; Polars is not built
-kitchen-table = { version = "0.0.12", default-features = false }
+# tuning; decision 0018). From crates.io, as dsp-kitchen v0.0.15.
+kitchen-compute = { version = "0.0.2", default-features = false }
+# Tables: kitchen-dataframe (Arrow) on every target, and kitchen-table (GPUI surface)
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15", default-features = false }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.15" }
 arrow = { version = "60.2.0", default-features = false }
 # Parquet files written with Arrow (GeoParquet objects): the version kitchen-table builds
 parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
@@ -140,6 +145,7 @@ thiserror = "2.0.21"
 toml_edit = "0.25.21"
 num-traits = "0.2.19"
 smallvec = "1.16.6"
+# The pairing port of `lucem runtime --pair` (kitchen-network's pairing over QUIC); as kitchen's
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 sha2 = "0.11.2"
 prost = "0.14.6"
@@ -158,7 +164,6 @@ log = "0.4"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std", "api-31", "cuda"] }
 ureq = { version = "3.5.2", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 flate2 = "1.1.11"
-tar = "0.4.46"
 lucem-hub = { path = "packages/hub/lib/lucem-hub", version = "0.0.6" }
 lucem-model-sam = { path = "packages/models/families/sam", version = "0.0.6" }
 lucem-model-stardist = { path = "packages/models/families/stardist", version = "0.0.6", default-features = false }
