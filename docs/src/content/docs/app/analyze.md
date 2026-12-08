@@ -13,6 +13,8 @@ and **tiles** (histology), and each result view's table.
 ## The table
 
 - Filter each column (`> 10`, `1..20`, `= stroma`), search every column, sort by a header.
+- Above the header, each column's summary: missing and distinct values, a histogram for numbers, the most common values for text (of the rows the filters keep). Click a summary to select its column; the bar above folds it.
+- A row's thumbnail shows its shape on the image (**Show thumbnails** in the table's menu).
 - Click a row to select that shape or cell; it shows in Explore.
 - **Table → Export CSV** writes the rows shown.
 - **Table → Code on the table** runs a Python or Rust step on it.
