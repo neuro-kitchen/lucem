@@ -65,13 +65,6 @@ impl Language {
             Language::Rust => "rs",
         }
     }
-
-    fn comment(self) -> &'static str {
-        match self {
-            Language::Python => "#",
-            Language::Rust => "//",
-        }
-    }
 }
 
 /// A new script's text: the header and one example step.

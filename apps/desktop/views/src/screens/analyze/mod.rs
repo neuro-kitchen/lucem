@@ -30,7 +30,7 @@ use kitchen_table::{
 use crate::ui::container::{self, AddViewDialog, DialogEvent, ViewOption};
 use crate::view::{ChannelDisplay, bgra_image, composite_bgra};
 use gpui_kit::EventEmitter;
-use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
