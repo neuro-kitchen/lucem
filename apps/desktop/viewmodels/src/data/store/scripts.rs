@@ -8,6 +8,37 @@ impl Store {
     // Script nodes
     // ------------------------------------------------------------------------
 
+    /// New scripts against the graph: one still the template whose node is gone is removed; one
+    /// whose node came back (undo) is written again.
+    pub(crate) fn sync_new_scripts(&mut self) {
+        if self.new_scripts.is_empty() {
+            return;
+        }
+        let used: std::collections::HashSet<String> = self
+            .doc
+            .graph
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                NodeKind::Script { path, .. } => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        self.new_scripts.retain(|(path, template)| {
+            let in_graph = used.contains(path.to_string_lossy().as_ref());
+            match std::fs::read_to_string(path) {
+                Ok(text) if !in_graph && text == *template => {
+                    let _ = std::fs::remove_file(path);
+                    true
+                }
+                // Written in: the person's now
+                Ok(text) => text == *template,
+                Err(_) if in_graph => std::fs::write(path, template).is_ok(),
+                Err(_) => true,
+            }
+        });
+    }
+
     /// A new script node (Python or Rust) from the template, in the project's `scripts/` folder
     /// (or the user's), selected in the Pipeline so its code opens in the Inspector's editor.
     pub fn add_script_node(&mut self, lang: crate::data::script::Language, cx: &mut Context<Self>) {
@@ -39,6 +70,7 @@ impl Store {
                 Ok(p) => p,
                 Err(e) => return self.set_status(format!("Could not write the script: {e}"), cx),
             };
+            self.new_scripts.push((path.clone(), script::template(lang)));
             self.add_script_file(path, cx);
         }
     }

@@ -281,6 +281,9 @@ pub struct Store {
     hierarchy: std::cell::RefCell<Option<(String, u64, u64, Arc<crate::domain::hierarchy::Hierarchy>)>>,
     /// The hierarchy being built off the UI thread: its image and revisions.
     hierarchy_building: std::cell::RefCell<Option<(String, u64, u64)>>,
+    /// Scripts made from the template here, and the template: one nobody wrote in is removed
+    /// when its node goes (and written back if the node comes back).
+    pub(crate) new_scripts: Vec<(PathBuf, String)>,
 }
 
 impl EventEmitter<AppEvent> for Store {}
@@ -346,6 +349,7 @@ impl Store {
             runtime: None,
             hierarchy: Default::default(),
             hierarchy_building: Default::default(),
+            new_scripts: Vec::new(),
             sel: Default::default(),
         }
     }

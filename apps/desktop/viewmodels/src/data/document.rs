@@ -81,6 +81,7 @@ impl Store {
                         self.walkthrough_channel_edited = true;
                     }
                 }
+                self.sync_new_scripts();
                 self.after_change(change.clone(), cx);
             }
             Err(e) => self.set_status(e.to_string(), cx),
@@ -97,6 +98,7 @@ impl Store {
         };
         self.doc = doc;
         self.save();
+        self.sync_new_scripts();
         self.sel.shapes.retain(|id| self.doc.annotations.iter().any(|a| &a.id == id));
         self.annotations_rev += 1;
         self.ensure_pyramids(cx);
@@ -274,6 +276,7 @@ impl Store {
         self.undo = Default::default();
         self.doc = doc;
         self.project_file = kept.project_file;
+        kitchen_shell::python_env::set_project(self.folder());
         self.pyramids.clear();
         self.results.clear();
         self.sel.shapes.clear();

@@ -15,6 +15,7 @@ impl Store {
         self.sel.layers.clear();
         self.project_file = None;
         crate::data::tools::set_scripts_dir(None);
+        kitchen_shell::python_env::set_project(None);
         self.objects = Default::default();
         self.plugins = crate::plugin::PluginState::new();
         self.pyramids.clear();
@@ -42,6 +43,7 @@ impl Store {
             Ok(()) => {
                 self.project_file = Some(file.clone());
                 crate::data::tools::set_scripts_dir(file.parent().map(|d| crate::data::script::scripts_dir(Some(d))));
+                kitchen_shell::python_env::set_project(file.parent().map(|d| d.to_path_buf()));
                 self.prefs.push_recent(&file);
                 self.save_prefs();
                 let images: Vec<String> = self.doc.images.iter().map(|i| i.id.clone()).collect();
@@ -72,6 +74,7 @@ impl Store {
                 };
                 self.project_file = Some(file.clone());
                 crate::data::tools::set_scripts_dir(file.parent().map(|d| crate::data::script::scripts_dir(Some(d))));
+                kitchen_shell::python_env::set_project(file.parent().map(|d| d.to_path_buf()));
                 self.pyramids.clear();
                 self.results.clear();
                 self.sel.shapes.clear();
