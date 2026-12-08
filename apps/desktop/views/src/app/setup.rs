@@ -211,6 +211,15 @@ impl LucemApp {
             kitchen_shell::HelpLink::issues("https://github.com/neuro-kitchen/lucem/issues"),
         ];
         spec.settings = sections;
+        // lucem's own models (never another app's), in the Programs window
+        spec.programs = Section::PROGRAMS
+            .into_iter()
+            .map(|sec| {
+                let view = settings_view.clone();
+                kitchen_shell::ProgramsPage::new(sec.title(), sec.icon(), move |_, cx| view.update(cx, |v, cx| v.body(sec, cx)))
+                    .folder(|_| lucem_ml::plugin_dirs().into_iter().next())
+            })
+            .collect();
         spec.layout_toggles = vec![];
         spec.remote = Some(RemoteSpec {
             label: crate::platform::host_label().into(),

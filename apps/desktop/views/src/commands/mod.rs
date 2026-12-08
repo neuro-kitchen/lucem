@@ -723,12 +723,12 @@ pub fn register(registry: &Registry, c: &Ctx) {
             .read_only(),
         CommandSpec::new("settings.models", "Models…", IconName::Sparkles, move |window, cx| {
             m1.shell(cx, |sh, cx| {
-                let i = sh.settings_index("Models");
-                sh.show_settings(i, window, cx)
+                let i = sh.programs_index("Models");
+                sh.show_programs(i, window, cx)
             })
         })
         .group("App")
-        .hint("Install and choose the model plugins (Settings › Models)")
+        .hint("Install and choose the model plugins (Programs › Models)")
         .read_only(),
         CommandSpec::new("remote.this", "This computer", IconName::Monitor, |_, _| {})
             .group("App")

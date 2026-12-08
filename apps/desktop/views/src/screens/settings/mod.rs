@@ -34,15 +34,18 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 7] = [
+    /// The Settings pages (Models is a page of the Programs window: [`Section::PROGRAMS`]).
+    pub const ALL: [Section; 6] = [
         Section::Display,
         Section::Views,
         Section::Compute,
-        Section::Models,
         Section::Tools,
         Section::Performance,
         Section::About,
     ];
+
+    /// The pages lucem registers in the Programs window.
+    pub const PROGRAMS: [Section; 1] = [Section::Models];
 
     /// The group it is listed under in Settings (none: General).
     pub fn group(self) -> Option<&'static str> {
