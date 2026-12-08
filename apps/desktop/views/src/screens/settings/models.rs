@@ -19,7 +19,7 @@ impl SettingsView {
         let mut col = v_flex().gap(px(theme::MD)).child(
             h_flex()
                 .gap(px(theme::SM))
-                .child(div().flex_1().text_xs().text_color(color::text_muted()).child("Models come as plugins: separate programs (lucem-ml-*), each with its own licence and runtime, so they never weigh on lucem."))
+                .child(div().flex_1().min_w_0().text_xs().text_color(color::text_muted()).child("Models come as plugins: separate programs (lucem-ml-*), each with its own licence and runtime, so they never weigh on lucem."))
                 .child(rescan),
         );
         if let Some((what, f)) = &busy {
@@ -107,6 +107,7 @@ impl SettingsView {
                 let mut line = h_flex().gap(px(theme::SM)).child(
                     div()
                         .flex_1()
+                        .min_w_0()
                         .text_xs()
                         .text_color(if g.installed && !g.usable { color::warning() } else { color::text_muted() })
                         .child(g.detail.clone()),
@@ -227,7 +228,7 @@ impl SettingsView {
                 h_flex()
                     .items_center()
                     .gap(px(theme::SM))
-                    .child(div().flex_1().text_xs().text_color(color::text_muted()).child("Connected to lucem runtime — managing the server's Python/.venv, uv, Rust, and plugin script ops."))
+                    .child(div().flex_1().min_w_0().text_xs().text_color(color::text_muted()).child("Connected to lucem runtime — managing the server's Python/.venv, uv, Rust, and plugin script ops."))
                     .child(refresh_btn),
             );
             match &self.server_env {

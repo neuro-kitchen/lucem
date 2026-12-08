@@ -20,7 +20,6 @@ use crate::data::store::Store;
 use crate::data::tools::{self, Found, Tool, ToolPaths};
 use crate::ui::theme::{self, PASTEBOARDS, color};
 use crate::ui::widgets::{MenuSelect, stepper};
-use gpui_kit::prelude::FluentBuilder as _;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
@@ -135,13 +134,14 @@ impl SettingsView {
     pub fn body(&mut self, section: Section, cx: &mut Context<Self>) -> AnyElement {
         let prefs = self.store.read(cx).prefs.clone();
         match section {
-            Section::Display => self.display(&prefs),
-            Section::Views => self.views(&prefs, cx),
-            Section::Compute => self.compute(&prefs, cx),
+            Section::Display => Self::card(self.display(&prefs)),
+            Section::Views => Self::card(self.views(&prefs, cx)),
+            Section::Compute => Self::card(self.compute(&prefs, cx)),
+            // Models lists programs as cards of its own (Programs window)
             Section::Models => self.models(&prefs, cx),
-            Section::Tools => self.tools(&prefs, cx),
-            Section::Performance => self.performance(&prefs),
-            Section::About => self.about(&prefs),
+            Section::Tools => Self::card(self.tools(&prefs, cx)),
+            Section::Performance => Self::card(self.performance(&prefs)),
+            Section::About => Self::card(self.about(&prefs)),
         }
     }
 
@@ -153,28 +153,28 @@ impl SettingsView {
         theme::apply(window, cx);
     }
 
-    /// A setting: its name, what it does and its default on the left, the control on the right.
-    fn row(title: &str, what: &str, default: &str, control: impl IntoElement) -> impl IntoElement {
-        h_flex()
+    /// A setting as every app's Settings draws it (kitchen-ui's `setting`): its name, what it does
+    /// and its default on the left, the control on the right; a line under it.
+    fn row(title: &str, what: &str, default: &str, control: impl IntoElement) -> gpui_kit::Div {
+        let help = match (what.is_empty(), default.is_empty() || default == "—") {
+            (_, true) => what.to_string(),
+            (true, false) => format!("Default: {default}"),
+            (false, false) => format!("{what} Default: {default}."),
+        };
+        kitchen_ui::widgets::setting(title.to_string(), help, control).border_b_1().border_color(color::border())
+    }
+
+    /// A page of rows as a card (kitchen-ui's `setting_group` look; the last row's line is hidden
+    /// under the card's edge).
+    fn card(page: AnyElement) -> AnyElement {
+        div()
             .w_full()
-            .py(px(theme::MD))
-            .gap(px(theme::LG))
-            .border_b_1()
+            .rounded(px(theme::RADIUS_LG))
+            .border_1()
             .border_color(color::border())
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w(px(180.))
-                    .gap(px(2.))
-                    .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title.to_string()))
-                    .child(div().text_xs().text_color(color::text_muted()).child(what.to_string()))
-                    // Only a real default is worth a line
-                    .when(!default.is_empty() && default != "—", |d| {
-                        d.child(div().text_xs().text_color(color::text_disabled()).child(format!("Default: {default}")))
-                    }),
-            )
-            // Wide controls (a row of choices) wrap instead of squeezing the text
-            .child(div().flex_shrink_0().max_w(px(420.)).child(control))
+            .overflow_hidden()
+            .child(div().mb(px(-1.)).child(page))
+            .into_any_element()
     }
 
     /// Mutually exclusive choices as one row of buttons.
