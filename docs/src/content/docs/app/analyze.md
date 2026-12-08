@@ -17,7 +17,7 @@ and **tiles** (histology), and each result view's table.
 - A row's thumbnail shows its shape on the image (**Show thumbnails** in the table's menu).
 - Click a row to select that shape or cell; it shows in Explore.
 - **Table → Export CSV** writes the rows shown.
-- **Table → Code on the table** runs a Python or Rust step on it.
+- **Table → Code on the table** runs a Python, Rust or SQL step on the rows shown; its answer is the table shown next.
 
 ## Views
 

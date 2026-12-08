@@ -10,36 +10,38 @@
 
 ## Installation
 
-- Python (core): `pip install lucem`
-- Python + browser app: `pip install "lucem[web]"` then `lucem web`
-- Rust CLI & Desktop app: `cargo run -p lucem-app` / `cargo build -p lucem-cli`
+- Python: `pip install lucem` (0.0.7); `lucem[hist]` histology, `lucem[app]` the desktop app (`lucem app`), `lucem[web]` the web app (`lucem web`)
+- Full command line: `cargo install --git https://github.com/neuro-kitchen/lucem --tag v0.0.7 lucem-cli`
+- Rust crates: `cargo add lucem@0.0.7` (also lucem-core, lucem-ops, lucem-hist, lucem-ml; API on docs.rs)
+- Server container: `ghcr.io/neuro-kitchen/lucem:0.0.7`
+- Model plugins: `lucem plugins install all`
 
 ## Workspaces (App)
 
-- **Explore (`Ctrl+1`)**: Multi-channel pyramid viewer, Multiview split, annotations, edge-snapping Magic Wand (`W`, `Alt` to erase), Pixel Probe HUD (`I`), Histology recipes.
-- **Pipeline (`Ctrl+2`)**: Non-destructive GPU node graph (52 CubeCL ops), live node previews, Script & Model nodes, `.lucem-recipe.json` export.
-- **Analyze (`Ctrl+3`)**: Measurement tables (Polars on desktop, Region LOD summaries in browser).
-- **Code (`Ctrl+4`)**: Built-in Python & Rust `@lucem.op` editor with LSP completion/hover and Astral `ruff` diagnostics.
-- **Figure (`Ctrl+5`)**: Multi-panel publication composer with channel/stage presets, ROI crop sync, calibrated scale bars, and PNG / SVG export.
+- **Explore (`Ctrl+1`)**: multi-channel pyramid viewer, views in splits, annotations, Wand (`W`, `Alt` to erase), Pixel probe (`I`), Histology recipes.
+- **Analyze (`Ctrl+2`)**: measurement tables and plots; Code on the table (Python, Rust, SQL).
+- **Figure (`Ctrl+3`)**: multi-panel figures with channel and stage presets, ROI crop sync, scale bars, PNG and SVG export.
+- **Pipeline (`Ctrl+Alt+P`)**: the GPU node graph, node previews, Script and Model nodes, `.lucem-recipe.json` export.
+- **Code (`Ctrl+Alt+C`)**: Python and Rust operations, with language servers (ty, rust-analyzer).
 
 ## Core Python API
 
-- `lucem.open(path)` — open OME-Zarr, OME-TIFF, or standard image as a lazy `Pyramid`
-- `@lucem.op(family="Filter", halo=12)` — register a custom tiled NumPy/SciPy operation with auto-generated UI parameters
-- `lucem.ops.*` — 52 GPU-accelerated filtering, morphology, threshold, and segmentation operations
-- `lucem.hist.*` — tissue detection, cell detection (threshold, StarDist, InstanSeg), stain separation, intensity scoring
-- `lucem.web.serve(...)` — launch the browser viewer locally
+- `lucem.io.open(path)`: open OME-Zarr, OME-TIFF or a standard image lazily
+- `@lucem.op(family="Filter", halo=12)`: your own tiled NumPy/SciPy operation, with parameters in the app
+- `lucem.ops.*` and `lucem.ops.Pipeline`: the GPU operations, one call each or chained on the device
+- `lucem.hist.*`: stains, tissue, cells, export, steps
+- `lucem.web.serve(...)`, `lucem.app.open(...)`: the web and desktop apps
 
 ## Key Documentation Pages
 
 - Get Started: https://neuro-kitchen.github.io/lucem/learn/get-started/install/
-- Python Guide: https://neuro-kitchen.github.io/lucem/learn/python/
+- Python Guide: https://neuro-kitchen.github.io/lucem/learn/python/install/
 - 6-Chapter Course: https://neuro-kitchen.github.io/lucem/learn/course/
 - Coming from QuPath: https://neuro-kitchen.github.io/lucem/learn/migration/coming-from-qupath/
 - Coming from Napari & ImageJ: https://neuro-kitchen.github.io/lucem/learn/migration/coming-from-napari/
 - Architecture & Performance: https://neuro-kitchen.github.io/lucem/learn/concepts/performance/
 - Figure Composer: https://neuro-kitchen.github.io/lucem/app/figure/
-- Keyboard Shortcuts: https://neuro-kitchen.github.io/lucem/app/shortcuts/
+- Keyboard and mouse: https://neuro-kitchen.github.io/lucem/app/keyboard/
 - Python API Reference: https://neuro-kitchen.github.io/lucem/reference/python/
 - CLI Reference: https://neuro-kitchen.github.io/lucem/reference/cli/
 - Operations Reference: https://neuro-kitchen.github.io/lucem/reference/operations/

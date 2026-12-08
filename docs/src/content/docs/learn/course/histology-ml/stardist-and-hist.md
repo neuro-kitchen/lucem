@@ -6,13 +6,12 @@ sidebar:
   order: 1
 ---
 
-Histology workflows and deep-learning model plugins are distributed as optional companion wheels so
-core `lucem` stays small and `pyproject.toml` projects using `uv` only pull what they need:
+Histology is an extra of the `lucem` wheel; the model plugins are programs, installed by the
+command line:
 
 ```sh
-uv add "lucem[hist,stardist]"
-# or all model plugins + browser app:
-uv add "lucem[web,hist,ml]"
+uv add "lucem[hist]"
+lucem plugins install stardist     # or instanseg, sam, all
 ```
 
 **Discover installed model plugins and check `lucem.hist`**

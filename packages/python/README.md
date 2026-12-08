@@ -6,19 +6,16 @@ of any size, on any GPU (wgpu, CUDA) or the CPU.
 
 ## Install
 
-The packages go to PyPI with a coming release; until then, from a clone of the repository:
-`pip install ./bindings/python` (the core, with histology built in for development). Once on PyPI:
-
 ```bash
 pip install lucem                  # io, ops, custom walks, the model plugin client
 pip install "lucem[hist]"          # + histology: stains, tissue, cells, the app's steps
 pip install "lucem[app]"           # + the desktop app (`lucem app`)
-pip install "lucem[stardist]"      # + the StarDist nucleus models (BSD-3-Clause)
-pip install "lucem[instanseg]"     # + the InstanSeg nucleus models (Apache-2.0)
-pip install "lucem[sam]"           # + Segment Anything (Apache-2.0)
-pip install "lucem[ml]"            # + every model plugin
+pip install "lucem[web]"           # + the web app (`lucem web`)
 pip install "lucem[all]"           # everything
 ```
+
+The model plugins (StarDist: BSD-3-Clause; InstanSeg, Segment Anything: Apache-2.0) are
+programs, installed by the full command line: `lucem plugins install all`.
 
 Wheels for CPython 3.12+ on Linux x86_64 (glibc 2.34+), Windows x64 and macOS arm64 (no CUDA there).
 Model weights (and SAM's ONNX Runtime) download and are checked against their SHA-256 the first
@@ -50,17 +47,17 @@ with lucem.ml.Plugin("lucem-ml-stardist") as p:
 
 The `lucem` command of the package opens the app (`lucem app [path]`) and lists the model plugins
 (`lucem plugins`). The full command line (operators, pipelines, histology batches, the server, MCP)
-is the Rust program: `cargo install --git https://github.com/neuro-kitchen/lucem lucem-cli`.
+is the Rust program: `cargo install --git https://github.com/neuro-kitchen/lucem --tag v0.0.7 lucem-cli`.
 
 ## How it is built
 
 The `lucem-py` crate is the one extension (`lucem._native`); `lucem-py-core` and `lucem-py-hist`
 register into it. The `lucem` wheel is built without histology, the `lucem-hist` wheel with it
 (`wheels/lucem-hist`), and only one is loaded: when `lucem-hist` is installed, `lucem` uses its
-extension, so there is one GPU device per runtime. `wheels/lucem-app` and `wheels/lucem-ml-*` put
-the app and the model plugins (programs, never linked) into wheels.
+extension, so there is one GPU device per runtime. `wheels/lucem-app` and `wheels/lucem-web` put
+the desktop app (a program, never linked) and the web app's files into wheels.
 
 ```bash
 uv sync                                   # from the repository root: builds and installs lucem (editable, with hist)
-uv run pytest -q bindings/python/tests
+uv run pytest -q packages/python/tests
 ```

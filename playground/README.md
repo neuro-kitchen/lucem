@@ -10,7 +10,7 @@ From the repository root:
 
 ```sh
 uv sync
-cd bindings/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+uv run maturin develop --uv -m packages/python/bindings/lucem-py/Cargo.toml
 uv run python playground/01_basics/01_runtimes.py
 ```
 
@@ -26,4 +26,4 @@ it opens directly as an interactive notebook in VS Code, Positron, or Jupyter.
 | `03_segmentation/` | Auto-thresholding (Otsu, Li), morphological cleanup, and connected-component labeling |
 | `04_pipelines/` | Chaining GPU operators on-device (`lucem.ops.Pipeline`) and `.lucem-recipe.json` sharing |
 | `05_custom_ops/` | Writing `@lucem.op(family="Filter", halo=12)` tiled Python ops for both Python and the app |
-| `06_histology_and_ml/` | Discovering `lucem[ml]` plugins (`stardist`, `sam`, `instanseg`) and `lucem[hist]` workflows |
+| `06_histology_and_ml/` | Discovering the model plugins (`stardist`, `sam`, `instanseg`) and `lucem[hist]` workflows |

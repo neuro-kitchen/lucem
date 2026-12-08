@@ -1,24 +1,29 @@
 ---
 title: Code workspace
-description: Write, edit, and run Python and Rust operations inside Lucem with a simplified Zed-style editor.
+description: Write, edit and run your own Python and Rust operations in lucem.
 sidebar:
   order: 4
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-The **Code** tab (shortcut `4`) is a lightweight, Zed-inspired editor built directly into Lucem for
-writing and iterating on custom **Python** and **Rust** operations.
+The **Code** workspace (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>) is where you write your own **Python** and **Rust** operations.
+It is kitchen's Code workspace, the same in every neuro-kitchen app.
 
 ![Code workspace editing a @lucem.op Python filter with syntax highlighting and live header validation](/lucem/screenshots/02_scripting.png)
 
 ## Layout
 
-- **Top tab bar** — active script tab (with unsaved dot `•`), `+ New .py`, `+ New .rs`, **Save**,
-  **Add to Pipeline**, and toggles for the bottom **Output** drawer and right **Scripts** tree.
-- **Center editor** — full-height syntax-highlighted code editor (`kitchen-ui`'s `CodeView` powered by pure-Rust `syntect` on both desktop and WebAssembly) with built-in **LSP autocompletion** (`lucem.*`, `np.*`, `scipy.ndimage.*`, `@lucem.*` decorators, and local symbols), **Markdown hover popovers**, and **inline diagnostics** (Astral `ruff check` when installed, falling back to Python `ast.parse`).
-- **Bottom Output drawer** — live `@lucem.op` / `# lucem:` header validator (shows parsed `inputs`, `params`, `output`, and `halo` as you type) plus save/load logs.
-- **Right Scripts tree** — browses `~/.config/lucem/plugins/ops` (**Plugin Ops**) and `~/.config/lucem/scripts` (**Project Scripts**).
+| Area | What it holds |
+|---|---|
+| Scripts (left) | Your scripts in folders, and the drop-in operations in `~/.config/lucem/plugins/ops` (or `$LUCEM_PLUGINS/ops`). **+** makes a new script; a new script left as its template is not kept |
+| Editor (middle) | Highlighting, errors on their lines, completions and hover help from the language servers (ty for Python, rust-analyzer for Rust; Programs › Language servers). The script's tab shows **Save** while there are unsaved edits |
+| Dock (under the editor) | **Output**: the header as read (`inputs`, `params`, `output`, `halo`), what the last run printed, its errors. **Console**: Python cells tried on the image and tables open in lucem |
+
+A script with a `@lucem.op` decorator or a `# lucem:` header becomes an operation: it appears in
+**Pipeline › Script** and runs on tiles like any built-in one. Scripts run in the project's Python
+environment: the one attached in **Settings › Python tools › This project**, else the project's
+`.venv`, else `$VIRTUAL_ENV`, else the one for **Every project**.
 
 ## Zero-copy warm Python workers
 
@@ -28,17 +33,16 @@ When a Python script runs on image tiles:
 2. A persistent warm Python worker stays alive between tile runs (hot-reloading edited files by SHA-256) so heavy imports (`numpy`, `scipy`, `torch`, `onnxruntime`) are paid only once.
 3. Tile buffers are exchanged through **RAM-backed `/dev/shm` shared memory** (`np.memmap(..., mode="r")`), avoiding disk I/O and buffer copies.
 
-## Desktop vs. `lucem serve --web` vs. GitHub Pages
+## Desktop, server and browser
 
 <Tabs>
   <TabItem label="Desktop app">
     Reads and writes `~/.config/lucem/plugins/ops` and project `scripts/` directly on disk and runs
     warm Python workers locally.
   </TabItem>
-  <TabItem label="lucem serve --web">
-    Connects to the server's `/api/env` and `/api/scripts/*` endpoints: configure the server's
-    Python/<code>.venv</code> under **Settings › Environment**, edit scripts in **Code**, and add
-    them to your **Pipeline**.
+  <TabItem label="Served (lucem runtime --web)">
+    The page uses the server's scripts and Python environment (its `/api/env` and `/api/scripts/*`
+    endpoints): edit scripts in **Code** and add them to your **Pipeline**; they run on the server.
   </TabItem>
   <TabItem label="GitHub Pages viewer">
     Runs standalone in WebAssembly with no server; **Code** opens an editable Python scratchpad so

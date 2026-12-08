@@ -19,7 +19,7 @@ mask = lucem.ops.otsu_threshold(flat)
 
 ## Chained on the device (`Pipeline`)
 
-Calling three operators separately transfers pixels to and from the GPU three times. A `lucem.ops.Pipeline` keeps intermediate buffers on the device for one upload and one download, and automatically computes the combined `halo` for tiled execution:
+Calling three operators separately transfers pixels to and from the GPU three times. A `lucem.ops.Pipeline` keeps intermediate buffers on the device for one upload and one download, and gives the combined `halo` for tiled runs:
 
 ```python
 from lucem.ops import Pipeline, stage
@@ -31,7 +31,7 @@ pipe = Pipeline([
 ])
 
 print("halo (px):", pipe.halo)
-mask = pipe.process(image)
+mask = pipe(image)
 ```
 
 ## Sharing pipelines as `.lucem-recipe.json`

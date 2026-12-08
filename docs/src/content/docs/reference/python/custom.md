@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-`@lucem.op` (also available as `lucem.custom.op` and `@lucem.transform`) wraps any NumPy / SciPy tile function so Lucem handles tile scheduling, `halo` border overlap, zero-copy `/dev/shm` transfer, and halo cropping automatically.
+`@lucem.op` (also available as `lucem.custom.op` and `@lucem.transform`) wraps any NumPy / SciPy tile function so lucem handles the tiles, their `halo` overlap and cropping it off again.
 
 ```python
 import numpy as np

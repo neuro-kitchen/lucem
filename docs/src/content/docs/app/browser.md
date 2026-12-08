@@ -16,7 +16,7 @@ Nothing is installed and nothing leaves your computer: the files you open are re
   the browser): a TIFF or a picture (`.png`, `.jpg`, `.bmp`, `.webp`; read whole, so keep them
   small).
 - **Open project…** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>): a project, or an
-  **OME-Zarr** (`.ome.zarr`, as `lucem convert` writes them). An OME-Zarr is stored as a folder,
+  **OME-Zarr** (`.ome.zarr`). An OME-Zarr is stored as a folder,
   so your browser asks once to let the page read it ("View files"): nothing is uploaded, the page
   reads it where it is. Dropping it on the page skips that question. Only the tiles a view needs
   are read, so a whole slide larger than the browser's memory opens too.
@@ -28,7 +28,7 @@ Your work (open images, views, shapes) is kept in the browser and comes back aft
 you picked are not: a browser forgets them, so pick them again.
 
 Not in the viewer yet: processing steps and histology (tissue, cells, classifiers), and the
-tables. Use [the container](/lucem/deploy/#the-app-in-your-browser), where the server computes
+tables. Use [the container](/lucem/deploy/#the-published-image), where the server computes
 them, or the [desktop app](/lucem/app/).
 
 ## What your browser needs
@@ -46,5 +46,5 @@ The page checks before it downloads the app (about 9 MB), and says what is missi
 | | Images | Processing |
 |---|---|---|
 | This page | files on your computer | none yet |
-| [The container](/lucem/deploy/#the-app-in-your-browser) | the server's | the server's GPU: processing steps and histology |
+| [The container](/lucem/deploy/#the-published-image) | the server's | the server's GPU: processing steps and histology |
 | The desktop app | files, servers | your GPU, every runtime |

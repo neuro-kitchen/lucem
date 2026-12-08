@@ -44,14 +44,22 @@ finds the nuclei; lucem grows and measures the cells the same way. See [Models](
     ```python
     import lucem
 
+    from lucem import hist
+
     img = lucem.io.open("slide.ome.zarr")
-    cells = lucem.hist.count_cells(img, model="instanseg-fluorescence")
+    dapi = img.read_region(0, 0, 0, 0, 4096, 4096)        # level, channel, x, y, width, height
+    cells = hist.cells.detect(dapi, {"DAPI": dapi}, 0.5, threshold=0.5, cell_expansion_um=2.0)  # 0.5 µm per pixel
     print(f"Detected {len(cells)} cells")
+    table = hist.export.table(cells.objects, "slide", 0.5)
     ```
   </TabItem>
   <TabItem label="Rust">
     ```rust
-    let outcome = lucem_hist::engine::apply(&mut ctx, &mut analysis, &action)?;
+    use lucem_hist::cells::CellDetection;
+    use lucem_hist::slide::detect_cells_in_region;
+
+    let cells = detect_cells_in_region(&client, &mut read, &names, &ranges, &staining, &region,
+                                       &CellDetection::default(), tiling)?;
     ```
   </TabItem>
 </Tabs>

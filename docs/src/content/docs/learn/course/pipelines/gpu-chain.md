@@ -20,7 +20,7 @@ pipe = Pipeline([
 ])
 print("combined halo (px):", pipe.halo)
 
-mask = pipe.process(image)
+mask = pipe(image)
 ```
 
 In the Lucem **Pipeline** workspace, click **Make recipe** to export the same chain as a

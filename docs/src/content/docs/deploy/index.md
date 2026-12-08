@@ -17,6 +17,18 @@ runs `lucem run` (a pipeline over a whole image) and `lucem doctor`.
 | `lucem-runtime.container` | A Podman Quadlet: the runtime as a systemd service |
 | `smoke-test.sh` | Checks an image end to end |
 
+## The published image
+
+Each release pushes `ghcr.io/neuro-kitchen/lucem:<version>` and `:latest` (the `gpu` target: any GPU through
+Vulkan, NVIDIA through the Container Toolkit, or the CPU):
+
+```bash
+podman pull ghcr.io/neuro-kitchen/lucem:0.0.7
+```
+
+Use it in place of `lucem-runtime:nvidia` below. Without a container, `pip install "lucem[web]"`
+then `lucem web --data <folder> --open` serves the browser app from your computer.
+
 ## Build
 
 One `Containerfile`, three targets. They hold the same `lucem` (CUDA, wgpu and CPU compiled in) and
@@ -54,7 +66,7 @@ podman run --rm --name lucem-runtime -p 4443:4443/udp -p 4443:4443/tcp \
 
 On start it prints its WebTransport URL, its Connect URL and its certificate's SHA-256.
 
-A pipeline over a whole image (`spec.json` is described in `domain/lucem-operations/src/spec.rs`; it is
+A pipeline over a whole image (`spec.json` is described in `packages/lucem/domain/lucem-operations/src/spec.rs`; it is
 written next to the output as a record). When the runtime is running on the same folder, mount it
 with `:z` in both (shared SELinux label): `:Z` gives the folder to one container only.
 

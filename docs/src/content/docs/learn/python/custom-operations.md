@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-`@lucem.op` lets you write an ordinary NumPy / SciPy function that operates on a single 2D tile while Lucem handles everything else: reading OME-Zarr / TIFF tiles, adding `halo` border overlap, zero-copy `/dev/shm` transfer, cropping the halo back off, and stitching tiles cleanly.
+`@lucem.op` lets you write an ordinary NumPy / SciPy function that operates on a single 2D tile and lucem does the rest: it reads OME-Zarr or TIFF tiles, adds the `halo` overlap, crops it off again and stitches the tiles.
 
 ## One function, two places to run
 
@@ -43,13 +43,13 @@ result = local_contrast_boost.apply(img, sigma=3.0, strength=1.8)
 local_contrast_boost.write(img, "boosted.ome.zarr", sigma=3.0, strength=1.8)
 ```
 
-### 2. Run it live inside the Lucem app & `Code` tab
+### 2. Run it in the app and the Code workspace
 
 Save the same file under `~/.config/lucem/plugins/ops/` (or create it in the **Code** tab):
 
 - **Typed array args** (`image: np.ndarray`, `Mask`, `Labels`) automatically become **Pipeline input ports**.
-- **Scalar args with defaults** (`sigma: float = 3.0`, `strength: float = 1.8`) automatically become **click-to-type / drag-to-scrub Inspector controls**.
-- **Warm `/dev/shm` worker pool:** `lucem runtime` keeps a persistent Python worker alive (`uv run --no-project`) reading `/dev/shm` `np.memmap` buffers zero-copy and hot-reloading your script by SHA-256 on every save.
+- **Scalar args with defaults** (`sigma: float = 3.0`, `strength: float = 1.8`) become Inspector controls (drag to scrub, click to type).
+- **Warm workers:** the app and `lucem runtime` keep a Python worker running between tiles (tiles shared through `/dev/shm`), and load your script again when you save it.
 
 :::caution
 Set `halo` to at least the spatial radius of your filter (for a Gaussian blur, `ceil(3 * sigma)`). A halo that is too small produces visible seams at tile boundaries.

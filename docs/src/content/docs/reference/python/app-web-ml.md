@@ -27,7 +27,7 @@ lucem.app.open("slide.ome.zarr")         # Launches the desktop workstation
 
 CLI shortcut: `uv run lucem app slide.ome.zarr`
 
-## `lucem.ml` (`lucem[stardist]`, `lucem[sam]`, `lucem[instanseg]`, `lucem[ml]`)
+## `lucem.ml`
 
 ```python
 import lucem
@@ -36,7 +36,7 @@ lucem.ml.plugin_dirs()                   # Directories scanned for lucem-ml-* pr
 lucem.ml.plugins()                       # Discovered plugins, runtimes, and model manifests
 ```
 
-CLI shortcut: `uv run lucem plugins`
+CLI shortcut: `uv run lucem plugins`. Install plugins with the full command line: `lucem plugins install all`.
 
 ## `lucem.hist` (`lucem[hist]`)
 

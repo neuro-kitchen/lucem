@@ -25,7 +25,18 @@ lucem clients [list | enroll | pair | revoke] …
                                        Who a runtime lets in: certificates, one-time codes
 lucem pair <url> <code> --certificate HEX
                                        Pair this computer with a runtime
+lucem plugins [list | install <stardist|instanseg|sam|all> [--version V]]
+                                       The model plugins: list them, install prebuilt ones
+lucem mcp [--runtime NAME]             lucem's tools for an agent (MCP over stdio):
+                                       claude mcp add lucem -- lucem mcp
+lucem samples <dir>                    Every sample as OME-Zarr files
+lucem bench-codecs <image> [--level N] [--tiles N]
+                                       Ratio and speed of zstd, LZ4 and Pcodec on its tiles
 ```
+
+This is the full command line (`cargo install --git https://github.com/neuro-kitchen/lucem --tag
+v0.0.7 lucem-cli`). The `lucem` that `pip install lucem` gives has five commands (`app`, `web`,
+`autotune`, `plugins`, `version`); for any other it says how to install this one.
 
 `--runtime` (or `LUCEM_RUNTIME`) chooses `cuda`, `wgpu` or `cpu`; by default the first usable.
 

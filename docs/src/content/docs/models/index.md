@@ -27,7 +27,7 @@ desktop app and `lucem runtime`.
 
 ## Installing weights
 
-**Settings → Models** lists each plugin, its runtime and its models. **Install** downloads a
+**Programs → Models** lists each plugin, its runtime and its models. **Install** downloads a
 model's weights and checks their SHA-256 before keeping them, in `$LUCEM_MODELS` or
 `~/.cache/lucem/models`.
 

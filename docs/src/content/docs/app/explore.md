@@ -24,7 +24,7 @@ stacked or in a grid. Views of one image can move and zoom together.
 
 ## Visual GPU operations
 
-Open **Process** or press <kbd>F3</kbd> to browse all 52 GPU operators with live Before/After hover previews before applying them non-destructively to a channel.
+Open **Process** or press <kbd>F3</kbd> to browse the GPU operations, each with a before and after preview, and apply one to a channel. The image is never changed: the operation is a step listed under the channel.
 
 ![Visual GPU operations strip in Explore](/lucem/screenshots/03_ops.png)
 
