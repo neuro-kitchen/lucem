@@ -184,6 +184,35 @@ impl LucemApp {
         };
         workspaces.push(WorkspaceSpec::pipeline(pipeline.clone()).menus(pipeline_menus));
         workspaces.push(workspace(Workspace::Analyze, analyze.clone().into(), AnalyzeView::menu_specs()));
+        // The Console under the editor: Analyze's table by name (`cells`, `regions`…), its columns
+        // written in the project's `.lucem/variables/` when code uses them. Desktop only
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let fallback = crate::data::prefs::Prefs::dir().unwrap_or_else(std::env::temp_dir);
+            let (st_dir, an, st_open, st_sent, fb) =
+                (store.clone(), analyze.clone(), store.clone(), store.clone(), fallback.clone());
+            let host = Rc::new(kitchen_editor::TablesHost {
+                dir: Rc::new(move |cx| match st_dir.read(cx).folder() {
+                    Some(f) => lucem_app_viewmodels::data::project_layout(&f).variables_dir(),
+                    None => fb.join("variables"),
+                }),
+                tables: Rc::new(move |cx| an.read(cx).console_table().into_iter().collect()),
+                open: Rc::new(move |name, cx| {
+                    let name = name.to_string();
+                    st_open.update(cx, |s, cx| s.set_status(format!("{name}: the table in Analyze"), cx));
+                }),
+                sent: Rc::new(move |tables, cx| {
+                    let names: Vec<String> = tables.iter().map(|t| t.name.clone()).collect();
+                    st_sent.update(cx, |s, cx| {
+                        s.set_status(format!("Code handed over {} (kept in the Console's folder)", names.join(", ")), cx)
+                    });
+                }),
+            });
+            let folder = store.read(cx).folder().unwrap_or_else(|| fallback.clone());
+            let console =
+                cx.new(|cx| kitchen_editor::ConsoleView::new(host, folder, fallback.join("console"), window, cx));
+            code.update(cx, |c, _| c.set_console(console));
+        }
         workspaces.push(WorkspaceSpec::code(code.clone()));
         workspaces.push(workspace(Workspace::Figure, figure.clone().into(), FigureView::menu_specs()));
         let settings_view = cx.new(|_| SettingsView::new(store.clone()));
@@ -220,6 +249,11 @@ impl LucemApp {
                     .folder(|_| lucem_ml::plugin_dirs().into_iter().next())
             })
             .collect();
+        // ty, ruff, rust-analyzer: found, their health, Install (kitchen's page)
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(dir) = crate::data::prefs::Prefs::dir() {
+            spec.programs.push(kitchen_editor::language_servers_page::page(dir.join("python-tools.json")));
+        }
         spec.layout_toggles = vec![];
         spec.remote = Some(RemoteSpec {
             label: crate::platform::host_label().into(),

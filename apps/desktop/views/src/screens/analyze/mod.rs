@@ -153,6 +153,8 @@ pub struct AnalyzeView {
     scope: Option<String>,
     /// The table and what it was made from; the one being made (off the UI thread).
     model: Option<(u64, Arc<Model>)>,
+    /// The table shown, for code (Code's Console: there by name).
+    frame: Option<(u64, Arc<DataFrame>)>,
     building: Option<(u64, Task<()>)>,
     /// The rows on screen: the table, its order, whether rows carry previews (read by the
     /// virtual list).
@@ -211,7 +213,27 @@ pub struct AnalyzeView {
     _subs: Vec<Subscription>,
 }
 
+/// ty for the table's code box (a file not on disk in the project's `.lucem/`), when it is on.
+pub(super) fn attach_server(editor: &Entity<CodeView>, language: CodeLanguage, store: &Entity<Store>, cx: &mut App) {
+    let root = store.read(cx).folder().map(|f| lucem_app_viewmodels::data::project_layout(&f).app_dir());
+    let root = root.unwrap_or_else(|| std::env::temp_dir().join("lucem-table-code"));
+    kitchen_editor::inline_lsp::attach(editor, language, &root, "table_steps", Default::default(), cx);
+}
+
 impl AnalyzeView {
+    /// The table shown, for code: (its name, the table, its version).
+    pub fn console_table(&self) -> Option<(String, Arc<DataFrame>, String)> {
+        let (key, frame) = self.frame.as_ref()?;
+        let name = match (self.show_result && self.result.is_some(), self.tab.as_deref()) {
+            (true, _) => "result".to_string(),
+            (_, None) => "regions".to_string(),
+            (_, Some(CELLS)) => "cells".to_string(),
+            (_, Some(TILES)) => "tiles".to_string(),
+            (_, Some(t)) => t.strip_prefix(SERVER).unwrap_or(t).to_string(),
+        };
+        Some((name, frame.clone(), key.to_string()))
+    }
+
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search every column…"));
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter: area > 10; class = Tumor"));
@@ -222,6 +244,7 @@ impl AnalyzeView {
         let editor = cx.new(|cx| {
             CodeView::new(CodeLanguage::Python, script::table_template(Language::Python), window, cx).editable(true)
         });
+        attach_server(&editor, CodeLanguage::Python, &store, cx);
         let subs = vec![
             cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
                 if matches!(e, AppEvent::Document(_) | AppEvent::Results) {
@@ -261,6 +284,7 @@ impl AnalyzeView {
             tab: None,
             scope: None,
             model: None,
+            frame: None,
             building: None,
             shown: None,
             order_cache: None,
@@ -503,6 +527,7 @@ impl AnalyzeView {
         };
         let Some(source) = source else {
             self.model = None;
+            self.frame = None;
             return None;
         };
         // The table, the hierarchy it needs and the model, all off the UI thread
@@ -520,7 +545,7 @@ impl AnalyzeView {
                     (detections_frame(&snap, &h, tiles, scope.as_ref()), Some((snap.image, snap.revisions, h)))
                 }
             };
-            (df.map(|df| Arc::new(Model::of(&df))), kept)
+            (df.map(|df| (Arc::new(Model::of(&df)), Arc::new(df))), kept)
         });
         let task = cx.spawn(async move |this, cx| {
             let (m, kept) = work.await;
@@ -529,7 +554,8 @@ impl AnalyzeView {
                 store.update(cx, |s, _| s.keep_hierarchy(&image, revisions, h));
             }
             let _ = this.update(cx, |a, cx| {
-                a.model = m.map(|m| (key, m));
+                a.model = m.as_ref().map(|(m, _)| (key, m.clone()));
+                a.frame = m.map(|(_, f)| (key, f));
                 a.building = None;
                 cx.notify();
             });
