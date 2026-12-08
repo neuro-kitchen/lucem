@@ -12,9 +12,8 @@
 //!   masks and labels) and returns one. Rust: `pub fn run(inputs: &Inputs, params: &Params) ->
 //!   Result<Array, String>` (types in the generated harness, [`RUST_PRELUDE`]). Arrays travel as
 //!   `.npy` files in a scratch folder; a result is cached by the file and its inputs.
-//! - **Table code** of Analyze (VS Code's Data Wrangler): a cell run on the shown table, `df`;
-//!   Python gets a Polars frame (else pandas, else a list of rows), Rust a small [`Table`
-//!   API](RUST_TABLE_PRELUDE). Tables travel as CSV.
+//!
+//! Code on Analyze's table is kitchen-editor's `TableCode` (the Console's runner), not here.
 //!
 //! The programs come from [`crate::data::tools`]: Settings › Tools, else `$LUCEM_PYTHON`… , else
 //! the `PATH`. Python is `python3` and needs NumPy for script nodes (or uv, which provides it).
@@ -193,8 +192,5 @@ pub use header::*;
 mod run;
 #[allow(unused_imports)]
 pub use run::*;
-mod table;
-#[allow(unused_imports)]
-pub use table::*;
 #[cfg(test)]
 mod tests;

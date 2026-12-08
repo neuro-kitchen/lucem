@@ -246,15 +246,4 @@ impl AnalyzeView {
         self.code_open = true;
         cx.notify();
     }
-
-    pub(super) fn set_lang(&mut self, lang: Language, window: &mut Window, cx: &mut Context<Self>) {
-        if self.lang == lang {
-            return;
-        }
-        self.lang = lang;
-        let code_lang = if lang == Language::Python { CodeLanguage::Python } else { CodeLanguage::Rust };
-        self.editor = cx.new(|cx| CodeView::new(code_lang, script::table_template(lang), window, cx).editable(true));
-        super::attach_server(&self.editor, code_lang, &self.store, cx);
-        cx.notify();
-    }
 }

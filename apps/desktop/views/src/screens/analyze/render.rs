@@ -112,7 +112,7 @@ impl Render for AnalyzeView {
         }
         if self.result.is_some() {
             let me = me.clone();
-            let n = self.steps.len();
+            let n = self.result.as_ref().map_or(0, |r| r.0);
             tabs = tabs.child(
                 Button::new("analyze-tab-result")
                     .ghost()
@@ -215,10 +215,11 @@ impl Render for AnalyzeView {
             !s.sel.shapes.is_empty() || !s.sel.objects.is_empty()
         };
         // The steps run so far
-        let steps = (!self.steps.is_empty()).then(|| {
+        let code_steps = self.code_steps(cx);
+        let steps = (!code_steps.is_empty()).then(|| {
             let mut sec = Section::new("Steps");
-            for (i, st) in self.steps.iter().enumerate() {
-                let (me, code, lang) = (me.clone(), st.code.clone(), st.lang);
+            for (i, (lang, rows)) in code_steps.into_iter().enumerate() {
+                let me = me.clone();
                 sec = sec.child(
                     div()
                         .id(("step", i))
@@ -228,15 +229,9 @@ impl Render for AnalyzeView {
                         .cursor_pointer()
                         .hover(|d| d.bg(color::control()))
                         .text_sm()
-                        .child(format!("{} · {} · {} rows", i + 1, st.lang.title(), group_digits(st.rows)))
+                        .child(format!("{} · {} · {} rows", i + 1, lang, group_digits(rows)))
                         .on_click(move |_, window, cx| {
-                            let code = code.clone();
-                            let _ = me.update(cx, |a, cx| {
-                                a.set_lang(lang, window, cx);
-                                a.editor.update(cx, |e, cx| e.set_text(code, window, cx));
-                                a.code_open = true;
-                                cx.notify();
-                            });
+                            let _ = me.update(cx, |a, cx| a.open_step(i, window, cx));
                         }),
                 );
             }
@@ -260,7 +255,7 @@ impl Render for AnalyzeView {
                 .icon(IconName::SquareTerminal)
                 .label("Code")
                 .selected(self.code_open)
-                .tooltip("Run Python or Rust on the table (Data Wrangler style)")
+                .tooltip("Run Python, Rust or SQL on the rows shown")
                 .on_click(move |_, _, cx| {
                     let _ = me.update(cx, |a, cx| {
                         a.code_open = !a.code_open;
@@ -334,7 +329,7 @@ impl Render for AnalyzeView {
                                     .child(self.dock.clone())
                                     .children(self.dialog.as_ref().map(|(d, _)| d.clone())),
                             )
-                            .when(self.code_open, |d| d.child(self.code_pane(cx))),
+                            .when(self.code_open, |d| d.child(self.code_pane())),
                     )
                     .when(self.show_side, |d| {
                         d.child(

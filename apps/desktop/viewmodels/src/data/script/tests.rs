@@ -74,20 +74,6 @@ fn the_python_template_runs() {
     assert_eq!(out.data, vec![0.0, 1.0, 0.0, 1.0, 0.0, 1.0]);
 }
 
-/// Table code in Rust and Python (each skipped when its tool is missing).
-#[test]
-fn table_cells_run() {
-    let csv = "id,class,area\na1,Region,12.5\na2,Tumor,3\n";
-    if has(rustc(), &["--version"]) {
-        let out = run_table(Language::Rust, table_template(Language::Rust), csv).unwrap();
-        assert!(out.contains("a1") && !out.contains("a2"), "{out}");
-    }
-    if has_python(&["--version"]) {
-        let out = run_table(Language::Python, "result = df\n", csv).unwrap();
-        assert!(out.contains("a2"), "{out}");
-    }
-}
-
 #[test]
 fn npy_round_trips() {
     let a = HostArray { width: 3, height: 2, data: vec![0.0, 1.5, 2.0, 3.0, 4.0, 5.25] };

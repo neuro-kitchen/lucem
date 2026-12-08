@@ -10,8 +10,8 @@
 //!   `> 10`, `10..50`, `= Tumor` or text it contains), a search over every column, "n of m";
 //!   selecting rows selects their shapes or objects, and the selected rows' previews show above;
 //! - plots of the rows shown (a histogram of a column, or two columns against each other);
-//! - code on the table (VS Code's Data Wrangler): a Python or Rust cell run on the rows shown,
-//!   whose result becomes the table shown; every run is a step, listed, re-run and exported.
+//! - code on the table (kitchen-editor's `TableCode`): a Python, Rust or SQL step run on the rows
+//!   shown, whose answer becomes the table shown; every run is a step, listed, re-run and exported.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -26,7 +26,6 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use kitchen_table::{
     DataFrameRows, RowView, Selection, TableEvent, TableOptions, TableView as Grid, ThumbnailState,
 };
-use kitchen_ui::widgets::{CodeLanguage, CodeView};
 
 use crate::ui::container::{self, AddViewDialog, DialogEvent, ViewOption};
 use crate::view::{ChannelDisplay, bgra_image, composite_bgra};
@@ -34,7 +33,7 @@ use gpui_kit::EventEmitter;
 use gpui_kit::component::{Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
+    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
     Task, WeakEntity, Window, div, img, px,
 };
@@ -42,7 +41,6 @@ use kitchen_dataframe::{ColumnData, Table as DataFrame, TableView as Model, pars
 use lucem::io::Pyramid;
 
 use crate::data::results::centroid_l0;
-use crate::data::script::{self, Language};
 use crate::data::store::{AppEvent, Store};
 use crate::domain::annotation::{Annotation, rasterize};
 use crate::domain::graph::NodeKind;
@@ -53,14 +51,6 @@ use serde_json::json;
 
 /// Preview side (px) and column width.
 const PREVIEW: f32 = 44.;
-
-/// A run of code on the table.
-#[derive(Clone)]
-struct Step {
-    lang: Language,
-    code: String,
-    rows: usize,
-}
 
 /// A kind of plot view.
 #[derive(Clone, Copy, PartialEq)]
@@ -202,22 +192,13 @@ pub struct AnalyzeView {
     layout_saved: Option<crate::data::layout::AnalyzeLayout>,
     // Code on the table
     code_open: bool,
-    lang: Language,
-    editor: Entity<CodeView>,
-    steps: Vec<Step>,
+    /// kitchen's Code on the table (on a computer).
+    #[cfg(not(target_family = "wasm"))]
+    table_code: Entity<kitchen_editor::TableCode>,
     /// The last result, shown instead of the source while `show_result`.
     result: Option<(u64, DataFrame)>,
     show_result: bool,
-    running: bool,
-    code_error: Option<String>,
     _subs: Vec<Subscription>,
-}
-
-/// ty for the table's code box (a file not on disk in the project's `.lucem/`), when it is on.
-pub(super) fn attach_server(editor: &Entity<CodeView>, language: CodeLanguage, store: &Entity<Store>, cx: &mut App) {
-    let root = store.read(cx).folder().map(|f| lucem_app_viewmodels::data::project_layout(&f).app_dir());
-    let root = root.unwrap_or_else(|| std::env::temp_dir().join("lucem-table-code"));
-    kitchen_editor::inline_lsp::attach(editor, language, &root, "table_steps", Default::default(), cx);
 }
 
 impl AnalyzeView {
@@ -241,10 +222,8 @@ impl AnalyzeView {
             Grid::new("analyze-grid")
                 .with_options(TableOptions::default().selection(Selection::Multiple))
         });
-        let editor = cx.new(|cx| {
-            CodeView::new(CodeLanguage::Python, script::table_template(Language::Python), window, cx).editable(true)
-        });
-        attach_server(&editor, CodeLanguage::Python, &store, cx);
+        #[cfg(not(target_family = "wasm"))]
+        let table_code = code::table_code(&store, window, cx);
         let subs = vec![
             cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
                 if matches!(e, AppEvent::Document(_) | AppEvent::Results) {
@@ -302,13 +281,10 @@ impl AnalyzeView {
             plot_charts: HashMap::new(),
             next_plot: 1,
             code_open: false,
-            lang: Language::Python,
-            editor,
-            steps: Vec::new(),
+            #[cfg(not(target_family = "wasm"))]
+            table_code,
             result: None,
             show_result: false,
-            running: false,
-            code_error: None,
             _subs: subs,
         };
         #[cfg(target_family = "wasm")]
