@@ -145,6 +145,7 @@ impl ImageCanvas {
                         requested: Vec::new(),
                         requested_rev: u64::MAX,
                         display_changed: None,
+                        opened: Some(web_time::Instant::now()),
                         pending: Default::default(),
                         _pump: pump,
                     });
@@ -203,6 +204,11 @@ impl ImageCanvas {
                 TileResult::Ready(t) => {
                     let keep = v.tiles.get(&t.key).is_none_or(|old| old.rev <= t.rev);
                     if keep {
+                        if let Some(t0) = v.opened.take()
+                            && std::env::var_os("LUCEM_PREVIEW_TIMING").is_some()
+                        {
+                            eprintln!("[lucem-first-paint] {}: first tile {:.1} ms after opening", v.image, t0.elapsed().as_secs_f64() * 1e3);
+                        }
                         if let Some(old) = v.tiles.insert(t.key, t) {
                             self.drops.push(old.image);
                         }

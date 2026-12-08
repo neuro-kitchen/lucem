@@ -126,6 +126,8 @@ struct Viewer {
     requested_rev: u64,
     /// When the display last changed (while it is recent, coarse tiles of the new look first).
     display_changed: Option<web_time::Instant>,
+    /// When the image opened, until its first tile is shown (`LUCEM_PREVIEW_TIMING` prints the gap).
+    opened: Option<web_time::Instant>,
     /// Finished tiles not uploaded yet (at most [`UPLOADS_PER_FRAME`] a frame).
     pending: std::collections::VecDeque<TileResult>,
     _pump: Task<()>,
