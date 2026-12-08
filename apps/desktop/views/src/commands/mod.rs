@@ -721,18 +721,6 @@ pub fn register(registry: &Registry, c: &Ctx) {
             .hint("Every key and gesture")
             .key("f1")
             .read_only(),
-        CommandSpec::new("help.docs", "Documentation", IconName::BookOpen, |_, cx| {
-            cx.open_url("https://neuro-kitchen.github.io/lucem/")
-        })
-        .group("Help")
-        .hint("Open the Lucem documentation in your browser")
-        .read_only(),
-        CommandSpec::new("help.issues", "Report an issue", IconName::ExternalLink, |_, cx| {
-            cx.open_url("https://github.com/neuro-kitchen/lucem/issues")
-        })
-        .group("Help")
-        .hint("Open GitHub Issues to report a bug or request a feature")
-        .read_only(),
         CommandSpec::new("settings.models", "Models…", IconName::Sparkles, move |window, cx| {
             m1.shell(cx, |sh, cx| {
                 let i = sh.settings_index("Models");

@@ -191,7 +191,11 @@ impl LucemApp {
             .into_iter()
             .map(|sec| {
                 let view = settings_view.clone();
-                SettingsSection::new(sec.title(), sec.icon(), move |_, cx| view.update(cx, |v, cx| v.body(sec, cx)))
+                let s = SettingsSection::new(sec.title(), sec.icon(), move |_, cx| view.update(cx, |v, cx| v.body(sec, cx)));
+                match sec.group() {
+                    Some(g) => s.group(g),
+                    None => s,
+                }
             })
             .collect::<Vec<_>>();
         let readings = cx.new(|cx| StatusReadings::new(store.clone(), explore.clone(), cx));
@@ -201,8 +205,10 @@ impl LucemApp {
             kitchen_shell::MenuItem::command("help.about"),
             kitchen_shell::MenuItem::Separator,
             kitchen_shell::MenuItem::command("help.keys"),
-            kitchen_shell::MenuItem::command("help.docs"),
-            kitchen_shell::MenuItem::command("help.issues"),
+        ];
+        spec.help_links = vec![
+            kitchen_shell::HelpLink::docs("Lucem", "https://neuro-kitchen.github.io/lucem/"),
+            kitchen_shell::HelpLink::issues("https://github.com/neuro-kitchen/lucem/issues"),
         ];
         spec.settings = sections;
         spec.layout_toggles = vec![];

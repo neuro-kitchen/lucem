@@ -44,6 +44,14 @@ impl Section {
         Section::About,
     ];
 
+    /// The group it is listed under in Settings (none: General).
+    pub fn group(self) -> Option<&'static str> {
+        match self {
+            Section::Compute | Section::Models | Section::Tools | Section::Performance => Some("Work"),
+            Section::Display | Section::Views | Section::About => None,
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Section::Display => "Display",
