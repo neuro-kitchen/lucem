@@ -47,18 +47,19 @@ fn main() {
             ..TitleBar::window_options()
         };
         let s = store.clone();
-        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| LucemApp::new(s, window, cx)))
-            .expect("failed to open the main window");
-        cx.activate(true);
-        match open.clone() {
+        let open = open.clone();
+        // Once the window is open: the file named on the command line, else the work of the last
+        // run, as it was left
+        let then = move |_, _, cx: &mut gpui_kit::App| match open {
             Some(p) => {
                 let p = std::fs::canonicalize(&p).unwrap_or(p);
                 store.update(cx, |s, cx| s.open(p, cx));
             }
-            // The work of the last run, as it was left
             None => {
                 store.update(cx, |s, cx| s.restore_session(cx));
             }
-        }
+        };
+        kitchen_ui::window::open_then(options, cx, move |window, cx| cx.new(|cx| LucemApp::new(s, window, cx)), then);
+        cx.activate(true);
     });
 }

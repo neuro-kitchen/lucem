@@ -16,18 +16,18 @@ use crate::data::store::Store;
 /// Opens the app (default preferences, never saved) in a 1400 × 900 test window.
 pub fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Store>, Entity<LucemApp>) {
     cx.executor().allow_parking();
-    cx.update(|cx| {
+    let (opening, store) = cx.update(|cx| {
         gpui_kit::init(cx);
         crate::navigation::actions::bind_keys(cx);
         let store = cx.new(|_| Store::new(Prefs::default(), None));
         let bounds = Bounds { origin: Point::default(), size: size(px(1400.), px(900.)) };
         let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
         let s = store.clone();
-        let (window, app) =
-            gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| LucemApp::new(s, window, cx)))
-                .expect("open test window");
-        (window, store, app)
-    })
+        (gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| LucemApp::new(s, window, cx))), store)
+    });
+    cx.run_until_parked();
+    let (window, app) = kitchen_ui::window::ready(opening).expect("open test window");
+    (window, store, app)
 }
 
 /// Draws a frame and lets the UI settle.

@@ -169,11 +169,15 @@ pub fn start() {
         let store = cx.new(|_| Store::new(Prefs::default(), None));
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some("Lucem".into()), ..TitleBar::title_bar_options() }), ..Default::default() };
         let s = store.clone();
-        let window = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| LucemApp::new(s, window, cx))).expect("the browser window");
+        let opening = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| LucemApp::new(s, window, cx)));
         // Served by `lucem runtime --web`: sign in, then the server menu lists its images; a link
         // can name one (`?open=<path under the data folder>`)
         let s = store.clone();
         cx.spawn(async move |cx| {
+            let window = match opening.await {
+                Ok(window) => window,
+                Err(e) => return console_log(&format!("lucem: the browser window did not open: {e:#}")),
+            };
             let said = match web_client::serve_info().await {
                 Ok(Some(info)) => match sign_in(&info, window, cx).await {
                     Ok(link) => {
