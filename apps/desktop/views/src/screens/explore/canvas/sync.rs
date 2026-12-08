@@ -300,33 +300,6 @@ impl ImageCanvas {
         }));
     }
 
-    /// The brush or eraser stroke in progress as a raster at screen resolution (an eraser shows
-    /// as a dark wash until it is applied).
-    pub(super) fn refresh_live(&mut self, cx: &App) {
-        let Some(Gesture::Path { tool, points, radius }) = &self.gesture else { return };
-        let (x0, y0, x1, y1) = points.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
-            (b.0.min(p[0]), b.1.min(p[1]), b.2.max(p[0]), b.3.max(p[1]))
-        });
-        let r = *radius;
-        let rect = [x0 - r - 1.0, y0 - r - 1.0, x1 - x0 + 2.0 * r + 2.0, y1 - y0 + 2.0 * r + 2.0];
-        let ds = (1.0 / self.zoom.max(1e-9)).max(rect[2].max(rect[3]) / PAINT_MAX_SIDE);
-        let s = self.store.read(cx);
-        let erase = *tool == Tool::Eraser;
-        let color = if erase { [0, 0, 0] } else { s.doc.class(&s.tool.class).map_or([255, 255, 255], |c| c.color) };
-        let stroke = Annotation {
-            id: String::new(),
-            image: String::new(),
-            shape: Shape::Stroke { points: points.clone(), radius: r, erase: false },
-            class: "live".into(),
-            note: String::new(),
-            z: None,
-        };
-        let (covered, image) = paint_raster(&[stroke], &[("live".to_string(), color, 1.0)], rect, ds, PAINT_ALPHA);
-        if let Some(old) = std::mem::replace(&mut self.live, image.map(|i| (covered, i))) {
-            self.drops.push(old.1);
-        }
-    }
-
     /// Sends the visible region (its shown channels as RGB, at the finest level that fits 1024 px a
     /// side) and the prompt to the segmentation model; the regions it outlines become annotations.
     pub(super) fn segment(&mut self, prompt: SamPrompt, cx: &mut Context<Self>) {

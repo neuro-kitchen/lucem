@@ -360,6 +360,7 @@ impl ImageCanvas {
         if let Some(l) = self.live.take() {
             self.drops.push(l.1);
         }
+        self.live_stroke = None;
         match g {
             Gesture::Pan { .. } => {}
             Gesture::Drag { tool, a, b } => {

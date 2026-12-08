@@ -173,6 +173,8 @@ pub struct ImageCanvas {
     cells_task: Option<Task<()>>,
     /// The stroke being painted, as a raster.
     live: Option<([f64; 4], Arc<RenderImage>)>,
+    /// Its raster kept between moves (each move stamps the new segment only).
+    live_stroke: Option<LiveStroke>,
     /// Outlines of selected brush strokes (traced from their paint), by id and version.
     outlines: std::cell::RefCell<HashMap<String, Vec<Vec<[f64; 2]>>>>,
     /// The last region whose raw tiles were read for channels drawn from results
@@ -271,6 +273,7 @@ impl ImageCanvas {
             paint_want: String::new(),
             paint_task: None,
             live: None,
+            live_stroke: None,
             outlines: Default::default(),
             prefetched: None,
             pinned: None,
@@ -487,3 +490,5 @@ pub use paint::*;
 mod render;
 #[allow(unused_imports)]
 pub use render::*;
+mod live_stroke;
+use live_stroke::LiveStroke;
