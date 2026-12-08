@@ -94,8 +94,10 @@ pub struct HistState {
     pub density: DensitySettings,
     /// The model plugin that finds nuclei (its model id), else the threshold of `detection`.
     pub detector: Option<String>,
-    /// The recipe card open in the Histology panel.
+    /// The recipe card open in the Histology panel (the one the tools follow), and whether it is
+    /// folded (every card closed).
     pub recipe: Recipe,
+    pub recipe_folded: bool,
     /// How the last step went (`true`: done; `false`: a problem or what is missing), shown
     /// under the button that ran it.
     pub outcome: Option<(bool, String)>,
@@ -267,6 +269,7 @@ impl Default for HistState {
             density: DensitySettings::default(),
             detector: None,
             recipe: Recipe::Count,
+            recipe_folded: false,
             outcome: None,
             started: None,
             session: Default::default(),

@@ -317,10 +317,10 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
     }
 
     // ---- Recipes ------------------------------------------------------------
-    let open = s.plugins.hist().recipe;
+    let (open, folded) = (s.plugins.hist().recipe, s.plugins.hist().recipe_folded);
     let mut recipes = v_flex().gap(px(theme::XS)).child(heading("Recipes"));
     for r in Recipe::ALL {
-        let is_open = r == open;
+        let is_open = r == open && !folded;
         // What it has given so far, on its header
         let status = match r {
             Recipe::Count if count > 0 => format!("{} cells", group_digits(count)),
@@ -365,8 +365,15 @@ pub fn panel(store: &Entity<Store>, cx: &App) -> AnyElement {
             )
             .on_click(move |_, _, cx| {
                 st.update(cx, |s, cx| {
-                    s.plugins.hist_mut().recipe = r;
-                    s.plugins.hist_mut().outcome = None;
+                    // The open card's header folds it; another's opens that one
+                    let h = s.plugins.hist_mut();
+                    if h.recipe == r {
+                        h.recipe_folded = !h.recipe_folded;
+                    } else {
+                        h.recipe = r;
+                        h.recipe_folded = false;
+                        h.outcome = None;
+                    }
                     cx.notify();
                 })
             });
