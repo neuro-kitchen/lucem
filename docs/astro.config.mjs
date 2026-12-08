@@ -42,7 +42,7 @@ export default defineConfig({
       lastUpdated: true,
       expressiveCode: { defaultProps: { wrap: true } },
       routeMiddleware: './src/route-middleware.ts',
-      customCss: ['@fontsource-variable/ibm-plex-sans', '@fontsource/ibm-plex-mono/400.css', './src/styles/theme.css'],
+      customCss: ['@fontsource-variable/ibm-plex-sans', '@fontsource/ibm-plex-mono/400.css', '@fontsource/ibm-plex-mono/600.css', './src/styles/neuro-kitchen.css', './src/styles/theme.css'],
       // One entry point per purpose, each with its own sidebar. The topics are tabs in the header
       // (src/components/Header.astro, grouped by src/data/nav.mjs).
       components: {
