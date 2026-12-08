@@ -50,6 +50,7 @@ impl Store {
                     p.saved(self, cx);
                 }
                 let _ = self.layout.save(&folder);
+                record_project(&folder, &self.doc.images);
                 self.set_status(format!("Project saved in {}", crate::domain::paths::short_path(&folder)), cx);
             }
             Err(e) => self.set_status(format!("Project not saved: {e}"), cx),
@@ -299,3 +300,27 @@ impl Store {
         self.active_pyramid().filter(|p| p.is_volume()).and(self.cursor()).map(|c| c[0])
     }
 }
+
+/// `project.json` beside the data (what the project is: its images) and `.lucem/` with its
+/// `.gitignore`. Not in a browser.
+#[cfg(not(target_family = "wasm"))]
+fn record_project(folder: &std::path::Path, images: &[crate::domain::project::ImageRef]) {
+    use kitchen_shell::project::{DataFile, ProjectFile};
+    let layout = crate::data::project_layout(folder);
+    if let Err(e) = layout.ensure() {
+        tracing::warn!("{}: {e}", layout.app_dir().display());
+        return;
+    }
+    for img in images {
+        let path = ProjectDoc::resolve(&img.path, Some(folder));
+        let bytes = std::fs::metadata(&path).map(|m| if m.is_dir() { 0 } else { m.len() }).unwrap_or(0);
+        let data = DataFile { path, bytes, quick_sha256: None };
+        if let Err(e) = ProjectFile::record_data(&layout, data, concat!("lucem ", env!("CARGO_PKG_VERSION"))) {
+            tracing::warn!("{}: {e}", layout.project_file().display());
+            return;
+        }
+    }
+}
+
+#[cfg(target_family = "wasm")]
+fn record_project(_: &std::path::Path, _: &[crate::domain::project::ImageRef]) {}

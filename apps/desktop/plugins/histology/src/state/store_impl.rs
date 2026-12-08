@@ -25,7 +25,7 @@ impl HistStore for Store {
         let Some(folder) = self.folder() else { return };
         let session = self.plugins.hist_mut().session.clone();
         cx.background_spawn(async move {
-            let _ = session.save(&folder.join("session.json"));
+            let _ = session.save(&super::session_file(&folder));
         })
         .detach();
     }

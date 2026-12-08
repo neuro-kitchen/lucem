@@ -145,9 +145,17 @@ struct ObjectsDoc {
     tiles: Arc<Vec<HistObject>>,
 }
 
+/// `results/objects/` of the project (the detected objects are kept and shared); a project
+/// saved before keeps them in `objects/`, moved there once.
 #[cfg(not(target_family = "wasm"))]
 fn objects_dir(folder: &Path) -> PathBuf {
-    folder.join("objects")
+    let new = crate::data::project_layout(folder).result("objects");
+    let old = folder.join("objects");
+    if !new.exists() && old.is_dir() {
+        let _ = std::fs::create_dir_all(folder.join(kitchen_shell::project::RESULTS));
+        let _ = std::fs::rename(&old, &new);
+    }
+    new
 }
 
 #[cfg(not(target_family = "wasm"))]

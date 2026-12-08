@@ -211,12 +211,24 @@ fn histology_dir(folder: &Path) -> PathBuf {
     folder.join("histology")
 }
 
+/// The analysis session of a project: `.lucem/session.json` (what happened); one kept in the
+/// folder by an earlier version moves there once.
+pub(crate) fn session_file(folder: &Path) -> PathBuf {
+    use kitchen_shell::project::ProjectLayout;
+    let layout = ProjectLayout::new(folder, "lucem");
+    let file = layout.session_file();
+    if layout.ensure().is_ok() {
+        let _ = ProjectLayout::adopt(&folder.join("session.json"), &file);
+    }
+    file
+}
+
 /// The histology settings and session of a project folder.
 pub(crate) fn load_folder(folder: &Path) -> (HistState, Vec<String>) {
     let mut st = HistState::default();
     let mut errors = Vec::new();
     let dir = histology_dir(folder);
-    let session_path = folder.join("session.json");
+    let session_path = session_file(folder);
     if session_path.is_file() {
         match lucem_histology::session::Session::load(&session_path) {
             Ok(sess) => st.session = sess,

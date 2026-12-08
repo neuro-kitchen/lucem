@@ -63,7 +63,7 @@ impl AnalyzeView {
             })
             .collect();
         let folder = self.store.read(cx).folder().or_else(|| std::env::current_dir().ok()).unwrap_or_default();
-        let path = folder.join(format!("table_steps.{}", lang.extension()));
+        let path = lucem_app_viewmodels::data::result_path(&folder, &format!("table_steps.{}", lang.extension()));
         let msg = match std::fs::write(&path, script::export_steps(lang, &codes)) {
             Ok(()) => format!("Steps written to {}", path.display()),
             Err(e) => format!("Could not write the steps: {e}"),

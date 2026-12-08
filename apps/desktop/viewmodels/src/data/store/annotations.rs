@@ -243,13 +243,13 @@ impl Store {
         cx.notify();
     }
 
-    /// Writes the shown image's annotations as GeoJSON next to the project (or in the working
-    /// folder).
+    /// Writes the shown image's annotations as GeoJSON in the project's `results/` (or in the
+    /// working folder's).
     pub fn export_geojson(&mut self, cx: &mut Context<Self>) {
         let Some(img) = self.doc.active().cloned() else { return };
         let list: Vec<&Annotation> = self.doc.annotations_of(&img.id).collect();
         let folder = self.folder().or_else(|| std::env::current_dir().ok()).unwrap_or_default();
-        let path = folder.join(format!("{}.geojson", img.name.replace([' ', '/'], "_")));
+        let path = crate::data::result_path(&folder, &format!("{}.geojson", img.name.replace([' ', '/'], "_")));
         let msg = match std::fs::write(&path, super::super::geojson::export(&list)) {
             Ok(()) => format!("{} annotation(s) written to {}", list.len(), crate::domain::paths::short_path(&path)),
             Err(e) => format!("Could not write {}: {e}", crate::domain::paths::short_path(&path)),

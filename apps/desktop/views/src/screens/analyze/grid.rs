@@ -131,10 +131,10 @@ impl AnalyzeView {
         self.request_previews(shapes, cx);
     }
 
-    /// Writes the rows shown as CSV next to the project (or in the working folder).
+    /// Writes the rows shown as CSV in the project's `results/` (or in the working folder's).
     pub(super) fn export(&self, csv: String, name: &str, rows: usize, cx: &mut Context<Self>) {
         let folder = self.store.read(cx).folder().or_else(|| std::env::current_dir().ok()).unwrap_or_default();
-        let path = folder.join(format!("{}.csv", name.replace([' ', '/'], "_")));
+        let path = lucem_app_viewmodels::data::result_path(&folder, &format!("{}.csv", name.replace([' ', '/'], "_")));
         let msg = match std::fs::write(&path, csv) {
             Ok(()) => format!("Exported {rows} rows to {}", path.display()),
             Err(e) => format!("Export failed: {e}"),
@@ -254,6 +254,7 @@ impl AnalyzeView {
         self.lang = lang;
         let code_lang = if lang == Language::Python { CodeLanguage::Python } else { CodeLanguage::Rust };
         self.editor = cx.new(|cx| CodeView::new(code_lang, script::table_template(lang), window, cx).editable(true));
+        super::attach_server(&self.editor, code_lang, &self.store, cx);
         cx.notify();
     }
 }
