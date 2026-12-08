@@ -24,7 +24,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dock::{Panel, panel_handle};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use kitchen_table::{
-    DataFrameRows, RowView, Selection, SummaryStart, TableEvent, TableOptions, TableView as Grid, ThumbnailState,
+    DataFrameRows, RowView, Selection, TableEvent, TableOptions, TableView as Grid, ThumbnailState,
 };
 use kitchen_ui::widgets::{CodeLanguage, CodeView};
 
@@ -217,7 +217,7 @@ impl AnalyzeView {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter: area > 10; class = Tumor"));
         let grid = cx.new(|_| {
             Grid::new("analyze-grid")
-                .with_options(TableOptions::default().summary(SummaryStart::Off).selection(Selection::Multiple))
+                .with_options(TableOptions::default().selection(Selection::Multiple))
         });
         let editor = cx.new(|cx| {
             CodeView::new(CodeLanguage::Python, script::table_template(Language::Python), window, cx).editable(true)
