@@ -182,27 +182,21 @@ pub fn compute_cached(
     analysis: &Analysis,
     cache: &EvalCache,
 ) -> Vec<LayerResult> {
-    let views: Vec<(String, ViewStyle)> = doc
-        .graph
-        .views()
-        .filter(|v| doc.graph.images_of(&v.id).contains(&req.image))
-        .filter_map(|v| match &v.kind {
-            NodeKind::View { style, .. } => Some((v.id.clone(), style.clone())),
-            _ => None,
-        })
-        .collect();
+    // Every layer that draws: the views, and chains whose output was removed (their last step)
+    let views: Vec<crate::domain::graph::Drawn> =
+        doc.graph.drawn().into_iter().filter(|d| doc.graph.images_of(&d.id).contains(&req.image)).collect();
     let n_channels = doc.image(&req.image).map_or(0, |i| i.channels.len());
     let processed = doc.graph.processed_channels(&req.image, n_channels);
     // The view of a channel's chain with every step off (or Raw): the channel draws as it is;
     // a hidden channel hides its processing too (its eye in Layers acts on both)
     let channel_visible = |c: usize| doc.image(&req.image).and_then(|i| i.channels.get(c)).is_none_or(|d| d.visible);
     let raw_views: std::collections::HashSet<String> = (0..n_channels)
-        .filter_map(|c| doc.graph.channel_chain(&req.image, c).1.map(|v| (c, v)))
+        .filter_map(|c| doc.graph.channel_layer(&req.image, c).map(|v| (c, v)))
         .filter(|(c, v)| !processed.values().any(|p| p == v) || !channel_visible(*c))
         .map(|(_, v)| v)
         .collect();
     let mut out = Vec::new();
-    for (view, style) in views {
+    for crate::domain::graph::Drawn { id: view, target, style } in views {
         if raw_views.contains(&view) {
             continue;
         }
@@ -218,7 +212,7 @@ pub fn compute_cached(
             level: 0,
             timings: EvalTimings::default(),
         };
-        let Some(target) = doc.graph.input(&view, 0).map(str::to_string) else {
+        let Some(target) = target else {
             out.push(LayerResult { error: Some("Not connected: drag a result onto it in Pipeline".into()), ..base });
             continue;
         };

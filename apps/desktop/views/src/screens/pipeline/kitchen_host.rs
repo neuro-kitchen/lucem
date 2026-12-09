@@ -174,11 +174,27 @@ impl PipelineHost for LucemPipeline {
                 ty: PortType::Mask.contract(),
             });
         }
+        // Each output of this image, as the input of another chain (blur → Otsu → output, then
+        // InstanSeg on it): typed by what it carries
+        for v in s.doc.graph.views().filter(|v| s.doc.graph.images_of(&v.id).contains(&img.id)) {
+            let NodeKind::View { name, .. } = &v.kind else { continue };
+            let carries = s.doc.graph.input(&v.id, 0).and_then(|f| s.doc.graph.node(f)).and_then(|n| n.kind.output());
+            if let Some(ty) = carries {
+                out.push(SourceOption {
+                    name: convert::output_source(name),
+                    title: format!("Output: {name}").into(),
+                    ty: ty.contract(),
+                });
+            }
+        }
         out
     }
 
     fn describe_source(&self, name: &str, _ty: &Type, cx: &App) -> Option<SharedString> {
         let s = self.store.read(cx);
+        if let Some(output) = convert::output_of_source(name) {
+            return Some(format!("the output {output} of another chain").into());
+        }
         Some(match convert::source_kind(name)? {
             NodeKind::Source { image, channel } => {
                 let img = s.doc.image(&image)?;

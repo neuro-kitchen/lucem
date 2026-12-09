@@ -37,14 +37,15 @@ impl Render for ImageCanvas {
         let mut overlays: Vec<([f64; 4], Arc<RenderImage>)> = Vec::new();
         if tool.show_results {
             let processed_map = image.as_ref().map(|id| s.processed_channels(id)).unwrap_or_default();
-            for n in s.doc.graph.views() {
+            // The views, and chains whose output was removed (their last step)
+            for n in s.doc.graph.drawn() {
                 if let Some(only_ch) = self.channel {
                     let belongs_to_ch = processed_map.get(&only_ch).is_some_and(|vid| vid == &n.id);
                     if !belongs_to_ch {
                         continue;
                     }
                 }
-                let visible = matches!(&n.kind, crate::domain::graph::NodeKind::View { style, .. } if style.visible);
+                let visible = n.style.visible;
                 if let Some(r) = s.results.get(&n.id).filter(|r| visible && Some(&r.image) == image.as_ref())
                     && let Some(l) = &r.layer
                 {

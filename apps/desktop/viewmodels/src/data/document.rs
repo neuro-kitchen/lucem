@@ -173,7 +173,7 @@ impl Store {
             // that layer is made again
             Changed::Display(image) => {
                 let n = self.doc.image(image).map_or(0, |i| i.channels.len());
-                if (0..n).any(|c| self.doc.graph.channel_chain(image, c).1.is_some()) {
+                if (0..n).any(|c| self.doc.graph.channel_layer(image, c).is_some()) {
                     self.results_for = None;
                     self.recompute(cx);
                 }

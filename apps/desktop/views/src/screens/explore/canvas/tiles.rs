@@ -105,9 +105,12 @@ impl ImageCanvas {
             && self.curtain.is_none()
             && let Some(id) = &active
         {
-            // Raw until its result has come: a step just added does not blank the channel
+            // Raw until its result has come: a step just added does not blank the channel. Only an
+            // image replaces the channel; a mask or labels (a threshold) draws over it
             for (c, view) in s.processed_channels(id) {
-                let ready = s.results.get(&view).is_some_and(|r| &r.image == id && r.layer.is_some());
+                let ready = s.results.get(&view).is_some_and(|r| {
+                    &r.image == id && r.layer.is_some() && r.port == Some(lucem_operations::PortType::Image)
+                });
                 if ready && let Some(d) = docs.get_mut(c) {
                     d.visible = false;
                 }

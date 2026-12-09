@@ -3,6 +3,10 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// Why a step on an image the page opened alone has no preview (its card says it instead of
+/// "no result yet"; pipeline-and-results F5).
+const NO_SERVER: &str = "No preview on the page for an image opened here: open it from a server, or in the desktop app";
+
 /// Downsamples a host raster (`w × h`) to at most [`PREVIEW_SIDE`] on its longer edge and renders
 /// it as a Pipeline node thumbnail. Shared by desktop [`analyze`] and browser [`analyze_remote`].
 pub(super) fn preview_from_host(host: &[f32], w: usize, h: usize, port: PortType) -> Arc<RenderImage> {
@@ -84,7 +88,11 @@ pub fn analyze_remote(doc: &ProjectDoc, py: &Pyramid, image: &str, z: usize) -> 
                 if port == PortType::Table {
                     continue;
                 }
-                let (Some(link), Some(served)) = (&link, &served) else { continue };
+                let (Some(link), Some(served)) = (&link, &served) else {
+                    // An image the page opened alone: no server computes its steps yet
+                    out.errors.insert(id.clone(), NO_SERVER.into());
+                    continue;
+                };
                 let spec =
                     match spec_for(doc, image, id).and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string())) {
                         Ok(s) => s,
@@ -111,7 +119,11 @@ pub fn analyze_remote(doc: &ProjectDoc, py: &Pyramid, image: &str, z: usize) -> 
                 if port == PortType::Table {
                     continue;
                 }
-                let (Some(link), Some(served)) = (&link, &served) else { continue };
+                let (Some(link), Some(served)) = (&link, &served) else {
+                    // An image the page opened alone: no server computes its steps yet
+                    out.errors.insert(id.clone(), NO_SERVER.into());
+                    continue;
+                };
                 let Some(spec_res) = remote_script_spec(doc, image, id) else { continue };
                 let spec = match spec_res {
                     Ok(s) => s,
@@ -200,21 +212,22 @@ pub fn compute_remote(
     // the clean original channel view instead of drawing a cyan overlay on top.
     let channel_visible = |c: usize| doc.image(&req.image).and_then(|i| i.channels.get(c)).is_none_or(|d| d.visible);
     let raw_views: std::collections::HashSet<String> = (0..n_channels)
-        .filter_map(|c| doc.graph.channel_chain(&req.image, c).1.map(|v| (c, v)))
+        .filter_map(|c| doc.graph.channel_layer(&req.image, c).map(|v| (c, v)))
         .filter(|(c, v)| !processed.values().any(|p| p == v) || !channel_visible(*c))
         .map(|(_, v)| v)
         .collect();
-    for v in doc.graph.views().filter(|v| doc.graph.images_of(&v.id).contains(&req.image)) {
+    // Every layer that draws: the views, and chains whose output was removed (their last step)
+    for d in doc.graph.drawn().into_iter().filter(|d| doc.graph.images_of(&d.id).contains(&req.image)) {
         if latest.load(std::sync::atomic::Ordering::Acquire) != generation {
             break;
         }
-        if raw_views.contains(&v.id) {
+        if raw_views.contains(&d.id) {
             continue;
         }
-        let NodeKind::View { style, .. } = &v.kind else { continue };
+        let style = &d.style;
         let t0 = Instant::now();
         let base = LayerResult {
-            view: v.id.clone(),
+            view: d.id.clone(),
             image: req.image.clone(),
             rect: [0.0; 4],
             layer: None,
@@ -224,7 +237,7 @@ pub fn compute_remote(
             level: 0,
             timings: EvalTimings::default(),
         };
-        let Some(target) = doc.graph.input(&v.id, 0).map(str::to_string) else { continue };
+        let Some(target) = d.target.clone() else { continue };
         let Some(port) = doc.graph.node(&target).and_then(|n| n.kind.output()) else { continue };
         if port == PortType::Table || !style.visible {
             continue;
