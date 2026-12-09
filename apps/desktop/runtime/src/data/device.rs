@@ -15,6 +15,8 @@ impl Device {
     /// Starts the preferred backend, else the CPU one (can take a few seconds: call it off the UI
     /// thread).
     pub fn discover(preferred: Option<&str>) -> Result<Self, String> {
+        // lucem's environment variables (`LUCEM_BACKEND`), whoever calls first (a test too)
+        lucem_core::init();
         // A runtime without its driver is never opened (it would panic on its device thread)
         let chosen =
             preferred.filter(|p| !p.is_empty()).and_then(|p| ComputeTarget::parse(p).ok()).filter(|t| t.is_usable());
