@@ -29,71 +29,8 @@ impl Render for LucemApp {
             .child(self.shell.clone())
             // Floating Before <-> After animated hover preview card for any hovered op
             .child(self.op_hover_preview.clone())
-            // Floating determinate job progress card (anchored bottom-left above status bar)
-            .when_some(crate::data::jobs::running().into_iter().last(), |d, job| {
-                let job_id = job.id;
-                let pct = job.progress.map(|p| p.clamp(0.0, 1.0));
-                let pct_label = pct.map_or_else(|| "Working…".to_string(), |p| format!("{:.0}%", p * 100.0));
-                let bar_w = pct.map_or(0.35, |p| p.max(0.03));
-                let cancelled = job.cancel.load(std::sync::atomic::Ordering::Relaxed);
-                d.child(
-                    v_flex()
-                        .id("job-progress-card")
-                        .occlude()
-                        .absolute()
-                        .bottom(px(36.))
-                        .left(px(12.))
-                        .w(px(320.))
-                        .rounded(px(theme::RADIUS_LG))
-                        .border_1()
-                        .border_color(color::border())
-                        .bg(color::raised())
-                        .p(px(theme::SM))
-                        .gap(px(6.))
-                        .child(
-                            h_flex()
-                                .items_center()
-                                .gap(px(theme::XS))
-                                .child(Icon::new(IconName::Loader).small().text_color(color::accent_mark()))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_xs()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(color::text())
-                                        .child(if cancelled {
-                                            format!("Cancelling {}…", job.name)
-                                        } else {
-                                            job.name.clone()
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .text_xs()
-                                        .font_family("monospace")
-                                        .text_color(color::text_muted())
-                                        .child(pct_label),
-                                )
-                                .child(
-                                    Button::new("job-cancel")
-                                        .ghost()
-                                        .xsmall()
-                                        .icon(Icon::new(IconName::Close))
-                                        .tooltip("Cancel job")
-                                        .on_click(move |_, _, cx| {
-                                            crate::data::jobs::cancel_id(job_id);
-                                            cx.refresh_windows();
-                                        }),
-                                ),
-                        )
-                        .child(div().w_full().h(px(4.)).rounded(px(2.)).bg(color::control()).overflow_hidden().child(
-                            div().h_full().w(gpui_kit::relative(bar_w)).rounded(px(2.)).bg(color::accent_mark()),
-                        )),
-                )
-            })
+            // A running job shows in the status bar (with Cancel) and where it was started (Find
+            // cells: its panel); no floating card on top of them (12-09)
             // Notification popover anchored above the bottom-bar Bell icon
             .when(notifications_open, |d| {
                 d.child(
