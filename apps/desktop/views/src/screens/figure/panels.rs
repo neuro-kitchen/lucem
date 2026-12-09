@@ -251,6 +251,7 @@ pub fn left_sidebar(
 
     v_flex()
         .w(px(240.))
+        .flex_none()
         .h_full()
         .p(px(theme::MD))
         .gap(px(theme::MD))
@@ -469,8 +470,10 @@ pub fn center_artboard(
             grid.into_any_element()
         });
 
+    // The figure takes what is left and scrolls; it never pushes the side panels off the window
     div()
         .flex_1()
+        .min_w_0()
         .h_full()
         .bg(color::canvas())
         .overflow_y_scrollbar()
@@ -492,6 +495,7 @@ pub fn right_inspector(
 ) -> AnyElement {
     let mut inspector = v_flex()
         .w(px(290.))
+        .flex_none()
         .h_full()
         .p(px(theme::MD))
         .gap(px(theme::MD))
