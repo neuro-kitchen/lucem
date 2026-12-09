@@ -253,7 +253,13 @@ impl Store {
                     .detach();
                 }
                 if let Some((analysis, Some(list))) = out {
-                    s.results.retain(|v, r| r.image != image && s.doc.graph.contains(v));
+                    // A run something newer cut short (a zoom while it ran) brings only some views:
+                    // the others keep their last result until theirs comes (no raw flash between)
+                    let fresh: std::collections::HashSet<&str> = list.iter().map(|r| r.view.as_str()).collect();
+                    let graph = &s.doc.graph;
+                    s.results.retain(|v, r| {
+                        graph.contains(v) && (r.image != image || (!current && !fresh.contains(v.as_str())))
+                    });
                     // The views' errors first; the whole-image pass' only when no view was computed
                     // (a model node skips that pass on purpose, and says so in Pipeline)
                     let mut errors: Vec<String> =
@@ -361,7 +367,13 @@ impl Store {
                     .detach();
                 }
                 if let Some((_, Some(list))) = out {
-                    s.results.retain(|v, r| r.image != image && s.doc.graph.contains(v));
+                    // A run something newer cut short (a zoom while it ran) brings only some views:
+                    // the others keep their last result until theirs comes (no raw flash between)
+                    let fresh: std::collections::HashSet<&str> = list.iter().map(|r| r.view.as_str()).collect();
+                    let graph = &s.doc.graph;
+                    s.results.retain(|v, r| {
+                        graph.contains(v) && (r.image != image || (!current && !fresh.contains(v.as_str())))
+                    });
                     let error = list.iter().find_map(|r| r.error.clone().map(|e| format!("{}: {e}", r.view)));
                     let ms: f64 = list.iter().map(|r| r.ms).sum();
                     for r in list {
@@ -389,8 +401,9 @@ impl Store {
         }
         if let Some(slot) = self.doc.image_mut(image).and_then(|i| i.channels.get_mut(channel)) {
             *slot = display;
-            cx.emit(AppEvent::Document(Changed::Display(image.to_string())));
-            cx.notify();
+            // A processed channel draws through its result: that layer is redrawn with the new
+            // window too (the pipeline's values come from the cache), not only at the drag's end
+            self.after_change(Changed::Display(image.to_string()), cx);
         }
     }
 
