@@ -7744,6 +7744,7 @@ name = "kitchen-editor"
 version = "0.0.15"
 dependencies = [
  "anyhow",
+ "async-channel",
  "gpui-kit",
  "kitchen-contract",
  "kitchen-dataframe",
@@ -7753,6 +7754,7 @@ dependencies = [
  "kitchen-ui",
  "lsp-types",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -7834,6 +7836,7 @@ dependencies = [
  "kitchen-ui",
  "serde",
  "smallvec",
+ "web-time",
 ]
 
 [[package]]
@@ -7992,6 +7995,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smallvec",
+ "web-time",
 ]
 
 [[package]]
