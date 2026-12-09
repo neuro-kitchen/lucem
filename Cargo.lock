@@ -6975,8 +6975,8 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kitchen-client"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "jiff 1.1.0",
  "kitchen-contract",
@@ -7002,8 +7002,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-contract"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "schemars",
  "serde",
@@ -7014,8 +7014,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-dataframe"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "arrow",
  "bytes",
@@ -7028,8 +7028,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-downloads"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "flate2",
  "rustls",
@@ -7042,8 +7042,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-editor"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -7063,8 +7063,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-engine"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7096,8 +7096,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-network"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "getrandom 0.2.17",
  "getrandom 0.4.4",
@@ -7117,8 +7117,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-pipeline"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "gpui-kit",
  "kitchen-contract",
@@ -7132,8 +7132,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-plot"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "bytemuck",
  "gpui-kit",
@@ -7150,8 +7150,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-scene"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "getrandom 0.4.4",
  "kitchen-contract",
@@ -7164,8 +7164,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-scripts"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "kitchen-contract",
  "kitchen-dataframe",
@@ -7180,8 +7180,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-server"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "bytes",
  "getrandom 0.4.4",
@@ -7206,8 +7206,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-services"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "serde",
  "serde_json",
@@ -7216,8 +7216,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-shell"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.0",
@@ -7235,8 +7235,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-store"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "kitchen-contract",
  "serde",
@@ -7248,8 +7248,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-table"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "gpui-kit",
  "image",
@@ -7263,8 +7263,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-threads"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "rayon",
  "tracing",
@@ -7273,8 +7273,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-time"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "schemars",
  "serde",
@@ -7283,8 +7283,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-tools"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "kitchen-contract",
  "kitchen-downloads",
@@ -7294,8 +7294,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-ui"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "gpui-kit",
  "jiff 1.1.0",
@@ -7306,8 +7306,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-views"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "gpui-kit",
  "image",
@@ -7323,8 +7323,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-web"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -7342,8 +7342,8 @@ dependencies = [
 
 [[package]]
 name = "kitchen-wire"
-version = "0.0.15"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+version = "0.0.16"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "kitchen-client",
  "kitchen-contract",
@@ -7359,7 +7359,7 @@ dependencies = [
 [[package]]
 name = "kitchen-xtask"
 version = "0.0.0"
-source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#ef788c9829b2ff998f1f3aa237dc7a8e8605a1cd"
+source = "git+https://github.com/neuro-kitchen/kitchen?branch=versions%2Fv0.0.16#a585d4310ab857942dfb2a646110829a94a47955"
 dependencies = [
  "serde",
  "serde_json",
@@ -7752,7 +7752,7 @@ dependencies = [
 
 [[package]]
 name = "lucem"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "arrow",
  "image",
@@ -7770,7 +7770,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-app"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "gpui-kit",
  "kitchen-network",
@@ -7786,7 +7786,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-app-api"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "gpui-kit",
  "kitchen-shell",
@@ -7797,7 +7797,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-app-hist"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "async-channel",
  "gpui-kit",
@@ -7818,7 +7818,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-app-runtime"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "async-channel",
  "js-sys",
@@ -7840,7 +7840,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-app-viewmodels"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "async-channel",
  "cubecl",
@@ -7872,7 +7872,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-app-views"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "arrow",
  "async-channel",
@@ -7909,7 +7909,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-app-web"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -7931,7 +7931,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-chunk-helper"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "js-sys",
  "lucem",
@@ -7941,7 +7941,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-cli"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "image",
  "kitchen-network",
@@ -7969,7 +7969,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-core"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "cubecl",
  "kitchen-compute",
@@ -7980,7 +7980,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-data"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "kitchen-dataframe",
  "kitchen-engine",
@@ -7992,7 +7992,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-engine-web"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "js-sys",
  "kitchen-client",
@@ -8012,7 +8012,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-formats"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "kitchen-engine",
  "lucem",
@@ -8023,7 +8023,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-hist"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "cubecl",
  "kitchen-math 0.0.1",
@@ -8039,7 +8039,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-histology"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "arrow",
  "image",
@@ -8058,7 +8058,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-hub"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "kitchen-downloads",
  "rustls",
@@ -8069,7 +8069,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-mcp"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "kitchen-engine",
  "lucem",
@@ -8086,7 +8086,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-ml"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -8094,7 +8094,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-ml-instanseg"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lucem-ml",
  "lucem-model-cli",
@@ -8104,7 +8104,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-ml-sam"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lucem-ml",
  "lucem-model-cli",
@@ -8114,7 +8114,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-ml-stardist"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lucem-ml",
  "lucem-model-cli",
@@ -8124,7 +8124,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-model-cli"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lucem-ml",
  "serde",
@@ -8133,7 +8133,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-model-instanseg"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "burn",
  "cubecl",
@@ -8147,7 +8147,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-model-sam"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lucem-hub",
  "lucem-ml",
@@ -8156,7 +8156,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-model-stardist"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "burn",
  "cubecl",
@@ -8168,7 +8168,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-operations"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "arrow",
  "kitchen-dataframe",
@@ -8187,7 +8187,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-ops"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "arrow",
  "cubecl",
@@ -8202,7 +8202,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-py"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lucem-py-core",
  "lucem-py-hist",
@@ -8211,7 +8211,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-py-core"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lucem",
  "lucem-core",
@@ -8225,7 +8225,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-py-hist"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lucem",
  "lucem-hist",
@@ -8239,7 +8239,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-runtime"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "kitchen-client",
  "kitchen-contract",
@@ -8262,7 +8262,7 @@ dependencies = [
 
 [[package]]
 name = "lucem-session"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "geo",
  "kitchen-contract",
@@ -10019,7 +10019,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.17.2",
+ "hashbrown 0.13.2",
  "hi_sparse_bitset 0.10.1",
  "indexmap",
  "inventory",

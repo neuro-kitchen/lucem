@@ -5,6 +5,54 @@ All notable changes, newest first. Versions follow [Semantic Versioning](https:/
 
 ## Unreleased
 
+## [0.0.7] - 2026-12-09
+
+lucem on kitchen's core: its runtime, Pipeline, Code and Console workspaces, project folder,
+tables and plots; the app split into views and view-models; histology a plugin; the model
+families as programs; the browser page reading Zarr chunks with helper workers.
+
+### Added
+
+- **kitchen's runtime**: lucem's ops, recipes and histology answer through kitchen-engine;
+  `lucem runtime` serves a viewer (replacing `lucem serve` and lucem-stream); a client switches
+  the server's compute device; computers pair on the session.
+- **Pipeline: stacks and axes**: channels and volumes as one input (`Value::Channels`,
+  `Value::Volume`), as ImageJ's Stacks menu.
+- **Each channel scaled by its own range before the ops** (`Pyramid::ops_range`): 12-bit data in
+  16 bits reaches the ops as 0–1, so absolute settings (thresholds, rolling ball, sigmoid) mean
+  the same on every image. A served image's ranges come with its description.
+- **Analyze**: kitchen's tables (column summaries, row thumbnails), kitchen-plot charts, and the
+  Console on the table (Python, Rust, SQL) as views.
+- **The project folder**: `project.json`, `.lucem/session.json`, `results/`; the project's Python
+  environment.
+- **The Programs window**: models and language servers.
+- **The browser page's helpers**: plain workers decode the Zarr chunks around the view
+  (`lucem-chunk-helper`), beside the single-thread engine.
+- **rayon through kitchen-threads**: lucem-ops, the Zarr writer, InstanSeg and histology's output
+  use the browser's pool when there is one.
+- **Model families** (`ModelFamily`): one main for the model programs; `lucem-hub` on
+  kitchen-downloads.
+
+### Changed
+
+- **Packages, apps, tools** (dsp-kitchen's layout); the compute layer is kitchen-compute's;
+  `lucem-pipeline` is `lucem-operations`; histology is a family and a domain.
+- **gpui-kit 0.13** and every dependency at its latest; lucem's TLS on aws-lc-rs with
+  post-quantum key exchange first.
+- **Objects are kept as GeoParquet.**
+- **Containers on Debian 13**, minimal NVRTC, SBOMs and attestations.
+
+### Fixed
+
+- Zooming no longer flashes the raw channels while a newer view's results are computed.
+- A processed channel follows its Levels while they are dragged.
+- The browser page: CubeCL's registrations run (`_initialize`), and the page never waits on its
+  own thread for a channel's range.
+- A step goes at the end of its channel's chain and follows the chain on the input that fits;
+  masks draw over their channel; chains without an output draw.
+- Moving a node or restyling a result does not recompute; no flicker on a single display change.
+- A pairing code never reaches a log.
+
 ## [0.0.6] - 2026-11-21
 
 Multi-resolution **Cell Overlay LOD Pyramid** (density heatmap → anti-aliased centroids → crisp
