@@ -401,8 +401,11 @@ impl GraphDoc {
         plan
     }
 
-    /// The processing of channel `channel` of `image`: the steps after its source, in order
-    /// (first output at each step), and the view at the end of the chain (when there is one).
+    /// The processing of channel `channel` of `image`: the steps after its source, in order, and
+    /// the view at the end of the chain (when there is one). A step follows the one before on any
+    /// of its inputs (a mask step takes a threshold on its mask input and the channel on its image
+    /// input); of the steps a node feeds, the next is the one the others come after (the threshold,
+    /// then the mask step it feeds).
     pub fn channel_chain(&self, image: &str, channel: usize) -> (Vec<String>, Option<String>) {
         let Some(source) = self
             .nodes
@@ -414,12 +417,19 @@ impl GraphDoc {
         let is_view = |id: &str| matches!(self.node(id).map(|n| &n.kind), Some(NodeKind::View { .. }));
         let (mut steps, mut view, mut cur) = (Vec::new(), None, source.id.clone());
         for _ in 0..64 {
-            let outs: Vec<String> =
-                self.outputs(&cur).into_iter().filter(|(_, port)| *port == 0).map(|(to, _)| to.to_string()).collect();
-            if let Some(v) = outs.iter().find(|o| is_view(o)) {
+            let outs: Vec<(String, usize)> =
+                self.outputs(&cur).into_iter().map(|(to, port)| (to.to_string(), port)).collect();
+            if let Some((v, _)) = outs.iter().find(|(o, port)| *port == 0 && is_view(o)) {
                 view = Some(v.clone());
             }
-            let Some(next) = outs.into_iter().find(|o| !is_view(o)) else { break };
+            let steps_fed: Vec<String> =
+                outs.into_iter().filter(|(o, _)| !is_view(o) && !steps.contains(o)).map(|(o, _)| o).collect();
+            // Not one another fed step leads to: the earliest of them
+            let first = steps_fed.iter().find(|c| {
+                let before = self.ancestors(c);
+                !steps_fed.iter().any(|o| o != *c && before.contains(o))
+            });
+            let Some(next) = first.cloned() else { break };
             steps.push(next.clone());
             cur = next;
         }

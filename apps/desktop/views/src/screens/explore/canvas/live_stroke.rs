@@ -1,6 +1,8 @@
 //! The stroke being painted, kept as one raster between mouse moves: each move stamps only the
-//! newest segment (the cost no longer grows with the stroke's length). A new raster is made when
-//! the stroke leaves it or the zoom changes; it covers the view and a margin around the stroke.
+//! newest segment (the cost no longer grows with the stroke's length), and only the tiles it
+//! touched go to the GPU again (the whole raster, about the view's size, copied and uploaded on
+//! every move lagged: found 2026-12-09). A new raster is made when the stroke leaves it or the
+//! zoom changes; it covers the view and a margin around the stroke.
 
 use super::*;
 
@@ -15,7 +17,12 @@ pub(super) struct LiveStroke {
     bgra: Vec<u8>,
     /// Points stamped so far.
     drawn: usize,
+    /// Each tile's image (`TILE` px a side, row-major); `None`: nothing painted in it yet.
+    tiles: Vec<Option<Arc<RenderImage>>>,
 }
+
+/// The side of a tile of the live raster, in its pixels.
+const TILE: usize = 256;
 
 impl LiveStroke {
     fn covers(&self, b: [f64; 4]) -> bool {
@@ -52,10 +59,15 @@ impl ImageCanvas {
         if !keep {
             let v = self.visible();
             let m = [v[0] - v[2] * 0.25, v[1] - v[3] * 0.25, v[2] * 1.5, v[3] * 1.5];
-            let rect = union(m, all);
+            // Room around the stroke too: one that ran past the margin is not made again on
+            // every move as it goes on
+            let grown = [all[0] - v[2] * 0.5, all[1] - v[3] * 0.5, all[2] + v[2], all[3] + v[3]];
+            let rect = union(m, grown);
             let ds = ds_view.max(rect[2].max(rect[3]) / PAINT_MAX_SIDE);
             let (w, h) = (((rect[2] / ds).ceil() as usize).max(1), ((rect[3] / ds).ceil() as usize).max(1));
-            self.live_stroke = Some(LiveStroke { rect, ds, zoom, w, h, bgra: vec![0; w * h * 4], drawn: 0 });
+            let tiles = vec![None; w.div_ceil(TILE) * h.div_ceil(TILE)];
+            self.drops.extend(self.live.drain(..).map(|(_, image)| image));
+            self.live_stroke = Some(LiveStroke { rect, ds, zoom, w, h, bgra: vec![0; w * h * 4], drawn: 0, tiles });
         }
         let s = self.store.read(cx);
         let color = if *tool == Tool::Eraser {
@@ -94,10 +106,36 @@ impl ImageCanvas {
             }
         }
         l.drawn = points.len();
-        let covered = [l.rect[0], l.rect[1], l.w as f64 * l.ds, l.h as f64 * l.ds];
-        let image = crate::view::bgra_image(l.w, l.h, l.bgra.clone());
-        if let Some(old) = self.live.replace((covered, image)) {
-            self.drops.push(old.1);
+        // The tiles the segment touched, made again from the raster; the others are kept
+        if sx1 > sx0 && sy1 > sy0 {
+            let across = l.w.div_ceil(TILE);
+            for ty in sy0 / TILE..sy1.div_ceil(TILE) {
+                for tx in sx0 / TILE..sx1.div_ceil(TILE) {
+                    let (x0, y0) = (tx * TILE, ty * TILE);
+                    let (tw, th) = (TILE.min(l.w - x0), TILE.min(l.h - y0));
+                    let mut part = Vec::with_capacity(tw * th * 4);
+                    for y in y0..y0 + th {
+                        let i = (y * l.w + x0) * 4;
+                        part.extend_from_slice(&l.bgra[i..i + tw * 4]);
+                    }
+                    if let Some(old) = l.tiles[ty * across + tx].replace(crate::view::bgra_image(tw, th, part)) {
+                        self.drops.push(old);
+                    }
+                }
+            }
         }
+        // What is drawn: each painted tile over its level-0 box
+        let (across, ds, o) = (l.w.div_ceil(TILE), l.ds, l.rect);
+        self.live = l
+            .tiles
+            .iter()
+            .enumerate()
+            .filter_map(|(k, t)| {
+                let t = t.as_ref()?;
+                let (x0, y0) = ((k % across) * TILE, (k / across) * TILE);
+                let (tw, th) = (TILE.min(l.w - x0), TILE.min(l.h - y0));
+                Some(([o[0] + x0 as f64 * ds, o[1] + y0 as f64 * ds, tw as f64 * ds, th as f64 * ds], t.clone()))
+            })
+            .collect();
     }
 }

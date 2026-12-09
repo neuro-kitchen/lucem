@@ -69,9 +69,11 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
             // Its processing steps, in order, nested under a subtle vertical guide line
             if !steps.is_empty() && open(&ch_key) {
                 let n_steps = steps.len();
+                // The indent is the wrapper's padding, not a margin on a full-width branch: that
+                // made it wider than the panel and cut off the step's remove button (12-09)
                 let mut branch = v_flex()
-                    .w_full()
-                    .ml(px(INDENT + 14.0))
+                    .flex_1()
+                    .min_w_0()
                     .pl(px(theme::SM))
                     .pr(px(theme::XS))
                     .gap(px(1.))
@@ -167,7 +169,7 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                                     .ghost()
                                     .xsmall()
                                     .icon(Icon::new(IconName::Close))
-                                    .tooltip("Remove step")
+                                    .tooltip("Remove step (also in its right-click menu)")
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
                                         let id = id_del.clone();
@@ -177,7 +179,7 @@ pub fn panel(store: &Entity<Store>, canvas: &Entity<ImageCanvas>, cx: &App) -> A
                             .on_click(move |e, _, cx| select(&st_sel, &k_sel, e, cx)),
                     );
                 }
-                list = list.child(branch);
+                list = list.child(h_flex().w_full().min_w_0().pl(px(INDENT + 14.0)).child(branch));
             }
         }
     } else {

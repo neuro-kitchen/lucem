@@ -357,9 +357,7 @@ impl ImageCanvas {
             cx.notify();
             return;
         }
-        if let Some(l) = self.live.take() {
-            self.drops.push(l.1);
-        }
+        self.drops.extend(self.live.drain(..).map(|(_, image)| image));
         self.live_stroke = None;
         match g {
             Gesture::Pan { .. } => {}

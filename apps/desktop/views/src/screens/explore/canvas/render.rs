@@ -72,9 +72,7 @@ impl Render for ImageCanvas {
         {
             overlays.push((p.rect, img.clone()));
         }
-        if let Some(l) = &self.live {
-            overlays.push((l.0, l.1.clone()));
-        }
+        overlays.extend(self.live.iter().cloned());
         if let Some(t) = &self.threshold {
             overlays.push((t.0, t.1.clone()));
         }

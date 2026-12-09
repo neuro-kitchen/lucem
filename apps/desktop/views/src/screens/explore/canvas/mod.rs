@@ -176,7 +176,8 @@ pub struct ImageCanvas {
     cells_want: String,
     cells_task: Option<Task<()>>,
     /// The stroke being painted, as a raster.
-    live: Option<([f64; 4], Arc<RenderImage>)>,
+    /// The live stroke as drawn: one image per tile of its raster.
+    live: Vec<([f64; 4], Arc<RenderImage>)>,
     /// Its raster kept between moves (each move stamps the new segment only).
     live_stroke: Option<LiveStroke>,
     /// Outlines of selected brush strokes (traced from their paint), by id and version.
@@ -276,7 +277,7 @@ impl ImageCanvas {
             cells_task: None,
             paint_want: String::new(),
             paint_task: None,
-            live: None,
+            live: Vec::new(),
             live_stroke: None,
             outlines: Default::default(),
             prefetched: None,
