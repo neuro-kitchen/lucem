@@ -116,45 +116,47 @@ fn linspace(end: f32, n: usize, i: usize) -> f32 {
 /// Seeds: `(y, x)` of the local maxima above `min` in row-major order, as
 /// `max_pool2d(kernel 2d + 1, stride 1, padding d, return_indices)` and `nonzero` find them.
 pub fn peaks(map: &[f32], h: usize, w: usize, d: usize, min: f32) -> Vec<(usize, usize)> {
-    let rows: Vec<Vec<(usize, usize)>> = kitchen_threads::install(|| (0..h)
-        .into_par_iter()
-        .map(|y| {
-            let mut out = Vec::new();
-            for x in 0..w {
-                let v = map[y * w + x];
-                if v <= min {
-                    continue;
-                }
-                // The first maximum (row-major) of the window must be this pixel
-                let (y0, y1, x0, x1) =
-                    (y.saturating_sub(d), (y + d + 1).min(h), x.saturating_sub(d), (x + d + 1).min(w));
-                let mut first = true;
-                'scan: for yy in y0..y1 {
-                    for xx in x0..x1 {
-                        let u = map[yy * w + xx];
-                        if (yy, xx) == (y, x) {
-                            break 'scan;
+    let rows: Vec<Vec<(usize, usize)>> = kitchen_threads::install(|| {
+        (0..h)
+            .into_par_iter()
+            .map(|y| {
+                let mut out = Vec::new();
+                for x in 0..w {
+                    let v = map[y * w + x];
+                    if v <= min {
+                        continue;
+                    }
+                    // The first maximum (row-major) of the window must be this pixel
+                    let (y0, y1, x0, x1) =
+                        (y.saturating_sub(d), (y + d + 1).min(h), x.saturating_sub(d), (x + d + 1).min(w));
+                    let mut first = true;
+                    'scan: for yy in y0..y1 {
+                        for xx in x0..x1 {
+                            let u = map[yy * w + xx];
+                            if (yy, xx) == (y, x) {
+                                break 'scan;
+                            }
+                            if u >= v {
+                                first = false;
+                                break 'scan;
+                            }
                         }
-                        if u >= v {
-                            first = false;
-                            break 'scan;
+                    }
+                    if first {
+                        // …and nothing after it in the window larger
+                        let later = (y..y1).any(|yy| {
+                            let from = if yy == y { x + 1 } else { x0 };
+                            (from..x1).any(|xx| map[yy * w + xx] > v)
+                        });
+                        if !later {
+                            out.push((y, x));
                         }
                     }
                 }
-                if first {
-                    // …and nothing after it in the window larger
-                    let later = (y..y1).any(|yy| {
-                        let from = if yy == y { x + 1 } else { x0 };
-                        (from..x1).any(|xx| map[yy * w + xx] > v)
-                    });
-                    if !later {
-                        out.push((y, x));
-                    }
-                }
-            }
-            out
-        })
-        .collect());
+                out
+            })
+            .collect()
+    });
     rows.into_iter().flatten().collect()
 }
 
@@ -260,8 +262,12 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     // The embedding, once per pixel (each pixel is in about ten windows)
     let (xend, yend) = (w as f32 * 64.0 / 256.0, h as f32 * 64.0 / 256.0);
     let embed = |e: f32| (1.0 / (1.0 + (-e).exp()) - 0.5) * 8.0;
-    let fx: Vec<f32> = kitchen_threads::install(|| plane(0).par_iter().enumerate().map(|(i, &e)| embed(e) + linspace(xend, w, i % w)).collect());
-    let fy: Vec<f32> = kitchen_threads::install(|| plane(1).par_iter().enumerate().map(|(i, &e)| embed(e) + linspace(yend, h, i / w)).collect());
+    let fx: Vec<f32> = kitchen_threads::install(|| {
+        plane(0).par_iter().enumerate().map(|(i, &e)| embed(e) + linspace(xend, w, i % w)).collect()
+    });
+    let fy: Vec<f32> = kitchen_threads::install(|| {
+        plane(1).par_iter().enumerate().map(|(i, &e)| embed(e) + linspace(yend, h, i / w)).collect()
+    });
     lap("embedding", &mut stages);
     let seeds = peaks(&seeds_map, h, w, p.peak_distance, p.seed_threshold);
     lap("peaks", &mut stages);
@@ -275,50 +281,52 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     // Each seed's window: its top-left and its pixels at `mask_threshold` or above (image index,
     // logit), by index
     #[allow(clippy::type_complexity)]
-    let windows: Vec<(usize, usize, Vec<(u32, f32)>)> = kitchen_threads::install(|| seeds
-        .par_iter()
-        .map(|&(cy, cx)| {
-            let (ty, tx) = (cy.clamp(ws, h - ws) - ws, cx.clamp(ws, w - ws) - ws);
-            let (c0, c1) = (fx[cy * w + cx], fy[cy * w + cx]);
-            // Logits, not probabilities: the same order and thresholds without an exponential
-            let mut prob = vec![0f32; side * side];
-            let (mut dx, mut dy) = ([0f32; ROW], [0f32; ROW]);
-            for wy in 0..side {
-                let row = (ty + wy) * w + tx;
-                for start in (0..side).step_by(ROW) {
-                    let len = ROW.min(side - start);
-                    let at = row + start;
-                    for p in 0..len {
-                        dx[p] = fx[at + p] - c0;
-                        dy[p] = fy[at + p] - c1;
-                    }
-                    let o = wy * side + start;
-                    classifier.logits_row(
-                        &dx[..len],
-                        &dy[..len],
-                        &s0[at..at + len],
-                        &s1[at..at + len],
-                        &mut prob[o..o + len],
-                    );
-                }
-            }
-            if p.cleanup_fragments {
-                let mask: Vec<bool> = prob.iter().map(|&v| v >= threshold).collect();
-                let filled = grow_from(&mask, (cy - ty) * side + (cx - tx), side, side);
-                let closed = fill_holes_near(&filled, side);
-                for i in 0..side * side {
-                    if !filled[i] {
-                        prob[i] = if closed[i] { threshold } else { f32::NEG_INFINITY };
+    let windows: Vec<(usize, usize, Vec<(u32, f32)>)> = kitchen_threads::install(|| {
+        seeds
+            .par_iter()
+            .map(|&(cy, cx)| {
+                let (ty, tx) = (cy.clamp(ws, h - ws) - ws, cx.clamp(ws, w - ws) - ws);
+                let (c0, c1) = (fx[cy * w + cx], fy[cy * w + cx]);
+                // Logits, not probabilities: the same order and thresholds without an exponential
+                let mut prob = vec![0f32; side * side];
+                let (mut dx, mut dy) = ([0f32; ROW], [0f32; ROW]);
+                for wy in 0..side {
+                    let row = (ty + wy) * w + tx;
+                    for start in (0..side).step_by(ROW) {
+                        let len = ROW.min(side - start);
+                        let at = row + start;
+                        for p in 0..len {
+                            dx[p] = fx[at + p] - c0;
+                            dy[p] = fy[at + p] - c1;
+                        }
+                        let o = wy * side + start;
+                        classifier.logits_row(
+                            &dx[..len],
+                            &dy[..len],
+                            &s0[at..at + len],
+                            &s1[at..at + len],
+                            &mut prob[o..o + len],
+                        );
                     }
                 }
-            }
-            let fg: Vec<(u32, f32)> = (0..side * side)
-                .filter(|&i| prob[i] >= threshold)
-                .map(|i| (((ty + i / side) * w + tx + i % side) as u32, prob[i]))
-                .collect();
-            (ty, tx, fg)
-        })
-        .collect());
+                if p.cleanup_fragments {
+                    let mask: Vec<bool> = prob.iter().map(|&v| v >= threshold).collect();
+                    let filled = grow_from(&mask, (cy - ty) * side + (cx - tx), side, side);
+                    let closed = fill_holes_near(&filled, side);
+                    for i in 0..side * side {
+                        if !filled[i] {
+                            prob[i] = if closed[i] { threshold } else { f32::NEG_INFINITY };
+                        }
+                    }
+                }
+                let fg: Vec<(u32, f32)> = (0..side * side)
+                    .filter(|&i| prob[i] >= threshold)
+                    .map(|i| (((ty + i / side) * w + tx + i % side) as u32, prob[i]))
+                    .collect();
+                (ty, tx, fg)
+            })
+            .collect()
+    });
     lap("windows", &mut stages);
     // Each pixel to its most probable seed (ties: the lower label, as InstanSeg's stable sorts)
     let mut best = vec![(f32::NEG_INFINITY, 0u32); n];
@@ -337,46 +345,48 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     for (k, (ty, tx, _)) in windows.iter().enumerate() {
         buckets.entry((ty / side, tx / side)).or_default().push(k as u32);
     }
-    let joined: Vec<(u32, u32)> = kitchen_threads::install(|| (0..windows.len())
-        .into_par_iter()
-        .flat_map_iter(|i| {
-            let (ty, tx, a) = &windows[i];
-            let (by, bx) = (ty / side, tx / side);
-            let mut out = Vec::new();
-            for gy in by.saturating_sub(1)..=by + 1 {
-                for gx in bx.saturating_sub(1)..=bx + 1 {
-                    let Some(list) = buckets.get(&(gy, gx)) else { continue };
-                    for &j in list {
-                        let (oy, ox, b) = &windows[j as usize];
-                        if j as usize <= i || oy.abs_diff(*ty) >= side || ox.abs_diff(*tx) >= side {
-                            continue;
-                        }
-                        let smaller = a.len().min(b.len());
-                        if smaller == 0 {
-                            continue;
-                        }
-                        // Pixels both windows hold (both lists sorted by index)
-                        let (mut p1, mut p2, mut shared) = (0, 0, 0usize);
-                        while p1 < a.len() && p2 < b.len() {
-                            match a[p1].0.cmp(&b[p2].0) {
-                                std::cmp::Ordering::Less => p1 += 1,
-                                std::cmp::Ordering::Greater => p2 += 1,
-                                std::cmp::Ordering::Equal => {
-                                    shared += 1;
-                                    p1 += 1;
-                                    p2 += 1;
+    let joined: Vec<(u32, u32)> = kitchen_threads::install(|| {
+        (0..windows.len())
+            .into_par_iter()
+            .flat_map_iter(|i| {
+                let (ty, tx, a) = &windows[i];
+                let (by, bx) = (ty / side, tx / side);
+                let mut out = Vec::new();
+                for gy in by.saturating_sub(1)..=by + 1 {
+                    for gx in bx.saturating_sub(1)..=bx + 1 {
+                        let Some(list) = buckets.get(&(gy, gx)) else { continue };
+                        for &j in list {
+                            let (oy, ox, b) = &windows[j as usize];
+                            if j as usize <= i || oy.abs_diff(*ty) >= side || ox.abs_diff(*tx) >= side {
+                                continue;
+                            }
+                            let smaller = a.len().min(b.len());
+                            if smaller == 0 {
+                                continue;
+                            }
+                            // Pixels both windows hold (both lists sorted by index)
+                            let (mut p1, mut p2, mut shared) = (0, 0, 0usize);
+                            while p1 < a.len() && p2 < b.len() {
+                                match a[p1].0.cmp(&b[p2].0) {
+                                    std::cmp::Ordering::Less => p1 += 1,
+                                    std::cmp::Ordering::Greater => p2 += 1,
+                                    std::cmp::Ordering::Equal => {
+                                        shared += 1;
+                                        p1 += 1;
+                                        p2 += 1;
+                                    }
                                 }
                             }
-                        }
-                        if shared as f32 / smaller as f32 > p.overlap_threshold {
-                            out.push((i as u32, j));
+                            if shared as f32 / smaller as f32 > p.overlap_threshold {
+                                out.push((i as u32, j));
+                            }
                         }
                     }
                 }
-            }
-            out
-        })
-        .collect());
+                out
+            })
+            .collect()
+    });
     lap("best + overlaps", &mut stages);
     let mut parent: Vec<u32> = (0..windows.len() as u32).collect();
     fn find(parent: &mut [u32], mut i: u32) -> u32 {

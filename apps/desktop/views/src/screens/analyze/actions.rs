@@ -183,8 +183,12 @@ impl AnalyzeView {
                 let items = live
                     .into_iter()
                     .map(|k| {
-                        MenuItem::run(format!("{}   {}", k.label(), k.hint()), "analyze.add_plot", json!({"kind": k.name()}))
-                            .icon(plot_icon(k))
+                        MenuItem::run(
+                            format!("{}   {}", k.label(), k.hint()),
+                            "analyze.add_plot",
+                            json!({"kind": k.name()}),
+                        )
+                        .icon(plot_icon(k))
                     })
                     .collect();
                 out.push(MenuItem::submenu_with_icon(family.label(), icon, items));

@@ -11,7 +11,6 @@ use std::rc::Rc;
 #[cfg(not(target_family = "wasm"))]
 use kitchen_editor::{ConsoleEvent, ConsoleView, Rows, Session, TableHost};
 
-
 /// The rows Analyze shows (the Code view's scripts folder is lucem's).
 #[cfg(not(target_family = "wasm"))]
 struct Host {
@@ -86,12 +85,9 @@ pub(super) fn session(store: &Entity<Store>, cx: &App) -> Session {
 
 /// The pane: the Console on Analyze's table, on `session`.
 #[cfg(not(target_family = "wasm"))]
-pub(super) fn table_code(
-    session: Session,
-    window: &mut Window,
-    cx: &mut Context<AnalyzeView>,
-) -> Entity<ConsoleView> {
-    let host = Rc::new(Host { analyze: cx.weak_entity(), original: Default::default(), original_columns: Default::default() });
+pub(super) fn table_code(session: Session, window: &mut Window, cx: &mut Context<AnalyzeView>) -> Entity<ConsoleView> {
+    let host =
+        Rc::new(Host { analyze: cx.weak_entity(), original: Default::default(), original_columns: Default::default() });
     // Its examples are written for the table shown (kitchen's), each ending with a plot
     let pane = cx.new(|cx| ConsoleView::for_table(host, session, "lucem's Analyze", window, cx));
     cx.subscribe_in(&pane, window, |a, _, e: &ConsoleEvent, window, cx| {

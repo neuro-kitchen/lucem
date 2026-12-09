@@ -420,8 +420,18 @@ mod tests {
             let source = channel_source("img1", 0);
             let g = GraphDoc {
                 nodes: vec![
-                    GraphNode { id: source.clone(), x: 0., y: 0., kind: NodeKind::Source { image: "img1".into(), channel: 0 } },
-                    GraphNode { id: "op1".into(), x: 260., y: 0., kind: NodeKind::Op { enabled: true, op: op.clone() } },
+                    GraphNode {
+                        id: source.clone(),
+                        x: 0.,
+                        y: 0.,
+                        kind: NodeKind::Source { image: "img1".into(), channel: 0 },
+                    },
+                    GraphNode {
+                        id: "op1".into(),
+                        x: 260.,
+                        y: 0.,
+                        kind: NodeKind::Op { enabled: true, op: op.clone() },
+                    },
                     GraphNode {
                         id: view_id("Result"),
                         x: 520.,
@@ -450,10 +460,30 @@ mod tests {
         let src = channel_source("img1", 0);
         let g = GraphDoc {
             nodes: vec![
-                GraphNode { id: src.clone(), x: 0., y: 0., kind: NodeKind::Source { image: "img1".into(), channel: 0 } },
-                GraphNode { id: "blur".into(), x: 260., y: 0., kind: NodeKind::Op { enabled: true, op: lucem_operations::Op::GaussianBlur { sigma: 2.0 } } },
-                GraphNode { id: "otsu".into(), x: 520., y: 0., kind: NodeKind::Op { enabled: true, op: lucem_operations::Op::OtsuThreshold { bins: 256 } } },
-                GraphNode { id: view_id("Mask"), x: 780., y: 0., kind: NodeKind::View { name: "Mask".into(), style: ViewStyle::default() } },
+                GraphNode {
+                    id: src.clone(),
+                    x: 0.,
+                    y: 0.,
+                    kind: NodeKind::Source { image: "img1".into(), channel: 0 },
+                },
+                GraphNode {
+                    id: "blur".into(),
+                    x: 260.,
+                    y: 0.,
+                    kind: NodeKind::Op { enabled: true, op: lucem_operations::Op::GaussianBlur { sigma: 2.0 } },
+                },
+                GraphNode {
+                    id: "otsu".into(),
+                    x: 520.,
+                    y: 0.,
+                    kind: NodeKind::Op { enabled: true, op: lucem_operations::Op::OtsuThreshold { bins: 256 } },
+                },
+                GraphNode {
+                    id: view_id("Mask"),
+                    x: 780.,
+                    y: 0.,
+                    kind: NodeKind::View { name: "Mask".into(), style: ViewStyle::default() },
+                },
             ],
             edges: vec![
                 EdgeDoc { from: src.clone(), to: "blur".into(), port: 0 },

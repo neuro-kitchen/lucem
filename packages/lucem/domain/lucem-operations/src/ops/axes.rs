@@ -59,12 +59,9 @@ fn stack(client: &Client, planes: &[&DeviceArray<f32>]) -> Result<DeviceArray<f3
 fn stack_of(op: &Op, inputs: &[Value], want: PortType) -> Result<DeviceArray<f32>, String> {
     match (inputs.first(), want) {
         (Some(Value::Channels(a)), PortType::Channels) | (Some(Value::Volume(a)), PortType::Volume) => Ok(a.clone()),
-        (other, _) => Err(format!(
-            "{} takes {}, got {}",
-            op.title(),
-            want.name(),
-            other.map_or("nothing", |v| v.port().name())
-        )),
+        (other, _) => {
+            Err(format!("{} takes {}, got {}", op.title(), want.name(), other.map_or("nothing", |v| v.port().name())))
+        }
     }
 }
 
@@ -92,7 +89,9 @@ pub(super) fn run_axes(op: &Op, client: &Client, inputs: &[Value]) -> Option<Res
                 .collect();
             planes.and_then(|p| stack(client, &p)).map(Value::Channels)
         }
-        Op::Luminance {} => stack_of(op, inputs, PortType::Channels).and_then(|a| luminance(client, &a)).map(Value::Image),
+        Op::Luminance {} => {
+            stack_of(op, inputs, PortType::Channels).and_then(|a| luminance(client, &a)).map(Value::Image)
+        }
         Op::ZProject { method } => stack_of(op, inputs, PortType::Volume)
             .and_then(|a| {
                 let how = match method {

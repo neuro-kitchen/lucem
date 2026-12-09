@@ -153,7 +153,9 @@ impl ZarrWriter {
     /// independent): `(channel, origin, size, values)` each, as [`Self::write`] takes them.
     pub fn write_many<T: Sample>(&self, blocks: &[(usize, Zyx, Zyx, Vec<T>)]) -> IoResult<()> {
         use rayon::prelude::*;
-        kitchen_threads::install(|| blocks.par_iter().try_for_each(|(c, origin, size, data)| self.write(*c, *origin, *size, data)))
+        kitchen_threads::install(|| {
+            blocks.par_iter().try_for_each(|(c, origin, size, data)| self.write(*c, *origin, *size, data))
+        })
     }
 
     fn check_type<T: Sample>(&self) -> IoResult<()> {
@@ -193,17 +195,19 @@ impl ZarrWriter {
             }
         }
         use rayon::prelude::*;
-        kitchen_threads::install(|| chunks.par_iter().try_for_each(|path| -> IoResult<()> {
-            if !path.is_file() {
-                return Ok(());
-            }
-            let mut values = u32::from_bytes(&fs::read(path)?);
-            if values.len() != total {
-                return Err(IoError::OmeZarr(format!("{} has the wrong size", path.display())));
-            }
-            values.iter_mut().for_each(|v| *v = map.get(*v as usize).copied().unwrap_or(0));
-            write_raw(path, &values)
-        }))
+        kitchen_threads::install(|| {
+            chunks.par_iter().try_for_each(|path| -> IoResult<()> {
+                if !path.is_file() {
+                    return Ok(());
+                }
+                let mut values = u32::from_bytes(&fs::read(path)?);
+                if values.len() != total {
+                    return Err(IoError::OmeZarr(format!("{} has the wrong size", path.display())));
+                }
+                values.iter_mut().for_each(|v| *v = map.get(*v as usize).copied().unwrap_or(0));
+                write_raw(path, &values)
+            })
+        })
     }
 
     /// Builds the coarser levels, writes the metadata and returns the store's path.
@@ -255,23 +259,25 @@ impl ZarrWriter {
             }
         }
         use rayon::prelude::*;
-        kitchen_threads::install(|| jobs.par_iter().try_for_each(|&(channel, [cz, cy, cx])| {
-            let origin = [cz * c[0], cy * c[1], cx * c[2]];
-            let size = [
-                c[0].min(next.shape[0] - origin[0]),
-                c[1].min(next.shape[1] - origin[1]),
-                c[2].min(next.shape[2] - origin[2]),
-            ];
-            let src_origin = [origin[0] * zf, origin[1] * 2, origin[2] * 2];
-            let src_size = [
-                (size[0] * zf).min(prev.shape[0] - src_origin[0]),
-                (size[1] * 2).min(prev.shape[1] - src_origin[1]),
-                (size[2] * 2).min(prev.shape[2] - src_origin[2]),
-            ];
-            let src = self.read_box::<T>(index - 1, channel, prev, src_origin, src_size)?;
-            let reduced = reduce::<T>(&src, src_size, size, zf);
-            write_chunk(&self.chunk_path(index, channel, [cz, cy, cx]), &reduced, size, c)
-        }))
+        kitchen_threads::install(|| {
+            jobs.par_iter().try_for_each(|&(channel, [cz, cy, cx])| {
+                let origin = [cz * c[0], cy * c[1], cx * c[2]];
+                let size = [
+                    c[0].min(next.shape[0] - origin[0]),
+                    c[1].min(next.shape[1] - origin[1]),
+                    c[2].min(next.shape[2] - origin[2]),
+                ];
+                let src_origin = [origin[0] * zf, origin[1] * 2, origin[2] * 2];
+                let src_size = [
+                    (size[0] * zf).min(prev.shape[0] - src_origin[0]),
+                    (size[1] * 2).min(prev.shape[1] - src_origin[1]),
+                    (size[2] * 2).min(prev.shape[2] - src_origin[2]),
+                ];
+                let src = self.read_box::<T>(index - 1, channel, prev, src_origin, src_size)?;
+                let reduced = reduce::<T>(&src, src_size, size, zf);
+                write_chunk(&self.chunk_path(index, channel, [cz, cy, cx]), &reduced, size, c)
+            })
+        })
     }
 
     /// A box of a level already on disk (missing chunks read as zeros).

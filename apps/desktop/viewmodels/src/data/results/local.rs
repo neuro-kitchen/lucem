@@ -134,7 +134,8 @@ pub(super) fn source_value(
                 let v = py.read_region_at(level, *c, *p, x0, y0, w, h).map_err(|e| e.to_string())?;
                 data.extend(v.into_iter().map(|x| (x - lo) * k));
             }
-            let a = DeviceArray::from_host(client, Shape::new([layers.len(), h, w]), data).map_err(|e| e.to_string())?;
+            let a =
+                DeviceArray::from_host(client, Shape::new([layers.len(), h, w]), data).map_err(|e| e.to_string())?;
             Ok(match axis {
                 StackAxis::Channels => Value::Channels(a),
                 StackAxis::Z => Value::Volume(a),

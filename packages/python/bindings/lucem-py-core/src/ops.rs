@@ -90,7 +90,9 @@ enum HostValue {
 
 fn download(client: &Client, v: Value) -> HostValue {
     match v {
-        Value::Image(a) | Value::Channels(a) | Value::Volume(a) => HostValue::Float(a.dims().to_vec(), a.to_host(client)),
+        Value::Image(a) | Value::Channels(a) | Value::Volume(a) => {
+            HostValue::Float(a.dims().to_vec(), a.to_host(client))
+        }
         Value::Mask(a) | Value::Labels(a) => HostValue::Uint(a.dims().to_vec(), a.to_host(client)),
         Value::Table(rows) => {
             let mut t = Table::new();

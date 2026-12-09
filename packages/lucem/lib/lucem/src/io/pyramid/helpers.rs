@@ -105,7 +105,8 @@ impl Pyramid {
         {
             let (sx, sy) = (f.width as f64 / l.width as f64, f.height as f64 / l.height as f64);
             let (fx0, fy0) = ((x0 as f64 * sx) as usize / f.tile_w, (y0 as f64 * sy) as usize / f.tile_h);
-            let fx1 = ((((x0 + w) as f64 * sx) as usize).saturating_sub(1) / f.tile_w).min(f.width.div_ceil(f.tile_w) - 1);
+            let fx1 =
+                ((((x0 + w) as f64 * sx) as usize).saturating_sub(1) / f.tile_w).min(f.width.div_ceil(f.tile_w) - 1);
             let fy1 =
                 ((((y0 + h) as f64 * sy) as usize).saturating_sub(1) / f.tile_h).min(f.height.div_ceil(f.tile_h) - 1);
             let mut n = 0;

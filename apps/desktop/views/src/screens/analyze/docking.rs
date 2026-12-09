@@ -135,7 +135,9 @@ impl AnalyzeView {
             match *e {
                 DialogEvent::Arrange(how) => this.arrange(how, window, cx),
                 DialogEvent::Add(0) => this.add_table(window, cx),
-                DialogEvent::Add(i) if i <= PlotKind::live().len() => this.add_plot(PlotKind::live()[i - 1], window, cx),
+                DialogEvent::Add(i) if i <= PlotKind::live().len() => {
+                    this.add_plot(PlotKind::live()[i - 1], window, cx)
+                }
                 DialogEvent::Add(i) if i == PlotKind::live().len() + 1 => this.add_activity(window, cx),
                 DialogEvent::Add(_) => this.add_code(window, cx),
                 DialogEvent::Close => {}
@@ -153,14 +155,14 @@ impl AnalyzeView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let panels: Vec<Entity<AnalyzePanel>> =
-            self.table_panel
-                .iter()
-                .cloned()
-                .chain(self.plot_panels.iter().map(|(_, p)| p.clone()))
-                .chain(self.activity_panel.iter().cloned())
-                .chain(self.code_panel.iter().cloned())
-                .collect();
+        let panels: Vec<Entity<AnalyzePanel>> = self
+            .table_panel
+            .iter()
+            .cloned()
+            .chain(self.plot_panels.iter().map(|(_, p)| p.clone()))
+            .chain(self.activity_panel.iter().cloned())
+            .chain(self.code_panel.iter().cloned())
+            .collect();
         if panels.is_empty() {
             return;
         }

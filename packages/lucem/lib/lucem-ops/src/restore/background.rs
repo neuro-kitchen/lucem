@@ -94,7 +94,11 @@ impl RollingBall {
     /// everything, and the background equals the image (image − background is 0 everywhere).
     pub fn for_unit_range(radius: f64, ndim: usize) -> Self {
         let side = 2 * radius.max(0.0).floor() as usize + 1;
-        Self { radius, kernel: Some(ellipsoid_kernel(&vec![side; ndim.max(1)], radius / 255.0)), mode: PadMode::Nearest }
+        Self {
+            radius,
+            kernel: Some(ellipsoid_kernel(&vec![side; ndim.max(1)], radius / 255.0)),
+            mode: PadMode::Nearest,
+        }
     }
 }
 

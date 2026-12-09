@@ -329,8 +329,7 @@ impl Render for AnalyzeView {
                                     .min_h_0()
                                     .child(self.dock.clone())
                                     .children(self.dialog.as_ref().map(|(d, _)| d.clone())),
-                            )
-
+                            ),
                     )
                     .when(self.show_side, |d| {
                         d.child(

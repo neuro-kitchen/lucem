@@ -185,7 +185,11 @@ impl Slide {
         if !self.sinks.contains_key(name) {
             let tile = self.options.tile.max(1);
             let sink = match ty {
-                PortType::Channels | PortType::Volume => return Err(io("stacks (channels, volumes) are not written yet: add Z project, Slice or Split channel before the output")),
+                PortType::Channels | PortType::Volume => {
+                    return Err(io(
+                        "stacks (channels, volumes) are not written yet: add Z project, Slice or Split channel before the output",
+                    ));
+                }
                 PortType::Image => Sink::Image(
                     ZarrWriter::create::<f32>(self.path(name, "ome.zarr")?, self.writer_options(name)).map_err(io)?,
                 ),

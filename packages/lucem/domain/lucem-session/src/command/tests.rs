@@ -15,11 +15,7 @@ fn opened() -> ProjectDoc {
     };
     apply(
         &mut d,
-        Command::AddImage {
-            path: "/data/s.ome.zarr".into(),
-            name: "s".into(),
-            channels: vec![ch("DAPI"), ch("RFP")],
-        },
+        Command::AddImage { path: "/data/s.ome.zarr".into(), name: "s".into(), channels: vec![ch("DAPI"), ch("RFP")] },
     )
     .unwrap();
     d
@@ -47,11 +43,8 @@ fn apply_op_builds_a_chain_then_inserts_before_the_view() {
     assert_eq!(d.graph.input("view", 0), Some("otsu_threshold"));
     assert_eq!(d.graph.input("otsu_threshold", 0), Some("gaussian_blur"));
     // Label after a mask fits; a second Label after labels does not
-    apply(
-        &mut d,
-        Command::ApplyOp { op: Op::Label {}, view: Some("view".into()), image: "img1".into(), channel: 0 },
-    )
-    .unwrap();
+    apply(&mut d, Command::ApplyOp { op: Op::Label {}, view: Some("view".into()), image: "img1".into(), channel: 0 })
+        .unwrap();
     let before = d.clone();
     assert!(
         apply(
@@ -123,7 +116,10 @@ fn a_step_takes_the_chain_on_the_input_that_fits() {
     assert_eq!(d.graph.input("mask_image", 0).map(str::to_string), source, "the channel");
     // Labels cannot follow an image: refused with the types, nothing added
     let before = d.clone();
-    let e = apply(&mut d, Command::ApplyOp { op: Op::ExpandLabels { distance: 2.0 }, view: None, image: "img1".into(), channel: 0 });
+    let e = apply(
+        &mut d,
+        Command::ApplyOp { op: Op::ExpandLabels { distance: 2.0 }, view: None, image: "img1".into(), channel: 0 },
+    );
     assert!(e.unwrap_err().to_string().contains("takes"), "says what the input takes");
     assert_eq!(d, before);
 }
@@ -156,8 +152,7 @@ fn annotations_are_checked_and_numbered() {
     apply(&mut d, Command::AddAnnotation { annotation: a.clone() }).unwrap();
     assert_eq!(d.annotations[0].id, "a1");
     assert!(
-        apply(&mut d, Command::AddAnnotation { annotation: Annotation { class: "Nope".into(), ..a.clone() } })
-            .is_err()
+        apply(&mut d, Command::AddAnnotation { annotation: Annotation { class: "Nope".into(), ..a.clone() } }).is_err()
     );
     apply(&mut d, Command::MoveAnnotations { ids: vec!["a1".into()], dx: 2.0, dy: 0.0 }).unwrap();
     assert_eq!(d.annotations[0].shape, Shape::Rect { x: 2.0, y: 0.0, w: 5.0, h: 5.0 });
@@ -180,9 +175,7 @@ fn a_class_goes_with_or_without_its_annotations() {
     let second = d.classes[1].name.clone();
     apply(&mut d, Command::AddAnnotations { annotations: vec![ann(&first), ann(&first), ann(&second)] }).unwrap();
     apply(&mut d, Command::RemoveClass { name: first.clone(), move_to: Some(second.clone()) }).unwrap();
-    assert!(
-        d.class(&first).is_none() && d.annotations.iter().all(|a| a.class == second) && d.annotations.len() == 3
-    );
+    assert!(d.class(&first).is_none() && d.annotations.iter().all(|a| a.class == second) && d.annotations.len() == 3);
     apply(&mut d, Command::RenameClass { from: second.clone(), to: "Nuclei".into() }).unwrap();
     assert!(d.annotations.iter().all(|a| a.class == "Nuclei"));
     apply(&mut d, Command::RemoveClass { name: "Nuclei".into(), move_to: None }).unwrap();

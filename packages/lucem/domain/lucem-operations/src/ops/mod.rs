@@ -439,7 +439,13 @@ impl Op {
             | Op::ClearBorder { .. }
             | Op::FindBoundaries {} => "Segment",
             Op::Measure {} => "Measure",
-            Op::SplitChannel { .. } | Op::MergeRgb {} | Op::Luminance {} | Op::ZProject { .. } | Op::Slice { .. } | Op::AsVolume {} | Op::AsChannels {} => "Axes",
+            Op::SplitChannel { .. }
+            | Op::MergeRgb {}
+            | Op::Luminance {}
+            | Op::ZProject { .. }
+            | Op::Slice { .. }
+            | Op::AsVolume {}
+            | Op::AsChannels {} => "Axes",
         }
     }
 

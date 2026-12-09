@@ -912,17 +912,15 @@ impl Render for StudioPanel {
                         window.focus(&focus, cx)
                     }
                 })
-                .on_key_down(
-                    move |e: &KeyDownEvent, window, cx| {
-                        if own.is_focused(window) && matches!(e.keystroke.key.as_str(), "delete" | "backspace") {
-                            if let Some(ex) = ex.upgrade() {
-                                let store = ex.read(cx).store.clone();
-                                store.update(cx, |s, cx| s.delete_selection(cx));
-                            }
-                            cx.stop_propagation();
+                .on_key_down(move |e: &KeyDownEvent, window, cx| {
+                    if own.is_focused(window) && matches!(e.keystroke.key.as_str(), "delete" | "backspace") {
+                        if let Some(ex) = ex.upgrade() {
+                            let store = ex.read(cx).store.clone();
+                            store.update(cx, |s, cx| s.delete_selection(cx));
                         }
-                    },
-                )
+                        cx.stop_propagation();
+                    }
+                })
             })
             .children(body)
     }

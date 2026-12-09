@@ -506,9 +506,7 @@ pub(super) fn decode_raw(raw: &[u8], compressor: Compressor, dtype: Dtype, expec
         Compressor::Blosc => {
             let declared = raw.get(4..8).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
             if declared != Some(expected) {
-                return Err(IoError::OmeZarr(format!(
-                    "chunk declares {declared:?} bytes, its array needs {expected}"
-                )));
+                return Err(IoError::OmeZarr(format!("chunk declares {declared:?} bytes, its array needs {expected}")));
             }
             std::borrow::Cow::Owned(blosc_decompress(raw)?)
         }

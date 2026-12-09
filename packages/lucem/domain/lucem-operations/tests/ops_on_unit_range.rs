@@ -121,10 +121,7 @@ fn every_op_answers_something_about_the_nuclei_on_a_normalized_image() {
             H * W
         );
         // Edges and rings mark each nucleus's rim, not its centre: looked for 5 px out
-        let rim = matches!(
-            op,
-            Op::Sobel {} | Op::Canny { .. } | Op::FindBoundaries {} | Op::MorphGradient { .. }
-        );
+        let rim = matches!(op, Op::Sobel {} | Op::Canny { .. } | Op::FindBoundaries {} | Op::MorphGradient { .. });
         let marked_rims = centres.iter().filter(|&&(y, x)| host[y * W + x + 5] > host[4 * W + 4]).count();
         if rim {
             eprintln!("{:<24} rims marked on {marked_rims} of {} nuclei", "", centres.len());

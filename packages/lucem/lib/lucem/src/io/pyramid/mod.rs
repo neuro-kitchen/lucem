@@ -270,7 +270,9 @@ impl Pyramid {
                 }
                 out
             }
-            Backend::Zarr(arrays) => arrays[level].read_chunk(level, &self.chunks, channel, z, ty, tx, w, h, fetched)?,
+            Backend::Zarr(arrays) => {
+                arrays[level].read_chunk(level, &self.chunks, channel, z, ty, tx, w, h, fetched)?
+            }
             Backend::Source(source) => {
                 // Kept like decoded chunks: a tile asked twice (a pan back, an operator) is read once
                 let key = (level, vec![usize::MAX, channel, z, tx, ty]);
@@ -428,8 +430,8 @@ mod zarr;
 pub use zarr::*;
 mod helpers;
 pub use helpers::{ChunkCodec, ChunkJob, ChunkSlot, decode_chunk_bytes};
-mod ops_range;
 mod open;
+mod ops_range;
 #[allow(unused_imports)]
 pub use open::*;
 mod volume;

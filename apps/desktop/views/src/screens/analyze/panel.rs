@@ -134,7 +134,9 @@ impl Panel for AnalyzePanel {
                 "analyze-table".into(),
                 vec![ViewOption::new("Table", IconName::Table2, "The rows, filtered, searched and sorted")],
             ),
-            PanelKind::Code => ("analyze-code".into(), vec![ViewOption::new("Code", IconName::SquareTerminal, CODE_HINT)]),
+            PanelKind::Code => {
+                ("analyze-code".into(), vec![ViewOption::new("Code", IconName::SquareTerminal, CODE_HINT)])
+            }
             PanelKind::Activity => (
                 "analyze-activity".into(),
                 vec![ViewOption::new("Activity", IconName::ChartGantt, "What you and the agent did")],

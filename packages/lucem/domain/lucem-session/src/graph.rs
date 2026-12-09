@@ -248,9 +248,7 @@ impl NodeKind {
             NodeKind::Source { image, .. }
             | NodeKind::Stack { image, .. }
             | NodeKind::Annotations { image, .. }
-            | NodeKind::Model { image, .. } => {
-                Some(image)
-            }
+            | NodeKind::Model { image, .. } => Some(image),
             _ => None,
         }
     }
@@ -486,9 +484,11 @@ impl GraphDoc {
         let mut out: Vec<Drawn> = self
             .views()
             .filter_map(|v| match &v.kind {
-                NodeKind::View { style, .. } => {
-                    Some(Drawn { id: v.id.clone(), target: self.input(&v.id, 0).map(str::to_string), style: style.clone() })
-                }
+                NodeKind::View { style, .. } => Some(Drawn {
+                    id: v.id.clone(),
+                    target: self.input(&v.id, 0).map(str::to_string),
+                    style: style.clone(),
+                }),
                 _ => None,
             })
             .collect();
@@ -633,7 +633,10 @@ mod tests {
             nodes: vec![
                 node("src", NodeKind::Source { image: "img".into(), channel: 1 }),
                 node("blur", op(Op::GaussianBlur { sigma: 2.0 })),
-                node("view", NodeKind::View { name: "Blur".into(), style: ViewStyle { opacity: 0.4, ..ViewStyle::default() } }),
+                node(
+                    "view",
+                    NodeKind::View { name: "Blur".into(), style: ViewStyle { opacity: 0.4, ..ViewStyle::default() } },
+                ),
             ],
             edges: vec![
                 EdgeDoc { from: "src".into(), to: "blur".into(), port: 0 },

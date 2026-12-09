@@ -189,7 +189,12 @@ impl Op {
                         image(0)?,
                         // γ (structureness) is scikit-image's 15 for 0–255 images; channels reach the
                         // ops in 0–1, where 15 suppresses every ridge: 15 / 255 here
-                        &RidgeFilter { sigmas, black_ridges: *black_ridges, gamma: 15.0 / 255.0, ..RidgeFilter::default() },
+                        &RidgeFilter {
+                            sigmas,
+                            black_ridges: *black_ridges,
+                            gamma: 15.0 / 255.0,
+                            ..RidgeFilter::default()
+                        },
                     )
                     .map_err(e)?,
                 )

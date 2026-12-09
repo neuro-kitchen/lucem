@@ -68,12 +68,7 @@ pub(super) fn apply_op(
             });
             let id = doc.graph.fresh_id(op.tag());
             let title = op.title().to_string();
-            doc.graph.nodes.push(GraphNode {
-                id: id.clone(),
-                x: COLUMN,
-                y,
-                kind: NodeKind::Op { enabled: true, op },
-            });
+            doc.graph.nodes.push(GraphNode { id: id.clone(), x: COLUMN, y, kind: NodeKind::Op { enabled: true, op } });
             let v = doc.graph.fresh_id("view");
             doc.graph.nodes.push(GraphNode {
                 id: v.clone(),

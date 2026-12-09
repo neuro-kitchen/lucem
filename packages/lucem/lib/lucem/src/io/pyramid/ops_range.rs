@@ -67,12 +67,28 @@ mod tests {
     fn the_files_window_or_the_measured_values_set_the_range() {
         // 12-bit values in 16 bits, the file's window says so
         let v: Vec<f32> = (0..64 * 64).map(|i| (i % 4096) as f32).collect();
-        let p = Pyramid::from_volume("w", vec![channel((0.0, 4095.0), (0.0, 65535.0))], vec![v.clone()], [1, 64, 64], None, None, "uint16")
-            .unwrap();
+        let p = Pyramid::from_volume(
+            "w",
+            vec![channel((0.0, 4095.0), (0.0, 65535.0))],
+            vec![v.clone()],
+            [1, 64, 64],
+            None,
+            None,
+            "uint16",
+        )
+        .unwrap();
         assert_eq!(p.ops_range(0), (0.0, 4095.0));
         // No window: measured (the 99.9th percentile of the values, under 4096)
-        let p = Pyramid::from_volume("m", vec![channel((0.0, 65535.0), (0.0, 65535.0))], vec![v], [1, 64, 64], None, None, "uint16")
-            .unwrap();
+        let p = Pyramid::from_volume(
+            "m",
+            vec![channel((0.0, 65535.0), (0.0, 65535.0))],
+            vec![v],
+            [1, 64, 64],
+            None,
+            None,
+            "uint16",
+        )
+        .unwrap();
         let (lo, hi) = p.ops_range(0);
         assert_eq!(lo, 0.0);
         assert!((4000.0..4096.0).contains(&hi), "{hi}");

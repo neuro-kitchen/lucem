@@ -13,7 +13,8 @@ const W: usize = 120;
 /// Nuclei 5 px in radius at 0.6 over a background rising from 0.05 to 0.25 across the image.
 fn nuclei() -> (Vec<f32>, Vec<(usize, usize)>) {
     let mut v: Vec<f32> = (0..H * W).map(|i| 0.05 + 0.2 * (i % W) as f32 / W as f32).collect();
-    let centres: Vec<(usize, usize)> = (20..H).step_by(30).flat_map(|y| (20..W).step_by(30).map(move |x| (y, x))).collect();
+    let centres: Vec<(usize, usize)> =
+        (20..H).step_by(30).flat_map(|y| (20..W).step_by(30).map(move |x| (y, x))).collect();
     for &(cy, cx) in &centres {
         for y in cy - 5..=cy + 5 {
             for x in cx - 5..=cx + 5 {

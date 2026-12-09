@@ -78,12 +78,11 @@ impl AnalyzeView {
         for role in v.kind.inputs() {
             if role.param == "columns" {
                 // Several measures: every number column (at most 16) for now
-                fields = fields.child(
-                    div()
-                        .text_xs()
-                        .text_color(color::text_muted())
-                        .child(format!("{}: {} number columns", role.label, mapping.columns.len())),
-                );
+                fields = fields.child(div().text_xs().text_color(color::text_muted()).child(format!(
+                    "{}: {} number columns",
+                    role.label,
+                    mapping.columns.len()
+                )));
                 continue;
             }
             let options = if role.accepts(true) { numbers.clone() } else { texts.clone() };

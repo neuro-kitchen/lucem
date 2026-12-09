@@ -81,19 +81,21 @@ pub fn expand_labels_host(
     let unlabelled: Vec<bool> = kitchen_threads::install(|| labels.par_iter().map(|&l| l == 0).collect());
     let (site, d2) = crate::core::distance::feature_transform_with_distance(&unlabelled, dims, &spacings);
     let max = distance * distance;
-    Ok(kitchen_threads::install(|| labels
-        .par_iter()
-        .enumerate()
-        .map(|(i, &l)| {
-            if l != 0 {
-                l
-            } else if d2[i] <= max {
-                labels[site[i] as usize]
-            } else {
-                0
-            }
-        })
-        .collect()))
+    Ok(kitchen_threads::install(|| {
+        labels
+            .par_iter()
+            .enumerate()
+            .map(|(i, &l)| {
+                if l != 0 {
+                    l
+                } else if d2[i] <= max {
+                    labels[site[i] as usize]
+                } else {
+                    0
+                }
+            })
+            .collect()
+    }))
 }
 
 /// Clears any labeled region (`!= bgval`) that touches the outer `buffer_size`-pixel border of

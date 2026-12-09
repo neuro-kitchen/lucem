@@ -164,26 +164,28 @@ pub fn write_labels(
     #[allow(clippy::type_complexity)]
     let blocks: Vec<(usize, [usize; 3], [usize; 3], Vec<u32>)> = {
         use rayon::prelude::*;
-        kitchen_threads::install(|| (0..nx * ny)
-            .into_par_iter()
-            .filter_map(|k| {
-                let (cx, cy) = (k % nx, k / nx);
-                let (x0, y0) = (cx * CHUNK, cy * CHUNK);
-                let (w, h) = (CHUNK.min(width - x0), CHUNK.min(height - y0));
-                let (fx0, fy0, fx1, fy1) = (x0 as f64, y0 as f64, (x0 + w) as f64, (y0 + h) as f64);
-                let mut raster = vec![0u32; w * h];
-                let mut any = false;
-                for (id, p, (bx0, by0, bx1, by1)) in &shapes {
-                    if *bx1 < fx0 || *by1 < fy0 || *bx0 > fx1 || *by0 > fy1 {
-                        continue;
+        kitchen_threads::install(|| {
+            (0..nx * ny)
+                .into_par_iter()
+                .filter_map(|k| {
+                    let (cx, cy) = (k % nx, k / nx);
+                    let (x0, y0) = (cx * CHUNK, cy * CHUNK);
+                    let (w, h) = (CHUNK.min(width - x0), CHUNK.min(height - y0));
+                    let (fx0, fy0, fx1, fy1) = (x0 as f64, y0 as f64, (x0 + w) as f64, (y0 + h) as f64);
+                    let mut raster = vec![0u32; w * h];
+                    let mut any = false;
+                    for (id, p, (bx0, by0, bx1, by1)) in &shapes {
+                        if *bx1 < fx0 || *by1 < fy0 || *bx0 > fx1 || *by0 > fy1 {
+                            continue;
+                        }
+                        lucem_hist::polygon::fill(p, &mut raster, w, h, [fx0, fy0], 1.0, *id);
+                        any = true;
                     }
-                    lucem_hist::polygon::fill(p, &mut raster, w, h, [fx0, fy0], 1.0, *id);
-                    any = true;
-                }
-                // Empty chunks are not stored (a missing chunk reads as zeros)
-                any.then_some((0usize, [0usize, y0, x0], [1usize, h, w], raster))
-            })
-            .collect())
+                    // Empty chunks are not stored (a missing chunk reads as zeros)
+                    any.then_some((0usize, [0usize, y0, x0], [1usize, h, w], raster))
+                })
+                .collect()
+        })
     };
     writer.write_many(&blocks).map_err(io)?;
     let root = writer.finish::<u32>().map_err(io)?;
