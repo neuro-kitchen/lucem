@@ -103,7 +103,8 @@ impl PageLink {
         }
         let (levels, channels) = lucem::io::description::pyramid_parts(&info);
         let source = Arc::new(PageTiles { link: self.clone(), path: path.into(), processing, levels: levels.clone() });
-        Pyramid::from_source(
+        let ranges = lucem::io::description::ops_ranges(&info);
+        let pyramid = Pyramid::from_source(
             info.name.clone(),
             Some(std::path::PathBuf::from(remote_name(&self.host, path))),
             levels,
@@ -113,7 +114,13 @@ impl PageLink {
             info.dtype.clone(),
             source,
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        // The engine measured each channel's ops range: the page never reads a whole level for it
+        // (its own thread may not wait)
+        if let Some(r) = ranges {
+            pyramid.set_ops_ranges(r);
+        }
+        Ok(pyramid)
     }
 }
 

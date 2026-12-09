@@ -20,6 +20,14 @@ impl Pyramid {
         ranges.get(channel).copied().unwrap_or((0.0, 1.0))
     }
 
+    /// The ops' ranges as whoever has the data measured them (a remote image's description): this
+    /// pyramid then never measures. Ignored once they are known.
+    pub fn set_ops_ranges(&self, ranges: Vec<(f32, f32)>) {
+        if ranges.len() == self.channels.len() {
+            let _ = self.ops_ranges.set(ranges);
+        }
+    }
+
     fn measure_range(&self, c: usize) -> (f32, f32) {
         let info = &self.channels[c];
         let (lo, top) = info.range;

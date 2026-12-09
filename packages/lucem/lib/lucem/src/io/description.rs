@@ -29,6 +29,18 @@ pub struct ChannelDisplay {
     pub window: (f32, f32),
     pub range: (f32, f32),
     pub active: bool,
+    /// The range the ops scale it from ([`crate::io::Pyramid::ops_range`]), measured by whoever has
+    /// the data: a page never reads a whole level to find it (its thread may not wait).
+    #[serde(default)]
+    pub ops_range: Option<(f32, f32)>,
+}
+
+/// The ops' ranges of `info`'s channels, when it gives them all.
+pub fn ops_ranges(info: &ImageInfo) -> Option<Vec<(f32, f32)>> {
+    if info.display.is_empty() {
+        return None;
+    }
+    info.display.iter().map(|d| d.ops_range).collect()
 }
 
 /// The levels and channels of a pyramid described by `info` (whoever has the image: a server
@@ -89,7 +101,14 @@ pub fn describe(p: &crate::io::Pyramid) -> ImageInfo {
         display: p
             .channels
             .iter()
-            .map(|c| ChannelDisplay { color: c.color, window: c.window, range: c.range, active: c.active })
+            .enumerate()
+            .map(|(i, c)| ChannelDisplay {
+                color: c.color,
+                window: c.window,
+                range: c.range,
+                active: c.active,
+                ops_range: Some(p.ops_range(i)),
+            })
             .collect(),
     }
 }

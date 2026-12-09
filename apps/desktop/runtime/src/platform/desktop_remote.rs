@@ -123,7 +123,8 @@ pub fn open(name: &str) -> Result<Pyramid, String> {
     }
     let (levels, channels) = lucem::io::description::pyramid_parts(&info);
     let source = Arc::new(RemoteTiles { remote, path: path.into(), levels: levels.clone() });
-    Pyramid::from_source(
+    let ranges = lucem::io::description::ops_ranges(&info);
+    let pyramid = Pyramid::from_source(
         info.name.clone(),
         Some(PathBuf::from(remote_name(addr, path))),
         levels,
@@ -133,7 +134,12 @@ pub fn open(name: &str) -> Result<Pyramid, String> {
         info.dtype.clone(),
         source,
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    // The server measured each channel's ops range: this side never reads a whole level for it
+    if let Some(r) = ranges {
+        pyramid.set_ops_ranges(r);
+    }
+    Ok(pyramid)
 }
 
 /// Asks every paired runtime for its images (blocking); a summary of what was found.
