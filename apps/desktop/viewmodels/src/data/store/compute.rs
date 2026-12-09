@@ -146,6 +146,15 @@ impl Store {
         cx.emit(AppEvent::View(request));
     }
 
+    /// The whole active image (its first plane, about 1024 px across), for results asked before
+    /// the viewer showed it.
+    fn whole_image_request(&self) -> Option<ResultRequest> {
+        let image = self.doc.active_image.clone()?;
+        let l0 = self.pyramids.get(&image)?.levels.first()?.clone();
+        let (w, h) = (l0.width as f64, l0.height as f64);
+        Some(ResultRequest { image, rect: [0.0, 0.0, w, h], zoom: 1024.0 / w.max(h).max(1.0), z: 0 })
+    }
+
     /// What is on screen changed: compute the results there (debounced by the canvas).
     pub fn request_results(&mut self, req: ResultRequest, cx: &mut Context<Self>) {
         if self.last_request.as_ref() == Some(&req) && (self.computing || self.results_for.as_ref() == Some(&req)) {
@@ -157,7 +166,18 @@ impl Store {
 
     /// Computes the results again for the last place on screen.
     pub fn recompute(&mut self, cx: &mut Context<Self>) {
-        let Some(req) = self.last_request.clone() else { return };
+        // The viewer's place when it shows the active image; else (a chain built on the Pipeline
+        // canvas before Explore drew that image) the whole active image, so its steps still
+        // get their previews
+        let active = self.doc.active_image.clone();
+        let Some(req) = self
+            .last_request
+            .clone()
+            .filter(|r| active.as_ref().is_none_or(|a| *a == r.image))
+            .or_else(|| self.whole_image_request())
+        else {
+            return;
+        };
         if self.computing {
             self.results_pending = true;
             return;
