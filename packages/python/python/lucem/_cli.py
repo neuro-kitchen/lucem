@@ -17,7 +17,7 @@ _COMMANDS = ("app", "web", "autotune", "plugins", "version")
 def _plugins() -> None:
     found = lucem.ml.plugins()
     if not found:
-        print('no model plugins found: pip install "lucem[ml]" (or "lucem[stardist]", "lucem[sam]")')
+        print("no model plugins found: install them with lucem's command line: lucem plugins install all")
     for p in found:
         print(f"{p['name']} {p['version']} ({p['licence']}): {p['program']}")
         for m in p["models"]:

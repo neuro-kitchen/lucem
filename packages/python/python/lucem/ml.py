@@ -1,5 +1,5 @@
 """Model plugins: separate programs named ``lucem-ml-<family>``, each with its models, licence and
-runtime (``pip install "lucem[stardist]"``, ``"lucem[sam]"``, or ``"lucem[ml]"`` for all).
+runtime, installed with lucem's command line (``lucem plugins install all``).
 
 lucem never links a model: a plugin runs as its own process and answers JSON requests. Weights and
 runtimes are downloaded (and checked) the first time a model is used, into lucem's cache.

@@ -1,11 +1,12 @@
 # %% [markdown]
 # # Histology and ML Model Plugins (`lucem[hist]`, `lucem[ml]`)
 #
-# Heavy optional domains live in companion packages installed via `uv` / `pip` extras:
+# Heavy optional parts come separately:
 #
-# - `uv add "lucem[hist]"` — stain deconvolution (H&E, H-DAB), tissue masks, cell measurement
-# - `uv add "lucem[stardist]"` / `"lucem[sam]"` / `"lucem[instanseg]"` / `"lucem[ml]"` — ML model plugins
-# - `uv add "lucem[web]"` / `"lucem[app]"` — browser WASM viewer or native desktop workstation
+# - `uv add "lucem[hist]"`: stain deconvolution (H&E, H-DAB), tissue masks, cell measurement
+# - the model plugins (StarDist, SAM, InstanSeg) are programs on GitHub Releases:
+#   `lucem plugins install all` (lucem's command line)
+# - `uv add "lucem[web]"` / `"lucem[app]"`: the browser viewer or the desktop app
 
 # %%
 import lucem
@@ -15,7 +16,7 @@ print("ML plugin search dirs:", [str(d) for d in lucem.ml.plugin_dirs()])
 
 plugins = lucem.ml.plugins()
 if not plugins:
-    print('No ML plugins found yet. Install with: uv add "lucem[stardist]" or "lucem[ml]"')
+    print("No model plugins found yet. Install them with: lucem plugins install all")
 else:
     for p in plugins:
         print(f"Plugin: {p['name']} {p['version']} ({p['program']})")
