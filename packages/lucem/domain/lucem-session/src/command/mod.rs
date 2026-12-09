@@ -10,8 +10,10 @@ use lucem_operations::Op;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+mod steps;
+
 use super::annotation::{Annotation, ClassDoc};
-use super::graph::{COLUMN, GraphNode, NodeKind, ViewStyle};
+use super::graph::{GraphNode, NodeKind, ViewStyle};
 use super::project::{ChannelDoc, ImageRef, NoteDoc, ProjectDoc};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -286,7 +288,7 @@ pub fn apply(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandError
     Ok(change)
 }
 
-fn invalid(e: impl Into<String>) -> CommandError {
+pub(super) fn invalid(e: impl Into<String>) -> CommandError {
     CommandError::Invalid(e.into())
 }
 
@@ -460,71 +462,7 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
             }
             Ok(Changed::Graph)
         }
-        C::ApplyOp { op, view, image: img, channel } => {
-            op.validate().map_err(invalid)?;
-            image(doc, &img)?;
-            // The channel's chain, when it has one: a step goes at its end (before its output),
-            // never into a second chain on the same channel
-            let (steps, end) = doc.graph.channel_chain(&img, channel);
-            let view = view.or(end);
-            let source = doc
-                .graph
-                .nodes
-                .iter()
-                .find(|n| matches!(&n.kind, NodeKind::Source { image: i, channel: c } if *i == img && *c == channel))
-                .map(|n| n.id.clone());
-            if view.is_none()
-                && let Some(source) = source
-            {
-                append_with_output(doc, steps.last().unwrap_or(&source).clone(), op)?;
-                return Ok(Changed::Graph);
-            }
-            match view {
-                Some(v) => {
-                    let n = node(doc, &v)?;
-                    if !matches!(n.kind, NodeKind::View { .. }) {
-                        return Err(invalid(format!("{v} is not a view")));
-                    }
-                    let (x, y) = (n.x, n.y);
-                    let id = doc.graph.fresh_id(op.tag());
-                    doc.graph.nodes.push(GraphNode { id: id.clone(), x, y, kind: NodeKind::Op { enabled: true, op } });
-                    if let Some(n) = doc.graph.node_mut(&v) {
-                        n.x += COLUMN;
-                    }
-                    if let Err(e) = doc.graph.splice(&v, 0, &id) {
-                        return Err(invalid(e));
-                    }
-                }
-                None => {
-                    let y = doc.graph.next_row();
-                    let s = doc.graph.fresh_id("source");
-                    doc.graph.nodes.push(GraphNode {
-                        id: s.clone(),
-                        x: 0.0,
-                        y,
-                        kind: NodeKind::Source { image: img.clone(), channel },
-                    });
-                    let id = doc.graph.fresh_id(op.tag());
-                    let title = op.title().to_string();
-                    doc.graph.nodes.push(GraphNode {
-                        id: id.clone(),
-                        x: COLUMN,
-                        y,
-                        kind: NodeKind::Op { enabled: true, op },
-                    });
-                    let v = doc.graph.fresh_id("view");
-                    doc.graph.nodes.push(GraphNode {
-                        id: v.clone(),
-                        x: 2.0 * COLUMN,
-                        y,
-                        kind: NodeKind::View { name: title, style: ViewStyle::default() },
-                    });
-                    doc.graph.connect(&s, &id, 0).map_err(invalid)?;
-                    doc.graph.connect(&id, &v, 0).map_err(invalid)?;
-                }
-            }
-            Ok(Changed::Graph)
-        }
+        C::ApplyOp { op, view, image: img, channel } => steps::apply_op(doc, op, view, img, channel),
         C::AddAnnotation { mut annotation } => {
             check_annotation(doc, &annotation)?;
             if annotation.id.is_empty() {
@@ -723,29 +661,11 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
     }
 }
 
-fn image<'a>(doc: &'a ProjectDoc, id: &str) -> Result<&'a ImageRef, CommandError> {
+pub(super) fn image<'a>(doc: &'a ProjectDoc, id: &str) -> Result<&'a ImageRef, CommandError> {
     doc.image(id).ok_or_else(|| CommandError::NoImage(id.to_string()))
 }
 
-/// `op` after `tail` (a channel's source or its last step), and an output closing the chain.
-fn append_with_output(doc: &mut ProjectDoc, tail: String, op: Op) -> Result<(), CommandError> {
-    let (x, y) = node(doc, &tail).map(|n| (n.x, n.y))?;
-    let id = doc.graph.fresh_id(op.tag());
-    let title = op.title().to_string();
-    doc.graph.nodes.push(GraphNode { id: id.clone(), x: x + COLUMN, y, kind: NodeKind::Op { enabled: true, op } });
-    let v = doc.graph.fresh_id("view");
-    doc.graph.nodes.push(GraphNode {
-        id: v.clone(),
-        x: x + 2.0 * COLUMN,
-        y,
-        kind: NodeKind::View { name: title, style: ViewStyle::default() },
-    });
-    doc.graph.connect(&tail, &id, 0).map_err(invalid)?;
-    doc.graph.connect(&id, &v, 0).map_err(invalid)?;
-    Ok(())
-}
-
-fn node<'a>(doc: &'a ProjectDoc, id: &str) -> Result<&'a GraphNode, CommandError> {
+pub(super) fn node<'a>(doc: &'a ProjectDoc, id: &str) -> Result<&'a GraphNode, CommandError> {
     doc.graph.node(id).ok_or_else(|| CommandError::NoNode(id.to_string()))
 }
 
@@ -808,192 +728,4 @@ fn base_id(kind: &NodeKind) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::annotation::Shape;
-
-    fn opened() -> ProjectDoc {
-        let mut d = ProjectDoc::default();
-        let ch = |l: &str| ChannelDoc {
-            label: l.into(),
-            visible: true,
-            color: [255, 255, 255],
-            min: 0.0,
-            max: 4095.0,
-            gamma: 1.0,
-        };
-        apply(
-            &mut d,
-            Command::AddImage {
-                path: "/data/s.ome.zarr".into(),
-                name: "s".into(),
-                channels: vec![ch("DAPI"), ch("RFP")],
-            },
-        )
-        .unwrap();
-        d
-    }
-
-    #[test]
-    fn apply_op_builds_a_chain_then_inserts_before_the_view() {
-        let mut d = opened();
-        apply(
-            &mut d,
-            Command::ApplyOp { op: Op::GaussianBlur { sigma: 2.0 }, view: None, image: "img1".into(), channel: 0 },
-        )
-        .unwrap();
-        assert_eq!(d.graph.nodes.len(), 3);
-        apply(
-            &mut d,
-            Command::ApplyOp {
-                op: Op::OtsuThreshold { bins: 256 },
-                view: Some("view".into()),
-                image: "img1".into(),
-                channel: 0,
-            },
-        )
-        .unwrap();
-        assert_eq!(d.graph.input("view", 0), Some("otsu_threshold"));
-        assert_eq!(d.graph.input("otsu_threshold", 0), Some("gaussian_blur"));
-        // Label after a mask fits; a second Label after labels does not
-        apply(
-            &mut d,
-            Command::ApplyOp { op: Op::Label {}, view: Some("view".into()), image: "img1".into(), channel: 0 },
-        )
-        .unwrap();
-        let before = d.clone();
-        assert!(
-            apply(
-                &mut d,
-                Command::ApplyOp { op: Op::Label {}, view: Some("view".into()), image: "img1".into(), channel: 0 }
-            )
-            .is_err()
-        );
-        assert_eq!(d, before, "a failed command leaves the document unchanged");
-    }
-
-    fn sources_of(d: &ProjectDoc) -> usize {
-        d.graph.nodes.iter().filter(|n| matches!(n.kind, NodeKind::Source { .. })).count()
-    }
-
-    fn quick_add(d: &mut ProjectDoc, op: Op) {
-        apply(d, Command::ApplyOp { op, view: None, image: "img1".into(), channel: 0 }).unwrap();
-    }
-
-    #[test]
-    fn a_step_on_a_lone_source_starts_that_channels_chain() {
-        // The canvas left a source with nothing after it (the user's session, 2026-12-09)
-        let mut d = opened();
-        d.graph.nodes.push(GraphNode {
-            id: "img1_ch0".into(),
-            x: 0.,
-            y: 0.,
-            kind: NodeKind::Source { image: "img1".into(), channel: 0 },
-        });
-        quick_add(&mut d, Op::GaussianBlur { sigma: 2.0 });
-        assert_eq!(sources_of(&d), 1, "no second source for the same channel");
-        let (steps, view) = d.graph.channel_chain("img1", 0);
-        assert_eq!(steps, vec!["gaussian_blur".to_string()]);
-        assert!(view.is_some(), "the chain is closed by an output");
-    }
-
-    #[test]
-    fn a_step_goes_at_the_end_of_the_chain_with_or_without_its_output() {
-        let mut d = opened();
-        quick_add(&mut d, Op::GaussianBlur { sigma: 2.0 });
-        quick_add(&mut d, Op::OtsuThreshold { bins: 256 });
-        assert_eq!(sources_of(&d), 1);
-        let (steps, view) = d.graph.channel_chain("img1", 0);
-        assert_eq!(steps, vec!["gaussian_blur".to_string(), "otsu_threshold".to_string()]);
-        let view = view.expect("an output");
-        // The output removed on the canvas: the next step still goes at the end, and gets one
-        d.graph.nodes.retain(|n| n.id != view);
-        d.graph.edges.retain(|e| e.to != view);
-        quick_add(&mut d, Op::Label {});
-        assert_eq!(sources_of(&d), 1);
-        let (steps, view) = d.graph.channel_chain("img1", 0);
-        assert_eq!(steps.last().map(String::as_str), Some("label"));
-        assert_eq!(steps.len(), 3);
-        assert!(view.is_some());
-    }
-
-    #[test]
-    fn a_step_after_the_canvas_edited_the_chain_stays_in_it() {
-        let mut d = opened();
-        quick_add(&mut d, Op::GaussianBlur { sigma: 2.0 });
-        // Through the Pipeline workspace and back: ids become the pipeline's
-        let p = crate::pipeline::to_pipeline(&d.graph);
-        d.graph = crate::pipeline::from_pipeline(&p, &d.graph, &kitchen_contract::Catalog::default()).unwrap();
-        quick_add(&mut d, Op::OtsuThreshold { bins: 256 });
-        assert_eq!(sources_of(&d), 1);
-        let (steps, view) = d.graph.channel_chain("img1", 0);
-        assert_eq!(steps.len(), 2, "{steps:?}");
-        assert!(view.is_some());
-    }
-
-    #[test]
-    fn annotations_are_checked_and_numbered() {
-        let mut d = opened();
-        let a = Annotation {
-            id: String::new(),
-            image: "img1".into(),
-            shape: Shape::Rect { x: 0.0, y: 0.0, w: 5.0, h: 5.0 },
-            class: "Tumor".into(),
-            note: String::new(),
-            z: None,
-        };
-        apply(&mut d, Command::AddAnnotation { annotation: a.clone() }).unwrap();
-        assert_eq!(d.annotations[0].id, "a1");
-        assert!(
-            apply(&mut d, Command::AddAnnotation { annotation: Annotation { class: "Nope".into(), ..a.clone() } })
-                .is_err()
-        );
-        apply(&mut d, Command::MoveAnnotations { ids: vec!["a1".into()], dx: 2.0, dy: 0.0 }).unwrap();
-        assert_eq!(d.annotations[0].shape, Shape::Rect { x: 2.0, y: 0.0, w: 5.0, h: 5.0 });
-        apply(&mut d, Command::RemoveImage { id: "img1".into() }).unwrap();
-        assert!(d.annotations.is_empty() && d.active_image.is_none());
-    }
-
-    #[test]
-    fn a_class_goes_with_or_without_its_annotations() {
-        let mut d = opened();
-        let ann = |class: &str| Annotation {
-            id: String::new(),
-            image: "img1".into(),
-            class: class.into(),
-            shape: super::super::annotation::Shape::Rect { x: 0.0, y: 0.0, w: 4.0, h: 4.0 },
-            note: String::new(),
-            z: None,
-        };
-        let first = d.classes[0].name.clone();
-        let second = d.classes[1].name.clone();
-        apply(&mut d, Command::AddAnnotations { annotations: vec![ann(&first), ann(&first), ann(&second)] }).unwrap();
-        apply(&mut d, Command::RemoveClass { name: first.clone(), move_to: Some(second.clone()) }).unwrap();
-        assert!(
-            d.class(&first).is_none() && d.annotations.iter().all(|a| a.class == second) && d.annotations.len() == 3
-        );
-        apply(&mut d, Command::RenameClass { from: second.clone(), to: "Nuclei".into() }).unwrap();
-        assert!(d.annotations.iter().all(|a| a.class == "Nuclei"));
-        apply(&mut d, Command::RemoveClass { name: "Nuclei".into(), move_to: None }).unwrap();
-        assert!(d.annotations.is_empty());
-        assert!(apply(&mut d, Command::RemoveClass { name: MEASUREMENT.into(), move_to: None }).is_err());
-        while d.classes.iter().filter(|c| c.name != MEASUREMENT).count() > 1 {
-            let n = d.classes.iter().find(|c| c.name != MEASUREMENT).unwrap().name.clone();
-            apply(&mut d, Command::RemoveClass { name: n, move_to: None }).unwrap();
-        }
-        let last = d.classes.iter().find(|c| c.name != MEASUREMENT).unwrap().name.clone();
-        assert!(apply(&mut d, Command::RemoveClass { name: last, move_to: None }).is_err());
-    }
-
-    #[test]
-    fn commands_are_json() {
-        let mut d = opened();
-        let cmd: Command =
-            serde_json::from_str(r#"{"command": "apply_op", "op": {"op": "median", "radius": 2}, "image": "img1"}"#)
-                .unwrap();
-        assert_eq!(apply(&mut d, cmd), Ok(Changed::Graph));
-        let cmd: Command = serde_json::from_str(r#"{"command": "set_channel", "image": "img1", "channel": 1, "display": {"label": "RFP", "color": [255, 0, 0], "min": 10, "max": 900}}"#).unwrap();
-        assert_eq!(apply(&mut d, cmd), Ok(Changed::Display("img1".into())));
-        assert_eq!(d.images[0].channels[1].gamma, 1.0);
-    }
-}
+mod tests;

@@ -181,6 +181,15 @@ pub struct EdgeDoc {
     pub port: usize,
 }
 
+/// A layer that draws (see [`GraphDoc::drawn`]): its id (a view, or a chain's last step), the
+/// node whose result it shows, and how.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drawn {
+    pub id: String,
+    pub target: Option<String>,
+    pub style: ViewStyle,
+}
+
 impl NodeKind {
     /// Input ports: type (`None`: any raster or table) and name.
     pub fn inputs(&self) -> Vec<(Option<PortType>, String)> {
@@ -365,11 +374,14 @@ impl GraphDoc {
         }
     }
 
-    /// Puts `id` (first input, output) on the edge into port `port` of `b`.
+    /// Puts `id` on the edge into port `port` of `b`: what fed that port goes into `id`'s input
+    /// that takes it (the first that fits), `id`'s output into `b`.
     pub fn splice(&mut self, b: &str, port: usize, id: &str) -> Result<(), String> {
         let a = self.input(b, port).map(str::to_string);
         if let Some(a) = &a {
-            self.connect(a, id, 0)?;
+            // The input of `id` that takes what `a` gives (Mask image after a threshold: its mask)
+            let at = self.port_for(a, id).unwrap_or(0);
+            self.connect(a, id, at)?;
         }
         self.connect(id, b, port)
     }
@@ -414,16 +426,49 @@ impl GraphDoc {
         (steps, view)
     }
 
+    /// What draws channel `channel` of `image`: its chain's output (a view), else its last step
+    /// (drawn with the default look: removing the output never hides a result).
+    pub fn channel_layer(&self, image: &str, channel: usize) -> Option<String> {
+        let (steps, view) = self.channel_chain(image, channel);
+        view.or_else(|| steps.last().cloned())
+    }
+
+    /// Every layer that draws: each view (its style, what feeds it), then the last step of each
+    /// channel chain without a view (the default style, itself).
+    pub fn drawn(&self) -> Vec<Drawn> {
+        let mut out: Vec<Drawn> = self
+            .views()
+            .filter_map(|v| match &v.kind {
+                NodeKind::View { style, .. } => {
+                    Some(Drawn { id: v.id.clone(), target: self.input(&v.id, 0).map(str::to_string), style: style.clone() })
+                }
+                _ => None,
+            })
+            .collect();
+        for n in &self.nodes {
+            if let NodeKind::Source { image, channel } = &n.kind
+                && let (steps, None) = self.channel_chain(image, *channel)
+                && let Some(last) = steps.last()
+                && !out.iter().any(|d| &d.id == last)
+            {
+                out.push(Drawn { id: last.clone(), target: Some(last.clone()), style: ViewStyle::default() });
+            }
+        }
+        out
+    }
+
     /// Channels of `image` (of `channels`) shown processed: their chain has a step on and its
-    /// view is shown. Non-destructive: the processing replaces how the channel is drawn; every
-    /// step off, Raw, or no step, and the channel draws as it is.
+    /// layer ([`Self::channel_layer`]) is shown. Non-destructive: the processing replaces how the
+    /// channel is drawn; every step off, Raw, or no step, and the channel draws as it is.
     pub fn processed_channels(&self, image: &str, channels: usize) -> std::collections::HashMap<usize, String> {
         let mut out = std::collections::HashMap::new();
         for c in 0..channels {
-            let (steps, view) = self.channel_chain(image, c);
-            let Some(view) = view else { continue };
-            let shown =
-                matches!(self.node(&view).map(|n| &n.kind), Some(NodeKind::View { style, .. }) if style.visible);
+            let (steps, _) = self.channel_chain(image, c);
+            let Some(view) = self.channel_layer(image, c) else { continue };
+            let shown = match self.node(&view).map(|n| &n.kind) {
+                Some(NodeKind::View { style, .. }) => style.visible,
+                _ => true,
+            };
             let any_on = steps.iter().any(|id| match self.node(id).map(|n| &n.kind) {
                 Some(NodeKind::Op { enabled, .. })
                 | Some(NodeKind::Model { enabled, .. })
@@ -531,6 +576,33 @@ mod tests {
         // Removing the threshold would feed an image into label: that edge is not made
         g.remove_bridging("otsu");
         assert_eq!(g.input("label", 0), None);
+    }
+
+    /// A chain whose output was removed (on the canvas) still draws its last step under its
+    /// channel, with the default look (pipeline-and-results F1, decided 2026-12-09).
+    #[test]
+    fn a_chain_without_its_output_still_draws_its_last_step() {
+        let mut g = GraphDoc {
+            nodes: vec![
+                node("src", NodeKind::Source { image: "img".into(), channel: 1 }),
+                node("blur", op(Op::GaussianBlur { sigma: 2.0 })),
+                node("view", NodeKind::View { name: "Blur".into(), style: ViewStyle { opacity: 0.4, ..ViewStyle::default() } }),
+            ],
+            edges: vec![
+                EdgeDoc { from: "src".into(), to: "blur".into(), port: 0 },
+                EdgeDoc { from: "blur".into(), to: "view".into(), port: 0 },
+            ],
+        };
+        assert_eq!(g.channel_layer("img", 1).as_deref(), Some("view"));
+        assert_eq!(g.drawn().len(), 1);
+        assert_eq!(g.drawn()[0].target.as_deref(), Some("blur"));
+        g.nodes.retain(|n| n.id != "view");
+        g.edges.retain(|e| e.to != "view");
+        assert_eq!(g.channel_layer("img", 1).as_deref(), Some("blur"));
+        assert_eq!(g.processed_channels("img", 2).get(&1).map(String::as_str), Some("blur"));
+        let d = g.drawn();
+        assert_eq!((d.len(), d[0].id.as_str(), d[0].target.as_deref()), (1, "blur", Some("blur")));
+        assert_eq!(d[0].style, ViewStyle::default());
     }
 
     #[test]

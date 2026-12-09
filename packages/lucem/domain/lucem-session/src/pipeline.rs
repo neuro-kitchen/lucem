@@ -63,6 +63,22 @@ pub fn annotations_source(image: &str, class: Option<&str>) -> String {
     }
 }
 
+/// The prefix of a source that is an output of another chain (`output__<name>`): no channel or
+/// annotations name has `__` there.
+const OUTPUT_SOURCE: &str = "output__";
+
+/// The source name of output `name`, used as the input of another chain (blur → Otsu → output,
+/// then that output into InstanSeg). In the graph it is the step that closes that chain: nothing
+/// is copied.
+pub fn output_source(name: &str) -> String {
+    format!("{OUTPUT_SOURCE}{}", word(name))
+}
+
+/// The output a source name stands for (see [`output_source`]).
+pub fn output_of_source(name: &str) -> Option<String> {
+    unword(name.strip_prefix(OUTPUT_SOURCE)?)
+}
+
 /// What a source name reads: a channel or annotations node.
 pub fn source_kind(name: &str) -> Option<NodeKind> {
     let (image, rest) = name.split_once('_')?;
@@ -196,7 +212,17 @@ fn view_id(name: &str) -> String {
 /// their ports), `catalog` describes the scripts and models new to it.
 pub fn from_pipeline(p: &Pipeline, before: &GraphDoc, catalog: &Catalog) -> Result<GraphDoc, String> {
     let mut g = GraphDoc::default();
+    // An output used as a source: its edges come from the step that feeds that output
+    let mut from_output: BTreeMap<&str, String> = BTreeMap::new();
     for name in p.sources.keys() {
+        if let Some(output) = output_of_source(name) {
+            let feeds = p
+                .outputs
+                .get(&output)
+                .ok_or_else(|| format!("the source {name:?} is the output {output:?}, which is gone"))?;
+            from_output.insert(name.as_str(), feeds.node.clone());
+            continue;
+        }
         let kind = source_kind(name)
             .ok_or_else(|| format!("the source {name:?} is not a channel or annotations of an image"))?;
         let [x, y] = p.layout.sources.get(name).copied().unwrap_or([0., 0.]);
@@ -257,7 +283,8 @@ pub fn from_pipeline(p: &Pipeline, before: &GraphDoc, catalog: &Catalog) -> Resu
     for Edge(from, to) in &p.edges {
         let port = port_of(&g, to)
             .ok_or_else(|| format!("{} has no input {:?}", to.node, to.port.as_deref().unwrap_or("")))?;
-        g.edges.push(EdgeDoc { from: from.node.clone(), to: to.node.clone(), port });
+        let from = from_output.get(from.node.as_str()).cloned().unwrap_or_else(|| from.node.clone());
+        g.edges.push(EdgeDoc { from, to: to.node.clone(), port });
     }
     for (name, from) in &p.outputs {
         let style = before.nodes.iter().find_map(|n| match &n.kind {
@@ -365,6 +392,77 @@ mod tests {
         want.edges.sort_by(|a, b| (&a.from, &a.to).cmp(&(&b.from, &b.to)));
         assert_eq!(back, want);
         assert_eq!(to_pipeline(&back), p, "converting again changes nothing");
+    }
+
+    /// Every op comes back from the canvas as it went, its parameters included (pipeline-and-results
+    /// I3: none is lost on the way).
+    #[test]
+    fn every_op_round_trips_through_a_pipeline() {
+        for op in lucem_operations::catalog() {
+            let source = channel_source("img1", 0);
+            let g = GraphDoc {
+                nodes: vec![
+                    GraphNode { id: source.clone(), x: 0., y: 0., kind: NodeKind::Source { image: "img1".into(), channel: 0 } },
+                    GraphNode { id: "op1".into(), x: 260., y: 0., kind: NodeKind::Op { enabled: true, op: op.clone() } },
+                    GraphNode {
+                        id: view_id("Result"),
+                        x: 520.,
+                        y: 0.,
+                        kind: NodeKind::View { name: "Result".into(), style: ViewStyle::default() },
+                    },
+                ],
+                edges: vec![
+                    EdgeDoc { from: source, to: "op1".into(), port: 0 },
+                    EdgeDoc { from: "op1".into(), to: view_id("Result"), port: 0 },
+                ],
+            };
+            let back = from_pipeline(&to_pipeline(&g), &g, &Catalog::new(Vec::new()))
+                .unwrap_or_else(|e| panic!("{}: {e}", op.title()));
+            let kind = back.node("op1").map(|n| n.kind.clone());
+            assert_eq!(kind, Some(NodeKind::Op { enabled: true, op: op.clone() }), "{}", op.title());
+            assert_eq!(back.edges.len(), 2, "{}", op.title());
+        }
+    }
+
+    /// blur → Otsu → output, then that output as another chain's source: in the graph the next
+    /// step reads Otsu itself (nothing copied); converting again keeps it; an output that is gone
+    /// says so (pipeline-and-results F8).
+    #[test]
+    fn an_output_feeds_another_chain_as_its_source() {
+        let src = channel_source("img1", 0);
+        let g = GraphDoc {
+            nodes: vec![
+                GraphNode { id: src.clone(), x: 0., y: 0., kind: NodeKind::Source { image: "img1".into(), channel: 0 } },
+                GraphNode { id: "blur".into(), x: 260., y: 0., kind: NodeKind::Op { enabled: true, op: lucem_operations::Op::GaussianBlur { sigma: 2.0 } } },
+                GraphNode { id: "otsu".into(), x: 520., y: 0., kind: NodeKind::Op { enabled: true, op: lucem_operations::Op::OtsuThreshold { bins: 256 } } },
+                GraphNode { id: view_id("Mask"), x: 780., y: 0., kind: NodeKind::View { name: "Mask".into(), style: ViewStyle::default() } },
+            ],
+            edges: vec![
+                EdgeDoc { from: src.clone(), to: "blur".into(), port: 0 },
+                EdgeDoc { from: "blur".into(), to: "otsu".into(), port: 0 },
+                EdgeDoc { from: "otsu".into(), to: view_id("Mask"), port: 0 },
+            ],
+        };
+        // On the canvas: the output added as a source, into a new step's mask input
+        let mut p = to_pipeline(&g);
+        let out = output_source("Mask");
+        assert_eq!(output_of_source(&out).as_deref(), Some("Mask"));
+        assert_eq!(source_kind(&out), None, "not a channel or annotations");
+        p.sources.insert(out.clone(), PortType::Mask.contract());
+        let mut fill = Node::new(op_id(&lucem_operations::Op::RemoveSmall { min_size: 30 }));
+        fill.params = op_params(&lucem_operations::Op::RemoveSmall { min_size: 30 });
+        p.nodes.insert("clean".into(), fill);
+        p.edges.push(Edge(Endpoint::source(out.clone()), Endpoint::port("clean", "mask")));
+        let back = from_pipeline(&p, &g, &Catalog::new(Vec::new())).unwrap();
+        assert_eq!(back.input("clean", 0), Some("otsu"), "reads the step closing the other chain");
+        assert!(back.node(&out).is_none(), "no copy, no extra node");
+        assert!(equivalent(&from_pipeline(&to_pipeline(&back), &back, &Catalog::new(Vec::new())).unwrap(), &back));
+        // Saved, then loaded: the same graph
+        let saved = serde_json::to_string(&back).unwrap();
+        assert_eq!(serde_json::from_str::<GraphDoc>(&saved).unwrap(), back);
+        // The output removed: its source says so
+        p.outputs.remove("Mask");
+        assert!(from_pipeline(&p, &g, &Catalog::new(Vec::new())).unwrap_err().contains("gone"));
     }
 
     /// Names are identifiers and read back whatever the image id or class holds.

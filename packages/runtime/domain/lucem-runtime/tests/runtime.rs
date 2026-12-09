@@ -349,3 +349,30 @@ fn a_viewer_reads_sources_previews_and_calls_histology() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Every lucem op is in the catalog the canvas uses (none refused), and where lucem's graph lets
+/// one op feed another, kitchen's types say the same: a drag the canvas allows is one the graph
+/// keeps, and the other way round (pipeline-and-results I3: Otsu not connecting).
+#[test]
+fn every_op_is_in_the_catalog_and_its_types_agree_with_the_graph() {
+    use lucem_operations::contract::op_id;
+    let (catalog, problems) = lucem_runtime::catalog(&[]);
+    assert!(problems.is_empty(), "refused: {problems:?}");
+    let ops = lucem_operations::catalog();
+    for a in &ops {
+        let from = catalog.get(&op_id(a)).unwrap_or_else(|| panic!("{} is not in the catalog", a.title()));
+        let out = &from.outputs[0].ty;
+        for b in &ops {
+            let to = catalog.get(&op_id(b)).unwrap();
+            for (i, (want, name)) in b.inputs().iter().enumerate() {
+                assert_eq!(
+                    out.feeds(&to.inputs[i].ty),
+                    a.output() == *want,
+                    "{} → {}'s {name}: kitchen and lucem disagree",
+                    a.title(),
+                    b.title()
+                );
+            }
+        }
+    }
+}
