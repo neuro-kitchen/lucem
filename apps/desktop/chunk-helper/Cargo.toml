@@ -1,0 +1,20 @@
+[package]
+name = "lucem-chunk-helper"
+description = "lucem's helper in a browser worker: decodes the OME-Zarr chunks the engine hands it, on the device's other cores (kitchen-web's helpers)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Everything is for the browser (a single-thread module, one per helper worker; no GPU); on other
+# targets the crate is empty, so the workspace builds
+[target.'cfg(target_family = "wasm")'.dependencies]
+lucem = { workspace = true, features = ["io"] }
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["File", "Blob", "FileReaderSync", "XmlHttpRequest", "XmlHttpRequestResponseType"] }

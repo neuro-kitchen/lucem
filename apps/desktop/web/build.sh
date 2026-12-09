@@ -12,6 +12,8 @@
 #   engine/        the engine (lucem-engine-web) for a page that runs alone (GitHub Pages): a
 #                  single-thread module in kitchen-web's engine worker, reading the files the user
 #                  picked and answering kitchen's runtime API as a server would
+#   helper/        the helpers' module (lucem-chunk-helper): kitchen-web's helper workers decode
+#                  the chunks around the view with it, on the device's other cores
 #   samples/       the sample images, as files the page opens
 #
 # Each .wasm and .js is also written compressed: .br, which `lucem runtime --web` sends to
@@ -90,11 +92,15 @@ if [ "$WHICH" = all ] || [ "$WHICH" = engine ]; then
     if ! grep -qs zstd "$dist/samples/sample-volume.ome.zarr/0/.zarray"; then
         (cd "$root" && CARGO_TARGET_DIR="$target" cargo run -q --release -p lucem --features io --example samples -- "$dist/samples")
     fi
-    # Single thread (a WebGPU device belongs to one thread), wgpu only
+    # Single thread: CubeCL's wgpu backend does not build with atomics (0.11.4: its storage and
+    # server hold the browser's GPU objects, which are not Send); wgpu only
     export CARGO_TARGET_DIR="$target/web-engine"
     RUSTFLAGS='-C target-feature=+simd128' \
     build engine lucem_engine_web rustup run "$TOOLCHAIN" cargo build -p lucem-engine-web --lib --target wasm32-unknown-unknown --release
-    cp "$kitchen_web/web/engine-worker.js" "$dist/engine/"
+    # The helpers' module (decodes chunks on the device's other cores; no GPU), one thread each
+    RUSTFLAGS='-C target-feature=+simd128' \
+    build helper lucem_chunk_helper rustup run "$TOOLCHAIN" cargo build -p lucem-chunk-helper --lib --target wasm32-unknown-unknown --release
+    cp "$kitchen_web/web/engine-worker.js" "$kitchen_web/web/helpers.js" "$kitchen_web/web/helper-worker.js" "$dist/engine/"
 fi
 # The start page, the compressed copies and app.json with the module's sizes
 "$start/stage.sh" "$dist" "$here/app.json"

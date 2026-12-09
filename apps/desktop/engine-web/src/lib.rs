@@ -1,20 +1,24 @@
 //! lucem's engine in a browser worker: what `lucem runtime` is to a page served by a server, this is
 //! to a page that runs alone (GitHub Pages). It runs in a dedicated web worker as a module of its
-//! own, built without threads, so the browser objects it holds (the picked `File`s) stay on its
-//! one thread while the page draws on its own threads. (As dsp-kitchen's `dspk-engine-web`.)
+//! own, one thread (CubeCL's wgpu backend does not build with atomics; its parallel work is the
+//! GPU's): that thread holds the browser objects (the picked `File`s, the WebGPU device).
 //!
 //! - **Files.** The page hands over the `File`s the user picked, by their path inside the folder
 //!   picked; nothing is read until asked: an OME-Zarr chunk is read when a tile needs it, with
 //!   the worker's synchronous reader (`FileReaderSync`: workers only), through
 //!   [`lucem::io::ZarrStore`]; a plain image (PNG, TIFF, JPEG) is read whole once.
+//! - **Helpers** (kitchen-web's, as dsp-kitchen's overview helpers): workers on the device's
+//!   other cores, each with `lucem-chunk-helper`, decode the chunks around what was just read
+//!   ([`helpers`]); a read finds them decoded, or decodes a chunk itself.
 //! - **Requests.** The page makes the same calls of kitchen's runtime API it makes a server
 //!   (`sources`, `source.describe`, `source.range`, `preview`) and gets the same answers; the
 //!   page's side is `kitchen_web::page::start_worker`, the worker script kitchen-web's
 //!   `engine-worker.js`.
-//! - **Processing** (operators on tiles, histology, models) needs a server or the desktop app for
-//!   now: running operators here needs reading results back from WebGPU asynchronously, which
-//!   lucem-core does not do yet. The answer says so, and the page shows where it runs.
+//! - **Processing:** a preview runs the pipeline's operators on WebGPU (read back
+//!   asynchronously); histology, models and scripts need the desktop app or a server.
 #![cfg(target_family = "wasm")]
+
+mod helpers;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -39,8 +43,9 @@ const NO_PLUGINS: &str =
 /// A picked file, read whole with the worker's synchronous reader.
 struct FileBytes(web_sys::File);
 
-// SAFETY: this module is built without threads (no shared memory, no atomics): its one thread is
-// the worker's, so the browser object is never touched from another thread.
+// SAFETY: only the engine's thread reads or drops it: the store holding it says it is
+// `thread_bound`, so the pyramid fetches its chunks' bytes on the calling thread (the engine's) and
+// hands only bytes to the pool; the opened images live in `Inner`, on the engine's thread.
 unsafe impl Send for FileBytes {}
 unsafe impl Sync for FileBytes {}
 
@@ -58,6 +63,11 @@ struct PickedStore(HashMap<String, FileBytes>);
 impl ZarrStore for PickedStore {
     fn get(&self, key: &str) -> std::io::Result<Option<Vec<u8>>> {
         self.0.get(key).map(FileBytes::read).transpose()
+    }
+
+    /// The picked files are the engine thread's browser objects
+    fn thread_bound(&self) -> bool {
+        true
     }
 }
 
@@ -128,6 +138,8 @@ struct Inner {
     cache: Arc<EvalCache>,
     /// Why GPU compute is unavailable, if WebGPU did not open.
     no_compute: Option<String>,
+    /// Chunks near the view, for kitchen-web's helpers to decode.
+    helpers: helpers::Helpers,
 }
 
 impl Default for Inner {
@@ -138,6 +150,7 @@ impl Default for Inner {
             client: None,
             cache: Arc::new(EvalCache::default()),
             no_compute: Some("WebGPU not opened yet".into()),
+            helpers: Default::default(),
         }
     }
 }
@@ -267,6 +280,7 @@ impl Inner {
                 for z in z0..z0 + d.max(1) {
                     let plane = p.read_region_at(level, channel, z, x0, y0, w, h).map_err(|e| bad(e.to_string()))?;
                     data.extend(plane.iter().flat_map(|v| v.to_le_bytes()));
+                    inner.borrow_mut().helpers.near(&path, p.chunk_jobs_near(level, channel, z, x0, y0, w, h));
                 }
                 Answer::Region { dtype: "f32".into(), start, size, data, compression }
             }
@@ -300,10 +314,16 @@ impl Inner {
                     )));
                 };
                 let l = p.levels.get(level).ok_or_else(|| bad(format!("no level {level}")))?.clone();
-                let (w, h, data) =
+                let (w, h, data, channels) =
                     run_pipeline_tile_async(&client, &cache, &p, &spec, level, z, x0 / l.tile_w, y0 / l.tile_h)
                         .await
                         .map_err(bad)?;
+                {
+                    let mut me = inner.borrow_mut();
+                    for c in channels {
+                        me.helpers.near(&path, p.chunk_jobs_near(level, c, z, x0, y0, w, h));
+                    }
+                }
                 Answer::Previewed {
                     outputs: vec![PreviewOutput {
                         name: "tile".into(),
@@ -342,7 +362,7 @@ async fn run_pipeline_tile_async(
     z: usize,
     tx: usize,
     ty: usize,
-) -> Result<(usize, usize, Vec<f32>), String> {
+) -> Result<(usize, usize, Vec<f32>, Vec<usize>), String> {
     if spec_json.contains("\"script_node\"") {
         return Err("Python/Rust script nodes need the desktop app (`lucem app`) or `lucem runtime --web`".into());
     }
@@ -382,7 +402,11 @@ async fn run_pipeline_tile_async(
         DeviceArray::from_host(client, Shape::new([rh, rw]), values).map(Value::Image).map_err(|e| e.to_string())
     })?;
     let (out, _) = crop_and_download_async(client, &value, rx0, ry0, rw, rh, x0, y0, w, h).await?;
-    Ok((w, h, out))
+    // The channels it read: the chunks around them are the helpers' next work
+    let mut channels: Vec<usize> = spec.sources.values().copied().collect();
+    channels.sort_unstable();
+    channels.dedup();
+    Ok((w, h, out, channels))
 }
 
 /// The engine, as the worker script holds it (`engine-worker.js`); it answers one request at a
@@ -404,6 +428,8 @@ impl Engine {
     pub fn new() -> Engine {
         lucem_core::init();
         std::panic::set_hook(Box::new(|info| console_error(&info.to_string())));
+        // The pool host work is split over: started once, used once its workers run
+        kitchen_threads::start_browser_pool();
         Engine { inner: Rc::new(RefCell::new(Inner::default())) }
     }
 
@@ -449,6 +475,60 @@ impl Engine {
         }
         inner.open.clear();
         inner.cache.clear();
+        inner.helpers.clear();
+    }
+
+    /// The helper module kitchen-web's helpers load (relative to `helper-worker.js`, next to this
+    /// engine): `lucem-chunk-helper`, which decodes chunks.
+    pub fn helper_module(&self) -> String {
+        "../helper/lucem_chunk_helper.js".into()
+    }
+
+    /// The next chunk near the view for a helper: `{id, file | url, compressor, dtype, bytes}`,
+    /// or `undefined` when none waits.
+    pub fn helper_next(&self) -> JsValue {
+        let mut me = self.inner.borrow_mut();
+        let me = &mut *me;
+        while let Some((id, path, job)) = me.helpers.next(&me.open) {
+            let unit = js_sys::Object::new();
+            let set = |k: &str, v: JsValue| {
+                let _ = js_sys::Reflect::set(&unit, &k.into(), &v);
+            };
+            // The site's samples by address (relative to the helper's script, as to this one);
+            // a picked folder's chunk by its file
+            if let Some(sample) = path.strip_prefix("samples/") {
+                set("url", format!("../samples/{sample}/{}", job.key).into());
+            } else if let Some(file) = me.files.get(&format!("{}/{}", path.trim_end_matches('/'), job.key)) {
+                set("file", file.clone().into());
+            } else {
+                // Not a picked file (a missing chunk): the read gives its fill value
+                me.helpers.take(id);
+                continue;
+            }
+            set("id", id.into());
+            set("compressor", job.codec.compressor.into());
+            set("dtype", job.codec.dtype.into());
+            set("bytes", (job.codec.bytes as f64).into());
+            return unit.into();
+        }
+        JsValue::UNDEFINED
+    }
+
+    /// A helper's values for chunk `id` (empty: no such chunk).
+    pub fn helper_put(&self, id: u32, values: js_sys::Float32Array) {
+        let mut me = self.inner.borrow_mut();
+        let Some((path, slot)) = me.helpers.take(id) else { return };
+        if values.length() == 0 {
+            return;
+        }
+        if let Some(p) = me.open.get(&path) {
+            p.put_chunk(&slot, values.to_vec());
+        }
+    }
+
+    /// A helper could not decode chunk `id`: a read decodes it when asked.
+    pub fn helper_failed(&self, id: u32) {
+        self.inner.borrow_mut().helpers.take(id);
     }
 
     /// Answers a `kitchen.runtime.v1.Request` with an `Answer` (an error is an `Answer` too).

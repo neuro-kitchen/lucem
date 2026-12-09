@@ -36,6 +36,7 @@ members = [
     "apps/desktop/app",
     "apps/desktop/web",
     "apps/desktop/engine-web",
+    "apps/desktop/chunk-helper",
     "apps/desktop/plugins/histology",
     "apps/cli",
     "apps/cli/mcp",

@@ -27,3 +27,4 @@ wasm-bindgen-futures.workspace = true
 js-sys.workspace = true
 web-sys = { workspace = true, features = ["File", "Blob", "FileReaderSync", "XmlHttpRequest", "XmlHttpRequestResponseType"] }
 serde_json.workspace = true
+kitchen-threads.workspace = true
