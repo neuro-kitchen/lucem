@@ -53,5 +53,6 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# Every dependency from crates.io (kitchen too, since kitchen 0.0.7)
-allow-git = []
+# neuro-kitchen's own repository, from its release tags (the app uses kitchen crates that are not
+# published; the published lucem crates get kitchen from crates.io)
+allow-git = ["https://github.com/neuro-kitchen/kitchen"]

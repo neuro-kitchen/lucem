@@ -628,12 +628,21 @@ mod tests {
         let img = lucem::io::generate_phantom(lucem::io::PhantomKind::SiemensStarTarget, 700, 600);
         let py = Arc::new(Pyramid::from_loaded(img));
         let displays = Arc::new(py.channels.iter().map(|c| ChannelDisplay::new(c.color, c.window)).collect::<Vec<_>>());
-        let (svc, rx) = TileService::new(py, 2);
+        let (svc, mut rx) = TileService::new(py, 2);
         let keys = vec![TileKey { level: 0, z: 0, tx: 0, ty: 0 }, TileKey { level: 0, z: 0, tx: 1, ty: 1 }];
         svc.request(1, displays, keys);
         let mut got = 0;
         while got < 2 {
-            match rx.recv_blocking().unwrap() {
+            // The workers' tiles, waited for here (a test thread may wait)
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            let next = loop {
+                if let Some(r) = rx.try_recv() {
+                    break r;
+                }
+                assert!(std::time::Instant::now() < deadline, "no tile within 30 s");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            };
+            match next {
                 TileResult::Ready(t) => {
                     assert_eq!(t.rev, 1);
                     got += 1;
