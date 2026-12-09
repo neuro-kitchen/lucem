@@ -892,9 +892,12 @@ impl Render for StudioPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.explore.upgrade().map(|e| e.read(cx).tab_body(self.tab, cx));
         // Panels taller than their group scroll
-        // Delete in the panels without text fields removes what is selected there (as in the canvas)
+        // Delete in these panels removes what is selected there (as in the canvas). They hold text
+        // fields too (a step's parameters): a click in one keeps its focus, and Delete or
+        // Backspace typed there edits the text (pipeline-and-results F11)
         let deletes = matches!(self.tab, Tab::Layers | Tab::Results | Tab::Selection);
         let focus = self.focus.clone();
+        let own = self.focus.clone();
         let ex = self.explore.clone();
         div()
             .id("studio-body")
@@ -903,9 +906,15 @@ impl Render for StudioPanel {
             .track_focus(&self.focus)
             .bg(color::panel())
             .when(deletes, |d| {
-                d.on_mouse_down(MouseButton::Left, move |_, window, cx| window.focus(&focus, cx)).on_key_down(
-                    move |e: &KeyDownEvent, _, cx| {
-                        if matches!(e.keystroke.key.as_str(), "delete" | "backspace") {
+                d.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    // A field clicked inside took the focus first (inner handlers run first)
+                    if !focus.contains_focused(window, cx) {
+                        window.focus(&focus, cx)
+                    }
+                })
+                .on_key_down(
+                    move |e: &KeyDownEvent, window, cx| {
+                        if own.is_focused(window) && matches!(e.keystroke.key.as_str(), "delete" | "backspace") {
                             if let Some(ex) = ex.upgrade() {
                                 let store = ex.read(cx).store.clone();
                                 store.update(cx, |s, cx| s.delete_selection(cx));
