@@ -10,7 +10,7 @@
 //!   `> 10`, `10..50`, `= Tumor` or text it contains), a search over every column, "n of m";
 //!   selecting rows selects their shapes or objects, and the selected rows' previews show above;
 //! - plots of the rows shown (a histogram of a column, or two columns against each other);
-//! - code on the table (kitchen-editor's `TableCode`): a Python, Rust or SQL step run on the rows
+//! - code on the table (kitchen-editor's Console on a table): a Python, Rust or SQL step run on the rows
 //!   shown, whose answer becomes the table shown; every run is a step, listed, re-run and exported.
 
 use std::collections::{HashMap, HashSet};
@@ -50,49 +50,22 @@ use serde_json::json;
 /// Preview side (px) and column width.
 const PREVIEW: f32 = 44.;
 
-/// A kind of plot view.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Plot {
-    Histogram,
-    Scatter,
-    Box,
-    Counts,
-}
+/// The plots Analyze offers: kitchen-plot's catalog, the ones it draws live.
+pub(crate) use kitchen_plot::catalog::PlotKind;
+use kitchen_plot::table::Mapping;
 
-impl Plot {
-    const ALL: [Plot; 4] = [Plot::Histogram, Plot::Scatter, Plot::Box, Plot::Counts];
-
-    fn title(self) -> &'static str {
-        match self {
-            Plot::Histogram => "Histogram",
-            Plot::Scatter => "Scatter",
-            Plot::Box => "Box plot",
-            Plot::Counts => "Counts",
-        }
-    }
-
-    fn hint(self) -> &'static str {
-        match self {
-            Plot::Histogram => "How one measurement is spread",
-            Plot::Scatter => "One measurement against another",
-            Plot::Box => "A measurement compared across groups (class…)",
-            Plot::Counts => "How many rows each group has",
-        }
-    }
-
-    fn icon(self) -> IconName {
-        match self {
-            Plot::Histogram => IconName::ChartColumn,
-            Plot::Scatter => IconName::ChartScatter,
-            Plot::Box => IconName::ChartCandlestick,
-            Plot::Counts => IconName::ChartBar,
-        }
-    }
-
-    /// Whether it splits the rows by a text column (always for box and counts; histograms and
-    /// scatters only colour by one, when chosen).
-    fn needs_group(self) -> bool {
-        matches!(self, Plot::Box | Plot::Counts)
+/// A plot's icon in lucem's lists.
+pub(crate) fn plot_icon(kind: PlotKind) -> IconName {
+    use PlotKind::*;
+    match kind {
+        Histogram => IconName::ChartColumn,
+        Box | Violin => IconName::ChartCandlestick,
+        Bar => IconName::ChartBar,
+        Scatter | Hexbin | Density2d | Bubble => IconName::ChartScatter,
+        Line | TimeSeries | ConnectedScatter => IconName::ChartLine,
+        Density | Ecdf | Area => IconName::ChartSpline,
+        Heatmap | Correlogram => IconName::ChartNoAxesCombined,
+        _ => IconName::ChartColumnBig,
     }
 }
 
@@ -100,15 +73,10 @@ impl Plot {
 #[derive(Clone)]
 pub(crate) struct PlotView {
     id: usize,
-    kind: Plot,
-    x: Option<String>,
-    y: Option<String>,
-    /// The text column the rows are split (or coloured) by; `None`: one group.
-    group: Option<String>,
+    kind: PlotKind,
+    /// The columns chosen for its inputs (the others take defaults: `kitchen_plot::table::resolve`).
+    mapping: Mapping,
 }
-
-/// Groups drawn at most (the rest are "other").
-const MAX_GROUPS: usize = 12;
 
 /// The tabs of the detected objects (the others are Measure views' ids).
 /// What the table shows.
@@ -122,7 +90,10 @@ struct TableArgs {
 /// A kind of plot.
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 struct PlotArgs {
-    /// "Histogram", "Scatter", "Box plot" or "Counts" (as the View menu names them).
+    /// A plot of kitchen-plot's catalog drawn live, by name: "histogram", "density", "ecdf",
+    /// "box", "violin", "bar", "scatter", "hexbin", "density2d", "line", "time_series",
+    /// "connected_scatter", "area", "heatmap", "correlogram" (labels like "Boxplot" and older
+    /// titles like "Box plot", "Counts" also read).
     kind: String,
 }
 
@@ -177,6 +148,8 @@ pub struct AnalyzeView {
     pub(crate) plot_panels: Vec<(usize, Entity<AnalyzePanel>)>,
     /// The activity timeline's panel, when shown, and the timeline (made when first shown).
     pub(crate) activity_panel: Option<Entity<AnalyzePanel>>,
+    /// The Console on the table, as a view (shown while `code_open`).
+    pub(crate) code_panel: Option<Entity<AnalyzePanel>>,
     pub(crate) activity: Option<Entity<kitchen_ui::timeline::Timeline>>,
     /// The hierarchy (left) and the side pane (right) shown.
     show_hierarchy: bool,
@@ -190,9 +163,9 @@ pub struct AnalyzeView {
     layout_saved: Option<crate::data::layout::AnalyzeLayout>,
     // Code on the table
     code_open: bool,
-    /// kitchen's Code on the table (on a computer).
+    /// kitchen's Console on the table (on a computer), on the project's session.
     #[cfg(not(target_family = "wasm"))]
-    table_code: Entity<kitchen_editor::TableCode>,
+    table_code: Entity<kitchen_editor::ConsoleView>,
     /// The last result, shown instead of the source while `show_result`.
     result: Option<(u64, DataFrame)>,
     show_result: bool,
@@ -200,6 +173,13 @@ pub struct AnalyzeView {
 }
 
 impl AnalyzeView {
+    /// The project's Console session: the Code view's Console shows it too (one Console, each
+    /// view its own history).
+    #[cfg(not(target_family = "wasm"))]
+    pub fn console_session(&self, cx: &App) -> kitchen_editor::Session {
+        self.table_code.read(cx).session().clone()
+    }
+
     /// The table shown, for code: (its name, the table, its version).
     pub fn console_table(&self) -> Option<(String, Arc<DataFrame>, String)> {
         let (key, frame) = self.frame.as_ref()?;
@@ -219,7 +199,7 @@ impl AnalyzeView {
         let grid =
             cx.new(|_| Grid::new("analyze-grid").with_options(TableOptions::default().selection(Selection::Multiple)));
         #[cfg(not(target_family = "wasm"))]
-        let table_code = code::table_code(&store, window, cx);
+        let table_code = code::table_code(code::session(&store, cx), window, cx);
         let subs = vec![
             cx.subscribe(&store, |_, _, e: &AppEvent, cx| {
                 if matches!(e, AppEvent::Document(_) | AppEvent::Results) {
@@ -247,6 +227,7 @@ impl AnalyzeView {
             dock,
             table_panel: Some(table_panel),
             activity_panel: None,
+            code_panel: None,
             activity: None,
             plot_panels: Vec::new(),
             show_hierarchy: true,

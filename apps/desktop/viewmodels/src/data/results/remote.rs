@@ -5,6 +5,7 @@ use super::*;
 
 /// Why a step on an image the page opened alone has no preview (its card says it instead of
 /// "no result yet"; pipeline-and-results F5).
+#[cfg(target_family = "wasm")]
 const NO_SERVER: &str = "No preview on the page for an image opened here: open it from a server, or in the desktop app";
 
 /// Downsamples a host raster (`w × h`) to at most [`PREVIEW_SIDE`] on its longer edge and renders

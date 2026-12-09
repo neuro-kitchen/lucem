@@ -1,11 +1,12 @@
-//! Plots of the rows shown: a histogram of a column (stacked by group), two columns against each
-//! other, a column's box plot by group, rows per group. kitchen-plot's charts, so each zooms and
-//! pans and draws off the UI thread.
+//! Plots of the rows shown: any plot of kitchen-plot's catalog it draws live (histogram, density,
+//! ECDF, box, violin, bars, scatter, hexbin, 2-D density, line, area, correlations), its columns
+//! picked per input. kitchen-plot's table plots, so each zooms and pans and draws off the UI
+//! thread.
 
 #[allow(unused_imports)]
 use super::*;
-use kitchen_plot::charts::{Group, XyGroup, stat, xy};
 use kitchen_plot::gpui::ChartView;
+use kitchen_plot::table::{self, Columns};
 use kitchen_plot::{ChartGrid, Ink};
 
 impl AnalyzeView {
@@ -27,7 +28,8 @@ impl AnalyzeView {
             .collect()
     }
 
-    /// One plot view: its kind, its columns, the picture, a legend when split by groups.
+    /// One plot view: its kind, its columns (one field per input of the plot), the picture, a
+    /// legend when split by groups. Drawn by kitchen-plot's table plots.
     pub(super) fn plot_card(
         &mut self,
         v: &PlotView,
@@ -36,103 +38,26 @@ impl AnalyzeView {
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let id = v.id;
-        let numeric: Vec<String> =
-            m.names.iter().zip(&m.numeric).filter(|(_, n)| **n).map(|(n, _)| n.clone()).collect();
-        let texts: Vec<String> = m
-            .names
-            .iter()
-            .zip(&m.numeric)
-            .filter(|(_, n)| !**n)
-            .map(|(n, _)| n.clone())
-            .filter(|n| n != "id" && n != "object")
-            .collect();
-        let x =
-            v.x.clone()
-                .filter(|c| numeric.contains(c))
-                .or_else(|| numeric.iter().find(|n| n.starts_with("area")).cloned())
-                .or_else(|| numeric.first().cloned());
-        let y =
-            v.y.clone()
-                .filter(|c| numeric.contains(c))
-                .or_else(|| numeric.iter().find(|n| Some(*n) != x.as_ref()).cloned());
-        let default_group =
-            || texts.iter().find(|n| n.eq_ignore_ascii_case("class")).cloned().or_else(|| texts.first().cloned());
-        let group = match &v.group {
-            Some(g) if texts.contains(g) => Some(g.clone()),
-            _ if v.kind.needs_group() => default_group(),
-            _ => None,
-        };
-        let col = |name: &Option<String>| name.as_ref().and_then(|n| m.names.iter().position(|x| x == n));
-        let (cx_, cy, cg) = (col(&x), col(&y), col(&group));
-        // The groups (most rows first), at most MAX_GROUPS; each row's group
-        let step = order.len().div_ceil(20_000).max(1);
-        let mut names: Vec<String> = Vec::new();
-        let mut gi: Vec<usize> = Vec::new();
-        if let Some(c) = cg {
-            let mut counts: HashMap<&str, usize> = HashMap::new();
-            for &r in order {
-                *counts.entry(m.text[c][r].as_str()).or_insert(0) += 1;
-            }
-            let mut by: Vec<(&str, usize)> = counts.into_iter().collect();
-            by.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-            names = by
-                .iter()
-                .take(MAX_GROUPS)
-                .map(|(g, _)| if g.is_empty() { "(none)".to_string() } else { g.to_string() })
-                .collect();
-            if by.len() > MAX_GROUPS {
-                names.push("other".into());
-            }
-            let index: HashMap<&str, usize> =
-                by.iter().enumerate().map(|(i, (g, _))| (*g, i.min(MAX_GROUPS))).collect();
-            gi = (0..m.rows()).map(|r| index.get(m.text[c][r].as_str()).copied().unwrap_or(0)).collect();
-        }
-        let g_of = |r: usize| if gi.is_empty() { 0 } else { gi[r] };
-        let rgb = self.group_rgb(group.as_deref(), &names, cx);
-        // A group's ink: its class colour (or the presets'), the series colour when not split
-        let ink = |g: usize| rgb.get(g).map_or(Ink::Series(0), |&c| Ink::Rgb(c));
-        let num = |c: Option<usize>, r: usize| c.and_then(|c| m.num[c][r]).filter(|v| v.is_finite());
-        let label = |n: &Option<String>| n.clone().unwrap_or_default();
-        let group_name = |g: usize| names.get(g).cloned().unwrap_or_else(|| label(&x));
-        // The values of `column` by group, for the rows shown
-        let by_group = |column: Option<usize>| {
-            let mut per: Vec<Vec<f64>> = vec![Vec::new(); names.len().max(1)];
-            for &r in order {
-                if let Some(v) = num(column, r) {
-                    per[g_of(r)].push(v);
-                }
-            }
-            per.into_iter().enumerate().map(|(g, values)| Group::new(group_name(g), ink(g), values)).collect::<Vec<_>>()
-        };
+        let cols = Columns { names: &m.names, numeric: &m.numeric, num: &m.num, text: &m.text };
+        let mapping = table::resolve(v.kind, &v.mapping, &cols);
         // The chart, built again only when what it shows changed (kind, columns, rows, table)
         let mut key = std::collections::hash_map::DefaultHasher::new();
-        (v.kind as u8, &x, &y, &group, order.as_ptr() as usize, order.len(), m as *const Model as usize).hash(&mut key);
+        (v.kind, &mapping, order.as_ptr() as usize, order.len(), m as *const Model as usize).hash(&mut key);
         let key = key.finish();
         let fresh = self.plot_charts.get(&id).is_none_or(|(k, _)| *k != key);
-        let chart = fresh.then(|| match v.kind {
-            Plot::Histogram => stat::histogram_stacked(&by_group(cx_), 30, None, &label(&x)),
-            Plot::Scatter => {
-                let mut pts: Vec<Vec<(f32, f32)>> = vec![Vec::new(); names.len().max(1)];
-                for &r in order.iter().step_by(step) {
-                    if let (Some(a), Some(b)) = (num(cx_, r), num(cy, r)) {
-                        pts[g_of(r)].push((a as f32, b as f32));
-                    }
-                }
-                let groups = pts.into_iter().enumerate().map(|(g, p)| XyGroup::new(ink(g), p)).collect();
-                xy::scatter(groups, 1.5, &label(&x), &label(&y))
-            }
-            Plot::Box => stat::box_plot(&by_group(cy), &label(&y)),
-            Plot::Counts => {
-                let mut counts = vec![0usize; names.len().max(1)];
-                for &r in order {
-                    counts[g_of(r)] += 1;
-                }
-                let bars: Vec<(String, f64, Ink)> =
-                    counts.iter().enumerate().map(|(g, &n)| (group_name(g), n as f64, ink(g))).collect();
-                stat::bar(&bars, "rows")
-            }
+        // The groups (as the chart splits the rows) and their colours: a class's own when the
+        // column holds classes, else the presets
+        let names = table::groups::Split::new(&cols, mapping.group.as_ref().and_then(|g| cols.index(g)), order).names;
+        let rgb = self.group_rgb(mapping.group.as_deref(), &names, cx);
+        let drawn = fresh.then(|| {
+            let ink = |g: usize, name: Option<&str>| match name {
+                Some(_) => rgb.get(g).map_or(Ink::Series(g), |&c| Ink::Rgb(c)),
+                None => Ink::Series(0),
+            };
+            table::chart(v.kind, &mapping, &cols, order, &ink)
         });
-        let grid = Arc::new(chart.flatten().map(ChartGrid::one).unwrap_or_else(|| ChartGrid::of(Vec::new(), 1)));
+        let chart = drawn.and_then(|d| d.chart);
+        let grid = Arc::new(chart.map(ChartGrid::one).unwrap_or_else(|| ChartGrid::of(Vec::new(), 1)));
         let view = match self.plot_charts.get(&id) {
             Some((_, view)) => {
                 if fresh {
@@ -146,12 +71,29 @@ impl AnalyzeView {
         let colors: Vec<gpui_kit::Hsla> = rgb.iter().map(|&c| gpui_kit::rgb(c).into()).collect();
         let picture = div().flex_1().min_h_0().w_full().child(view);
         let me = cx.entity().downgrade();
-        let pick = |key: &'static str,
-                    options: Vec<String>,
-                    current: Option<String>,
-                    none: Option<&'static str>,
-                    set: fn(&mut PlotView, Option<String>)| {
-            let me = me.clone();
+        // One field per input of the plot: its columns of the fitting kind; an optional one
+        // can stay empty ("none", "Count of rows", "Row order")
+        let (numbers, texts) = (cols.numbers(), cols.texts());
+        let mut fields = h_flex().flex_wrap().gap_x(px(theme::MD)).gap_y(px(theme::XS));
+        for role in v.kind.inputs() {
+            if role.param == "columns" {
+                // Several measures: every number column (at most 16) for now
+                fields = fields.child(
+                    div()
+                        .text_xs()
+                        .text_color(color::text_muted())
+                        .child(format!("{}: {} number columns", role.label, mapping.columns.len())),
+                );
+                continue;
+            }
+            let options = if role.accepts(true) { numbers.clone() } else { texts.clone() };
+            let current = match role.param {
+                "x" => mapping.x.clone(),
+                "y" => mapping.y.clone(),
+                "z" => mapping.z.clone(),
+                _ => mapping.group.clone(),
+            };
+            let none = role.optional.then_some(role.when_empty);
             let mut labels: Vec<SharedString> = none.iter().map(|n| SharedString::from(*n)).collect();
             labels.extend(options.iter().map(|n| SharedString::from(n.clone())));
             let off = none.is_some() as usize;
@@ -159,43 +101,34 @@ impl AnalyzeView {
                 Some(c) => options.iter().position(|n| n == c).map(|i| i + off),
                 None => none.map(|_| 0),
             };
-            MenuSelect::new((key, id), labels, sel, move |i, _, cx| {
+            let (me, param) = (me.clone(), role.param);
+            let key: &'static str = match param {
+                "x" => "plot-x",
+                "y" => "plot-y",
+                "z" => "plot-z",
+                _ => "plot-g",
+            };
+            let pick = MenuSelect::new((key, id), labels, sel, move |i, _, cx| {
                 let value = if i < off { None } else { options.get(i - off).cloned() };
-                let _ = me.update(cx, |a, cx| a.edit_plot(id, |p| set(p, value), cx));
-            })
-        };
-        let field = |label: &'static str, el: MenuSelect| {
-            h_flex()
-                .gap(px(theme::XS))
-                .child(div().flex_none().text_xs().text_color(color::text_muted()).child(label))
-                .child(div().w(px(120.)).child(el))
-        };
-        let mut fields = h_flex().flex_wrap().gap_x(px(theme::MD)).gap_y(px(theme::XS));
-        match v.kind {
-            Plot::Histogram => {
-                fields =
-                    fields.child(field("x", pick("plot-x", numeric.clone(), x.clone(), None, |p, v| p.x = v))).child(
-                        field("colour", pick("plot-g", texts.clone(), group.clone(), Some("none"), |p, v| p.group = v)),
-                    );
-            }
-            Plot::Scatter => {
-                fields = fields
-                    .child(field("x", pick("plot-x", numeric.clone(), x.clone(), None, |p, v| p.x = v)))
-                    .child(field("y", pick("plot-y", numeric.clone(), y.clone(), None, |p, v| p.y = v)))
-                    .child(field(
-                        "colour",
-                        pick("plot-g", texts.clone(), group.clone(), Some("none"), |p, v| p.group = v),
-                    ));
-            }
-            Plot::Box => {
-                fields = fields
-                    .child(field("value", pick("plot-y", numeric.clone(), y.clone(), None, |p, v| p.y = v)))
-                    .child(field("by", pick("plot-g", texts.clone(), group.clone(), None, |p, v| p.group = v)));
-            }
-            Plot::Counts => {
-                fields =
-                    fields.child(field("by", pick("plot-g", texts.clone(), group.clone(), None, |p, v| p.group = v)));
-            }
+                let _ = me.update(cx, |a, cx| {
+                    a.edit_plot(
+                        id,
+                        |p| match param {
+                            "x" => p.mapping.x = value,
+                            "y" => p.mapping.y = value,
+                            "z" => p.mapping.z = value,
+                            _ => p.mapping.group = value,
+                        },
+                        cx,
+                    )
+                });
+            });
+            fields = fields.child(
+                h_flex()
+                    .gap(px(theme::XS))
+                    .child(div().flex_none().text_xs().text_color(color::text_muted()).child(role.label))
+                    .child(div().w(px(120.)).child(pick)),
+            );
         }
         // The legend (groups in their colours), when split by groups
         let legend = (!names.is_empty()).then(|| {

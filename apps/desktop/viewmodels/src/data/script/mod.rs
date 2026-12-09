@@ -13,7 +13,7 @@
 //!   Result<Array, String>` (types in the generated harness, [`RUST_PRELUDE`]). Arrays travel as
 //!   `.npy` files in a scratch folder; a result is cached by the file and its inputs.
 //!
-//! Code on Analyze's table is kitchen-editor's `TableCode` (the Console's runner), not here.
+//! Code on Analyze's table is kitchen-editor's Console on a table (`ConsoleView::for_table`), not here.
 //!
 //! The programs come from [`crate::data::tools`]: Settings › Tools, else `$LUCEM_PYTHON`… , else
 //! the `PATH`. Python is `python3` and needs NumPy for script nodes (or uv, which provides it).

@@ -84,16 +84,16 @@ impl AnalyzeView {
                 "Add a plot",
                 IconName::ChartColumn,
                 move |a, window, cx| {
-                    let kind = Plot::ALL
-                        .into_iter()
-                        .find(|k| k.title().eq_ignore_ascii_case(&a.kind))
-                        .ok_or_else(|| format!("no plot {:?}", a.kind))?;
+                    let live = || PlotKind::live().iter().map(|k| k.name()).collect::<Vec<_>>().join(", ");
+                    let kind = PlotKind::parse(&a.kind)
+                        .filter(|k| k.drawn_live())
+                        .ok_or_else(|| format!("no plot {:?} here (plots: {})", a.kind, live()))?;
                     plot.update(cx, |p, cx| p.add_plot(kind, window, cx)).map_err(|e| e.to_string())?;
                     Ok(serde_json::Value::Null)
                 },
             )
             .group("Analyze")
-            .hint("A histogram, a scatter plot, a box plot or counts"),
+            .hint("Any plot kitchen-plot draws live: histogram, density, ECDF, box, violin, bars, scatter, hexbin, line, area, correlations…"),
             CommandSpec::new(
                 "analyze.add_activity",
                 "Activity timeline",
@@ -170,18 +170,26 @@ impl AnalyzeView {
             }
             out
         });
+        // The plots by family (Distribution, Correlation, …), a submenu each, as kitchen-plot's
+        // catalog groups them
         registry.provide("analyze.plots", |_| {
-            Plot::ALL
-                .iter()
-                .map(|k| {
-                    MenuItem::run(
-                        format!("{}   {}", k.title(), k.hint()),
-                        "analyze.add_plot",
-                        json!({"kind": k.title()}),
-                    )
-                    .icon(k.icon())
-                })
-                .collect()
+            let mut out = Vec::new();
+            for family in kitchen_plot::catalog::Family::ALL {
+                let live: Vec<PlotKind> = family.plots().into_iter().filter(|k| k.drawn_live()).collect();
+                if live.is_empty() {
+                    continue;
+                }
+                let icon = plot_icon(live[0]);
+                let items = live
+                    .into_iter()
+                    .map(|k| {
+                        MenuItem::run(format!("{}   {}", k.label(), k.hint()), "analyze.add_plot", json!({"kind": k.name()}))
+                            .icon(plot_icon(k))
+                    })
+                    .collect();
+                out.push(MenuItem::submenu_with_icon(family.label(), icon, items));
+            }
+            out
         });
     }
 
@@ -225,14 +233,17 @@ impl AnalyzeView {
                 .plots
                 .iter()
                 .map(|p| crate::data::layout::PlotLayout {
-                    kind: p.kind.title().into(),
-                    x: p.x.clone(),
-                    y: p.y.clone(),
-                    group: p.group.clone(),
+                    kind: p.kind.name(),
+                    x: p.mapping.x.clone(),
+                    y: p.mapping.y.clone(),
+                    z: p.mapping.z.clone(),
+                    group: p.mapping.group.clone(),
+                    columns: p.mapping.columns.clone(),
                 })
                 .collect(),
             hierarchy: self.show_hierarchy,
             side: self.show_side,
+            code: self.code_open,
         }
     }
 
@@ -251,10 +262,21 @@ impl AnalyzeView {
             }
         });
         for spec in &l.plots {
-            let Some(kind) = Plot::ALL.iter().copied().find(|k| k.title() == spec.kind) else { continue };
+            // Its name, or an older lucem's title ("Box plot", "Counts")
+            let Some(kind) = PlotKind::parse(&spec.kind).filter(|k| k.drawn_live()) else { continue };
             self.add_plot(kind, window, cx);
             if let Some(p) = self.plots.last_mut() {
-                (p.x, p.y, p.group) = (spec.x.clone(), spec.y.clone(), spec.group.clone());
+                p.mapping = kitchen_plot::table::Mapping {
+                    x: spec.x.clone(),
+                    y: spec.y.clone(),
+                    z: spec.z.clone(),
+                    group: spec.group.clone(),
+                    columns: spec.columns.clone(),
+                };
+                // An older histogram's measure was its x; a histogram's is its y now
+                if kind == PlotKind::Histogram && p.mapping.y.is_none() {
+                    p.mapping.y = p.mapping.x.take();
+                }
             }
         }
         match (&self.table_panel, l.table) {
@@ -266,19 +288,21 @@ impl AnalyzeView {
             (None, true) => self.add_table(window, cx),
             _ => {}
         }
-        (self.show_hierarchy, self.show_side) = (l.hierarchy, l.side);
+        (self.show_hierarchy, self.show_side, self.code_open) = (l.hierarchy, l.side, l.code);
         cx.notify();
     }
 
     /// A plot's tab title: its kind and columns.
     pub(super) fn plot_title(&self, id: usize) -> String {
         match self.plots.iter().find(|p| p.id == id) {
-            Some(p) => match (p.kind, &p.x, &p.y) {
-                (Plot::Scatter, Some(x), Some(y)) => format!("Scatter · {y} by {x}"),
-                (Plot::Histogram, Some(x), _) => format!("Histogram · {x}"),
-                (Plot::Box, _, Some(y)) => format!("Box plot · {y}"),
-                (k, _, _) => k.title().to_string(),
-            },
+            Some(p) => {
+                let m = &p.mapping;
+                match (p.kind.numeric_x(), &m.x, &m.y) {
+                    (true, Some(x), Some(y)) => format!("{} · {y} by {x}", p.kind.label()),
+                    (_, _, Some(y)) => format!("{} · {y}", p.kind.label()),
+                    _ => p.kind.label().to_string(),
+                }
+            }
             None => "Plot".into(),
         }
     }

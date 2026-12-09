@@ -38,15 +38,18 @@ pub struct AnalyzeLayout {
     pub plots: Vec<PlotLayout>,
     pub hierarchy: bool,
     pub side: bool,
+    /// The Console on the table shown as a view (older layouts: not shown).
+    pub code: bool,
 }
 
 impl Default for AnalyzeLayout {
     fn default() -> Self {
-        Self { table: true, plots: Vec::new(), hierarchy: true, side: true }
+        Self { table: true, plots: Vec::new(), hierarchy: true, side: true, code: false }
     }
 }
 
-/// A plot view: its kind ("Histogram", "Scatter", "Box plot", "Counts") and columns.
+/// A plot view: its kind (kitchen-plot's catalog name: `"histogram"`, `"box"`; older files'
+/// titles "Box plot", "Counts" still read) and the columns of its inputs.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlotLayout {
@@ -56,7 +59,11 @@ pub struct PlotLayout {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub y: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub z: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<String>,
 }
 
 impl Layout {
@@ -86,10 +93,12 @@ mod tests {
         let mut l = Layout::default();
         l.explore.views = vec!["Plane".into(), "3D".into()];
         l.analyze.plots.push(PlotLayout {
-            kind: "Scatter".into(),
+            kind: "scatter".into(),
             x: Some("area".into()),
             y: Some("perimeter".into()),
+            z: None,
             group: None,
+            columns: Vec::new(),
         });
         l.analyze.side = false;
         l.save(&dir).unwrap();

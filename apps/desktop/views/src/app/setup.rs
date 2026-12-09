@@ -211,9 +211,9 @@ impl LucemApp {
                     });
                 }),
             });
-            let folder = store.read(cx).folder().unwrap_or_else(|| fallback.clone());
-            let console =
-                cx.new(|cx| kitchen_editor::ConsoleView::new(host, folder, fallback.join("console"), window, cx));
+            // Analyze's session: one Console for the project, each view its own history
+            let session = analyze.read(cx).console_session(cx);
+            let console = cx.new(|cx| kitchen_editor::ConsoleView::on_session(host, session, window, cx));
             code.update(cx, |c, _| c.set_console(console));
         }
         // Its View menu items, status bar items and keys come with it

@@ -162,17 +162,19 @@ fn explore_views_add_and_arrange(cx: &mut TestAppContext) {
 /// closed and brought back.
 #[gpui_kit::test]
 fn analyze_views_add_arrange_and_close(cx: &mut TestAppContext) {
-    use crate::screens::analyze::{PanelKind, Plot};
+    use crate::screens::analyze::{PanelKind, PlotKind};
     let (window, store, app) = open(cx);
     open_sample(cx, window, &store);
     cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx)));
     frame(cx, window);
     let analyze = cx.update(|cx| app.read(cx).analyze.clone());
-    for kind in [Plot::Histogram, Plot::Scatter, Plot::Box, Plot::Counts] {
+    // Every plot kitchen-plot draws live, each drawn on the sample's table
+    let live = PlotKind::live();
+    for &kind in &live {
         cx.update_window(window, |_, window, cx| analyze.update(cx, |a, cx| a.add_plot(kind, window, cx))).unwrap();
         frame(cx, window);
     }
-    assert_eq!(cx.update(|cx| analyze.read(cx).plot_panels.len()), 4);
+    assert_eq!(cx.update(|cx| analyze.read(cx).plot_panels.len()), live.len());
     for how in Arrangement::ALL {
         cx.update_window(window, |_, window, cx| analyze.update(cx, |a, cx| a.arrange(how, window, cx))).unwrap();
         frame(cx, window);
@@ -196,7 +198,7 @@ fn analyze_views_add_arrange_and_close(cx: &mut TestAppContext) {
 /// `layout.json`); opened again in a new app, Explore's views and Analyze's plots come back.
 #[gpui_kit::test]
 fn a_saved_project_brings_back_its_views(cx: &mut TestAppContext) {
-    use crate::screens::analyze::Plot;
+    use crate::screens::analyze::PlotKind;
     let folder = std::env::temp_dir().join(format!("lucem-ui-project-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     {
@@ -208,7 +210,7 @@ fn a_saved_project_brings_back_its_views(cx: &mut TestAppContext) {
         cx.update(|cx| store.update(cx, |s, cx| s.set_workspace(Workspace::Analyze, cx)));
         frame(cx, window);
         let analyze = cx.update(|cx| app.read(cx).analyze.clone());
-        cx.update_window(window, |_, window, cx| analyze.update(cx, |a, cx| a.add_plot(Plot::Scatter, window, cx)))
+        cx.update_window(window, |_, window, cx| analyze.update(cx, |a, cx| a.add_plot(PlotKind::Scatter, window, cx)))
             .unwrap();
         frame(cx, window);
         cx.update(|cx| store.update(cx, |s, cx| s.save_in(folder.clone(), cx)));
@@ -220,7 +222,8 @@ fn a_saved_project_brings_back_its_views(cx: &mut TestAppContext) {
         assert!(folder.join(f).is_file(), "{f} written");
     }
     let layout = std::fs::read_to_string(folder.join(crate::data::layout::LAYOUT_FILE)).unwrap();
-    assert!(layout.contains("3D") && layout.contains("Scatter"), "the views are saved: {layout}");
+    // Plots by their catalog name (kitchen-plot's: "scatter")
+    assert!(layout.contains("3D") && layout.contains("\"scatter\""), "the views are saved: {layout}");
 
     let (window, store, app) = open(cx);
     cx.update(|cx| store.update(cx, |s, cx| s.open(folder.join(crate::domain::project::PROJECT_FILE), cx)));

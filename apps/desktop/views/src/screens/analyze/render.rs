@@ -5,6 +5,7 @@ use super::*;
 
 impl Render for AnalyzeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_code_view(window, cx);
         // A project brought its own views; otherwise the views, when changed, are saved
         let (rev, saved) = (self.store.read(cx).layout_rev, self.store.read(cx).layout.analyze.clone());
         if rev != self.layout_seen {
@@ -255,7 +256,7 @@ impl Render for AnalyzeView {
                 .icon(IconName::SquareTerminal)
                 .label("Code")
                 .selected(self.code_open)
-                .tooltip("Run Python, Rust or SQL on the rows shown")
+                .tooltip("Show or hide the Console on the rows shown (a view: drag its tab to place it)")
                 .on_click(move |_, _, cx| {
                     let _ = me.update(cx, |a, cx| {
                         a.code_open = !a.code_open;
@@ -329,7 +330,7 @@ impl Render for AnalyzeView {
                                     .child(self.dock.clone())
                                     .children(self.dialog.as_ref().map(|(d, _)| d.clone())),
                             )
-                            .when(self.code_open, |d| d.child(self.code_pane())),
+
                     )
                     .when(self.show_side, |d| {
                         d.child(

@@ -15,6 +15,7 @@ use crate::data::store::Store;
 
 /// Opens the app (default preferences, never saved) in a 1400 × 900 test window.
 pub fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Store>, Entity<LucemApp>) {
+    own_config_folder();
     cx.executor().allow_parking();
     let (opening, store) = cx.update(|cx| {
         gpui_kit::init(cx);
@@ -57,4 +58,18 @@ pub fn wait_until(
 pub fn open_sample(cx: &mut TestAppContext, window: AnyWindowHandle, store: &Entity<Store>) {
     cx.update(|cx| store.update(cx, |s, cx| s.open("sample:volume".into(), cx)));
     wait_until(cx, window, "the sample image", |cx| cx.update(|cx| store.read(cx).active_pyramid().is_some()));
+}
+
+/// The tests' own config folder (scripts, settings, Console files): never the person's
+/// `~/.config/lucem`. `every_command_runs` runs "New Python script node" and the others; with no
+/// project open they write to the config folder (found 2026-12-09: script_N files appeared in
+/// the person's scripts folder after each test run). Set once, before any test opens the app.
+fn own_config_folder() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let dir = std::env::temp_dir().join(format!("lucem-tests-config-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        // SAFETY: once, before the tests read it (every test opens the app through `open`)
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", &dir) };
+    });
 }

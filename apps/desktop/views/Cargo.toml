@@ -48,6 +48,8 @@ kitchen-dataframe.workspace = true
 kitchen-table.workspace = true
 # Analyze's plots: kitchen-plot's charts and chart view
 kitchen-plot = { workspace = true, features = ["gpui"] }
+# A tab's grouped kind menu and close button
+kitchen-views.workspace = true
 schemars.workspace = true
 # The agent's snapshot of the shown image (PNG)
 image.workspace = true
@@ -58,8 +60,6 @@ serde_json.workspace = true
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
 lucem-ops = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
-# SQL steps in Code on the table (kitchen's SQL Step, DataFusion): on a computer only
-kitchen-editor = { workspace = true, features = ["sql"] }
 
 # A browser page: no compute of its own (the server computes), the page's server over
 # WebTransport or a WebSocket
