@@ -164,14 +164,14 @@ pub fn feature_transform_with_distance(foreground: &[bool], dims: &[usize], spac
         let w = spacings[d] * spacings[d];
         // The first element of every line along axis d
         let bases: Vec<usize> = (0..n).filter(|&b| (b / stride) % len == 0).collect();
-        let lines: Vec<(Vec<f64>, Vec<u32>)> = bases
+        let lines: Vec<(Vec<f64>, Vec<u32>)> = kitchen_threads::install(|| bases
             .par_iter()
             .map(|&base| {
                 let f: Vec<f64> = (0..len).map(|q| dist[base + q * stride]).collect();
                 let s: Vec<u32> = (0..len).map(|q| site[base + q * stride]).collect();
                 envelope(&f, &s, w)
             })
-            .collect();
+            .collect());
         for (&base, (f, s)) in bases.iter().zip(lines) {
             for p in 0..len {
                 dist[base + p * stride] = f[p];

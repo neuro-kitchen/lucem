@@ -78,10 +78,10 @@ pub fn expand_labels_host(
         None => vec![1.0; dims.len()],
     };
     // Unlabelled pixels are the "foreground" whose nearest labelled ("background") pixel is found
-    let unlabelled: Vec<bool> = labels.par_iter().map(|&l| l == 0).collect();
+    let unlabelled: Vec<bool> = kitchen_threads::install(|| labels.par_iter().map(|&l| l == 0).collect());
     let (site, d2) = crate::core::distance::feature_transform_with_distance(&unlabelled, dims, &spacings);
     let max = distance * distance;
-    Ok(labels
+    Ok(kitchen_threads::install(|| labels
         .par_iter()
         .enumerate()
         .map(|(i, &l)| {
@@ -93,7 +93,7 @@ pub fn expand_labels_host(
                 0
             }
         })
-        .collect())
+        .collect()))
 }
 
 /// Clears any labeled region (`!= bgval`) that touches the outer `buffer_size`-pixel border of

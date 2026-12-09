@@ -26,3 +26,4 @@ safetensors.workspace = true
 # The bioimage.io package (a zip) and the TorchScript archive inside it (a zip too)
 zip.workspace = true
 rayon.workspace = true
+kitchen-threads.workspace = true

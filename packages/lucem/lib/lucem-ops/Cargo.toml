@@ -19,6 +19,7 @@ hip = ["lucem-core/hip", "cubecl/hip"]
 [dependencies]
 # The host's exact distance transforms: every line of an axis in parallel
 rayon.workspace = true
+kitchen-threads.workspace = true
 arrow.workspace = true
 cubecl.workspace = true
 lucem-core = { workspace = true, default-features = false, features = ["compute"] }

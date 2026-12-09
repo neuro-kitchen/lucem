@@ -116,7 +116,7 @@ fn linspace(end: f32, n: usize, i: usize) -> f32 {
 /// Seeds: `(y, x)` of the local maxima above `min` in row-major order, as
 /// `max_pool2d(kernel 2d + 1, stride 1, padding d, return_indices)` and `nonzero` find them.
 pub fn peaks(map: &[f32], h: usize, w: usize, d: usize, min: f32) -> Vec<(usize, usize)> {
-    let rows: Vec<Vec<(usize, usize)>> = (0..h)
+    let rows: Vec<Vec<(usize, usize)>> = kitchen_threads::install(|| (0..h)
         .into_par_iter()
         .map(|y| {
             let mut out = Vec::new();
@@ -154,7 +154,7 @@ pub fn peaks(map: &[f32], h: usize, w: usize, d: usize, min: f32) -> Vec<(usize,
             }
             out
         })
-        .collect();
+        .collect());
     rows.into_iter().flatten().collect()
 }
 
@@ -260,8 +260,8 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     // The embedding, once per pixel (each pixel is in about ten windows)
     let (xend, yend) = (w as f32 * 64.0 / 256.0, h as f32 * 64.0 / 256.0);
     let embed = |e: f32| (1.0 / (1.0 + (-e).exp()) - 0.5) * 8.0;
-    let fx: Vec<f32> = plane(0).par_iter().enumerate().map(|(i, &e)| embed(e) + linspace(xend, w, i % w)).collect();
-    let fy: Vec<f32> = plane(1).par_iter().enumerate().map(|(i, &e)| embed(e) + linspace(yend, h, i / w)).collect();
+    let fx: Vec<f32> = kitchen_threads::install(|| plane(0).par_iter().enumerate().map(|(i, &e)| embed(e) + linspace(xend, w, i % w)).collect());
+    let fy: Vec<f32> = kitchen_threads::install(|| plane(1).par_iter().enumerate().map(|(i, &e)| embed(e) + linspace(yend, h, i / w)).collect());
     lap("embedding", &mut stages);
     let seeds = peaks(&seeds_map, h, w, p.peak_distance, p.seed_threshold);
     lap("peaks", &mut stages);
@@ -275,7 +275,7 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     // Each seed's window: its top-left and its pixels at `mask_threshold` or above (image index,
     // logit), by index
     #[allow(clippy::type_complexity)]
-    let windows: Vec<(usize, usize, Vec<(u32, f32)>)> = seeds
+    let windows: Vec<(usize, usize, Vec<(u32, f32)>)> = kitchen_threads::install(|| seeds
         .par_iter()
         .map(|&(cy, cx)| {
             let (ty, tx) = (cy.clamp(ws, h - ws) - ws, cx.clamp(ws, w - ws) - ws);
@@ -318,7 +318,7 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
                 .collect();
             (ty, tx, fg)
         })
-        .collect();
+        .collect());
     lap("windows", &mut stages);
     // Each pixel to its most probable seed (ties: the lower label, as InstanSeg's stable sorts)
     let mut best = vec![(f32::NEG_INFINITY, 0u32); n];
@@ -337,7 +337,7 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
     for (k, (ty, tx, _)) in windows.iter().enumerate() {
         buckets.entry((ty / side, tx / side)).or_default().push(k as u32);
     }
-    let joined: Vec<(u32, u32)> = (0..windows.len())
+    let joined: Vec<(u32, u32)> = kitchen_threads::install(|| (0..windows.len())
         .into_par_iter()
         .flat_map_iter(|i| {
             let (ty, tx, a) = &windows[i];
@@ -376,7 +376,7 @@ pub fn instances(out: &Output, classifier: &PixelClassifier, p: &Params) -> (Vec
             }
             out
         })
-        .collect();
+        .collect());
     lap("best + overlaps", &mut stages);
     let mut parent: Vec<u32> = (0..windows.len() as u32).collect();
     fn find(parent: &mut [u32], mut i: u32) -> u32 {

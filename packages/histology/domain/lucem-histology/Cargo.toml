@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 image = { workspace = true, features = ["png"] }
 rayon.workspace = true
+kitchen-threads.workspace = true
 # Provenance names an image far from its results by a hash, not its path
 sha2.workspace = true
 

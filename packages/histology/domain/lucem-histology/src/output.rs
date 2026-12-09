@@ -164,7 +164,7 @@ pub fn write_labels(
     #[allow(clippy::type_complexity)]
     let blocks: Vec<(usize, [usize; 3], [usize; 3], Vec<u32>)> = {
         use rayon::prelude::*;
-        (0..nx * ny)
+        kitchen_threads::install(|| (0..nx * ny)
             .into_par_iter()
             .filter_map(|k| {
                 let (cx, cy) = (k % nx, k / nx);
@@ -183,7 +183,7 @@ pub fn write_labels(
                 // Empty chunks are not stored (a missing chunk reads as zeros)
                 any.then_some((0usize, [0usize, y0, x0], [1usize, h, w], raster))
             })
-            .collect()
+            .collect())
     };
     writer.write_many(&blocks).map_err(io)?;
     let root = writer.finish::<u32>().map_err(io)?;

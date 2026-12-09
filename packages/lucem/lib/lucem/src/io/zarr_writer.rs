@@ -153,7 +153,7 @@ impl ZarrWriter {
     /// independent): `(channel, origin, size, values)` each, as [`Self::write`] takes them.
     pub fn write_many<T: Sample>(&self, blocks: &[(usize, Zyx, Zyx, Vec<T>)]) -> IoResult<()> {
         use rayon::prelude::*;
-        blocks.par_iter().try_for_each(|(c, origin, size, data)| self.write(*c, *origin, *size, data))
+        kitchen_threads::install(|| blocks.par_iter().try_for_each(|(c, origin, size, data)| self.write(*c, *origin, *size, data)))
     }
 
     fn check_type<T: Sample>(&self) -> IoResult<()> {
@@ -193,7 +193,7 @@ impl ZarrWriter {
             }
         }
         use rayon::prelude::*;
-        chunks.par_iter().try_for_each(|path| -> IoResult<()> {
+        kitchen_threads::install(|| chunks.par_iter().try_for_each(|path| -> IoResult<()> {
             if !path.is_file() {
                 return Ok(());
             }
@@ -203,7 +203,7 @@ impl ZarrWriter {
             }
             values.iter_mut().for_each(|v| *v = map.get(*v as usize).copied().unwrap_or(0));
             write_raw(path, &values)
-        })
+        }))
     }
 
     /// Builds the coarser levels, writes the metadata and returns the store's path.
@@ -255,7 +255,7 @@ impl ZarrWriter {
             }
         }
         use rayon::prelude::*;
-        jobs.par_iter().try_for_each(|&(channel, [cz, cy, cx])| {
+        kitchen_threads::install(|| jobs.par_iter().try_for_each(|&(channel, [cz, cy, cx])| {
             let origin = [cz * c[0], cy * c[1], cx * c[2]];
             let size = [
                 c[0].min(next.shape[0] - origin[0]),
@@ -271,7 +271,7 @@ impl ZarrWriter {
             let src = self.read_box::<T>(index - 1, channel, prev, src_origin, src_size)?;
             let reduced = reduce::<T>(&src, src_size, size, zf);
             write_chunk(&self.chunk_path(index, channel, [cz, cy, cx]), &reduced, size, c)
-        })
+        }))
     }
 
     /// A box of a level already on disk (missing chunks read as zeros).
