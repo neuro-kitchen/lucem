@@ -133,8 +133,8 @@ kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v
 # tuning; decision 0018). From crates.io, as dsp-kitchen v0.0.15.
 kitchen-compute = { version = "0.0.2", default-features = false }
 # Tables: kitchen-dataframe (Arrow) on every target, and kitchen-table (GPUI surface)
-kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", default-features = false }
-kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16", default-features = false }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # Live plots (Analyze's charts), upstream in kitchen
 kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # The dock's shared parts (a tab's grouped kind menu, its close button)
