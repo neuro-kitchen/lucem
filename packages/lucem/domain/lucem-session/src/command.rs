@@ -463,6 +463,22 @@ fn apply_inner(doc: &mut ProjectDoc, cmd: Command) -> Result<Changed, CommandErr
         C::ApplyOp { op, view, image: img, channel } => {
             op.validate().map_err(invalid)?;
             image(doc, &img)?;
+            // The channel's chain, when it has one: a step goes at its end (before its output),
+            // never into a second chain on the same channel
+            let (steps, end) = doc.graph.channel_chain(&img, channel);
+            let view = view.or(end);
+            let source = doc
+                .graph
+                .nodes
+                .iter()
+                .find(|n| matches!(&n.kind, NodeKind::Source { image: i, channel: c } if *i == img && *c == channel))
+                .map(|n| n.id.clone());
+            if view.is_none()
+                && let Some(source) = source
+            {
+                append_with_output(doc, steps.last().unwrap_or(&source).clone(), op)?;
+                return Ok(Changed::Graph);
+            }
             match view {
                 Some(v) => {
                     let n = node(doc, &v)?;
@@ -711,6 +727,24 @@ fn image<'a>(doc: &'a ProjectDoc, id: &str) -> Result<&'a ImageRef, CommandError
     doc.image(id).ok_or_else(|| CommandError::NoImage(id.to_string()))
 }
 
+/// `op` after `tail` (a channel's source or its last step), and an output closing the chain.
+fn append_with_output(doc: &mut ProjectDoc, tail: String, op: Op) -> Result<(), CommandError> {
+    let (x, y) = node(doc, &tail).map(|n| (n.x, n.y))?;
+    let id = doc.graph.fresh_id(op.tag());
+    let title = op.title().to_string();
+    doc.graph.nodes.push(GraphNode { id: id.clone(), x: x + COLUMN, y, kind: NodeKind::Op { enabled: true, op } });
+    let v = doc.graph.fresh_id("view");
+    doc.graph.nodes.push(GraphNode {
+        id: v.clone(),
+        x: x + 2.0 * COLUMN,
+        y,
+        kind: NodeKind::View { name: title, style: ViewStyle::default() },
+    });
+    doc.graph.connect(&tail, &id, 0).map_err(invalid)?;
+    doc.graph.connect(&id, &v, 0).map_err(invalid)?;
+    Ok(())
+}
+
 fn node<'a>(doc: &'a ProjectDoc, id: &str) -> Result<&'a GraphNode, CommandError> {
     doc.graph.node(id).ok_or_else(|| CommandError::NoNode(id.to_string()))
 }
@@ -836,6 +870,65 @@ mod tests {
             .is_err()
         );
         assert_eq!(d, before, "a failed command leaves the document unchanged");
+    }
+
+    fn sources_of(d: &ProjectDoc) -> usize {
+        d.graph.nodes.iter().filter(|n| matches!(n.kind, NodeKind::Source { .. })).count()
+    }
+
+    fn quick_add(d: &mut ProjectDoc, op: Op) {
+        apply(d, Command::ApplyOp { op, view: None, image: "img1".into(), channel: 0 }).unwrap();
+    }
+
+    #[test]
+    fn a_step_on_a_lone_source_starts_that_channels_chain() {
+        // The canvas left a source with nothing after it (the user's session, 2026-12-09)
+        let mut d = opened();
+        d.graph.nodes.push(GraphNode {
+            id: "img1_ch0".into(),
+            x: 0.,
+            y: 0.,
+            kind: NodeKind::Source { image: "img1".into(), channel: 0 },
+        });
+        quick_add(&mut d, Op::GaussianBlur { sigma: 2.0 });
+        assert_eq!(sources_of(&d), 1, "no second source for the same channel");
+        let (steps, view) = d.graph.channel_chain("img1", 0);
+        assert_eq!(steps, vec!["gaussian_blur".to_string()]);
+        assert!(view.is_some(), "the chain is closed by an output");
+    }
+
+    #[test]
+    fn a_step_goes_at_the_end_of_the_chain_with_or_without_its_output() {
+        let mut d = opened();
+        quick_add(&mut d, Op::GaussianBlur { sigma: 2.0 });
+        quick_add(&mut d, Op::OtsuThreshold { bins: 256 });
+        assert_eq!(sources_of(&d), 1);
+        let (steps, view) = d.graph.channel_chain("img1", 0);
+        assert_eq!(steps, vec!["gaussian_blur".to_string(), "otsu_threshold".to_string()]);
+        let view = view.expect("an output");
+        // The output removed on the canvas: the next step still goes at the end, and gets one
+        d.graph.nodes.retain(|n| n.id != view);
+        d.graph.edges.retain(|e| e.to != view);
+        quick_add(&mut d, Op::Label {});
+        assert_eq!(sources_of(&d), 1);
+        let (steps, view) = d.graph.channel_chain("img1", 0);
+        assert_eq!(steps.last().map(String::as_str), Some("label"));
+        assert_eq!(steps.len(), 3);
+        assert!(view.is_some());
+    }
+
+    #[test]
+    fn a_step_after_the_canvas_edited_the_chain_stays_in_it() {
+        let mut d = opened();
+        quick_add(&mut d, Op::GaussianBlur { sigma: 2.0 });
+        // Through the Pipeline workspace and back: ids become the pipeline's
+        let p = crate::pipeline::to_pipeline(&d.graph);
+        d.graph = crate::pipeline::from_pipeline(&p, &d.graph, &kitchen_contract::Catalog::default()).unwrap();
+        quick_add(&mut d, Op::OtsuThreshold { bins: 256 });
+        assert_eq!(sources_of(&d), 1);
+        let (steps, view) = d.graph.channel_chain("img1", 0);
+        assert_eq!(steps.len(), 2, "{steps:?}");
+        assert!(view.is_some());
     }
 
     #[test]
