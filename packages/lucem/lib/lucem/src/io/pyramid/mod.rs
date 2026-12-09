@@ -139,6 +139,8 @@ pub struct Pyramid {
     pub label_groups: Vec<String>,
     backend: Backend,
     chunks: ChunkCache,
+    /// Each channel's [`Pyramid::ops_range`], measured once.
+    ops_ranges: std::sync::OnceLock<Vec<(f32, f32)>>,
 }
 
 #[derive(Debug)]
@@ -401,6 +403,7 @@ pub use cache::*;
 mod zarr;
 #[allow(unused_imports)]
 pub use zarr::*;
+mod ops_range;
 mod open;
 #[allow(unused_imports)]
 pub use open::*;

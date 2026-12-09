@@ -70,13 +70,9 @@ impl Store {
     pub fn threshold_to_pipeline(&mut self, cx: &mut Context<Self>) {
         let Some(img) = self.doc.active().cloned() else { return };
         let t = self.tool.clone();
-        let top = self
-            .pyramids
-            .get(&img.id)
-            .and_then(|p| p.channels.get(t.threshold_channel).map(|c| c.range.1))
-            .unwrap_or(1.0)
-            .max(1.0);
-        let value = (t.threshold_value / top) as f64;
+        // The raw threshold on the ops' scale (the channel's own range, Pyramid::ops_range)
+        let (lo, hi) = self.pyramids.get(&img.id).map_or((0.0, 1.0), |p| p.ops_range(t.threshold_channel));
+        let value = ((t.threshold_value - lo) / (hi - lo).abs().max(1e-12)) as f64;
         let ops = [
             lucem_operations::Op::GaussianBlur { sigma: t.threshold_sigma.max(0.5) },
             lucem_operations::Op::Threshold { value },

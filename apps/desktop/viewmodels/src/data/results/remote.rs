@@ -72,11 +72,9 @@ pub fn analyze_remote(doc: &ProjectDoc, py: &Pyramid, image: &str, z: usize) -> 
             NodeKind::Source { image: img, channel } if img == image => {
                 match py.read_region_at(level, *channel, plane, 0, 0, l.width, l.height) {
                     Ok(mut vals) => {
-                        let top = py.channels.get(*channel).map_or(1.0, |c| c.range.1);
-                        if top > 1.0 {
-                            let k = 1.0 / top;
-                            vals.iter_mut().for_each(|v| *v *= k);
-                        }
+                        let (lo, hi) = py.ops_range(*channel);
+                        let k = 1.0 / (hi - lo).abs().max(1e-12);
+                        vals.iter_mut().for_each(|v| *v = (*v - lo) * k);
                         out.previews.insert(id.clone(), preview_from_host(&vals, l.width, l.height, PortType::Image));
                     }
                     Err(e) => {

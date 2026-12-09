@@ -373,10 +373,11 @@ async fn run_pipeline_tile_async(
     let (value, _) = evaluate_cached(client, &plan, &spec.target, &region_tag, cache, &mut |id: &str| {
         let channel = *spec.sources.get(id).ok_or_else(|| format!("{id} is neither a source nor a node"))?;
         let mut values = image.read_region_at(level, channel, z, rx0, ry0, rw, rh).map_err(|e| e.to_string())?;
-        let top = image.channels.get(channel).map_or(1.0, |c| c.range.1);
-        if spec.normalize && top > 1.0 {
-            let k = 1.0 / top;
-            values.iter_mut().for_each(|v| *v *= k);
+        // The channel's own range, as the desktop and the server (Pyramid::ops_range)
+        if spec.normalize {
+            let (lo, hi) = image.ops_range(channel);
+            let k = 1.0 / (hi - lo).abs().max(1e-12);
+            values.iter_mut().for_each(|v| *v = (*v - lo) * k);
         }
         DeviceArray::from_host(client, Shape::new([rh, rw]), values).map(Value::Image).map_err(|e| e.to_string())
     })?;

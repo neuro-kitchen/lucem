@@ -179,6 +179,7 @@ impl Pyramid {
             label_groups,
             backend: Backend::Zarr(arrays),
             chunks: ChunkCache::default(),
+            ops_ranges: Default::default(),
         })
     }
 
@@ -270,6 +271,7 @@ impl Pyramid {
             label_groups: Vec::new(),
             backend: Backend::Memory(planes),
             chunks: ChunkCache::default(),
+            ops_ranges: Default::default(),
         }
     }
 
@@ -356,6 +358,7 @@ impl Pyramid {
             label_groups: Vec::new(),
             backend: Backend::Memory(planes),
             chunks: ChunkCache::default(),
+            ops_ranges: Default::default(),
         })
     }
 
@@ -407,6 +410,7 @@ impl Pyramid {
             label_groups: Vec::new(),
             backend: Backend::Source(SourceBox(source)),
             chunks: ChunkCache::default(),
+            ops_ranges: Default::default(),
         })
     }
 }
