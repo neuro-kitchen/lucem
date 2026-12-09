@@ -22,6 +22,8 @@ license = "MIT OR Apache-2.0"
 # build and the tests share what they compiled
 [build]
 profile = "validate"
+# What `cargo vr` starts
+run = "lucem-app"
 # The Python extension is built by maturin
 exclude = ["lucem-py"]
 

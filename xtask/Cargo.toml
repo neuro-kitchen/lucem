@@ -10,3 +10,5 @@ description = "lucem's own tasks: `cargo xtask build | test | check-layers`"
 serde.workspace = true
 serde_json.workspace = true
 toml = "1.2.3"
+# cargo vb | vt | vc: the runner every neuro-kitchen repository shares
+kitchen-xtask.workspace = true

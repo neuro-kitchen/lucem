@@ -101,6 +101,8 @@ gpui-kit = { version = "0.13.0", features = ["syntect"] }
 # registry, menus, search). Every kitchen crate from one source and one version (one `Theme`
 # global, one contract): kitchen's signed tag; while v0.0.16 is made, its branch (kitchen-plot
 # is not in the v0.0.15 tag).
+# cargo vb | vt | vc (xtask only, never published)
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 # The shared Pipeline and Code workspaces: lucem gives its ops, sources and runs (PipelineHost)
@@ -134,6 +136,8 @@ kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", branch =
 kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
 # Live plots (Analyze's charts), upstream in kitchen
 kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
+# The dock's shared parts (a tab's grouped kind menu, its close button)
+kitchen-views = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.15" }
 arrow = { version = "60.2.0", default-features = false }
 # Parquet files written with Arrow (GeoParquet objects): the version kitchen-table builds
 parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
