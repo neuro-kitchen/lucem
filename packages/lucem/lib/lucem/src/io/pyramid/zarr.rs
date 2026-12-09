@@ -9,7 +9,17 @@ use super::*;
 /// fill value). Called from many threads.
 pub trait ZarrStore: Send + Sync {
     fn get(&self, key: &str) -> std::io::Result<Option<Vec<u8>>>;
+
+    /// Whether `get` must run on the thread that made the store (a browser's picked files, held
+    /// by its worker): a region's chunks are then fetched on the calling thread, and only
+    /// decompressed and decoded on others.
+    fn thread_bound(&self) -> bool {
+        false
+    }
 }
+
+/// Raw chunk bytes fetched ahead, by chunk name (`None`: no such chunk, the fill value).
+pub(super) type Fetched = std::collections::HashMap<String, Option<Vec<u8>>>;
 
 /// A Zarr container in a folder on disk.
 #[derive(Debug, Clone)]
@@ -40,8 +50,12 @@ impl std::fmt::Debug for ArrayStore {
 
 impl ArrayStore {
     pub(super) fn get(&self, name: &str) -> std::io::Result<Option<Vec<u8>>> {
-        let key = if self.prefix.is_empty() { name.to_string() } else { format!("{}/{name}", self.prefix) };
-        self.store.get(&key)
+        self.store.get(&self.key(name))
+    }
+
+    /// The store's key of `name` inside this array.
+    pub(super) fn key(&self, name: &str) -> String {
+        if self.prefix.is_empty() { name.to_string() } else { format!("{}/{name}", self.prefix) }
     }
 }
 
@@ -391,30 +405,19 @@ impl ZarrArray {
         tx: usize,
         w: usize,
         h: usize,
+        fetched: Option<&Fetched>,
     ) -> IoResult<Vec<f32>> {
         let nd = self.shape.len();
-        let mut idx = vec![0usize; nd];
-        idx[self.y_axis] = ty;
-        idx[self.x_axis] = tx;
-        let mut c_in_chunk = 0;
-        if let Some(c) = self.c_axis {
-            let ch = channel.min(self.shape[c].saturating_sub(1));
-            idx[c] = ch / self.chunks[c];
-            c_in_chunk = ch % self.chunks[c];
-        }
-        let mut z_in_chunk = 0;
-        if let Some(a) = self.z_axis {
-            idx[a] = z / self.chunks[a];
-            z_in_chunk = z % self.chunks[a];
-        }
-        // Chunks holding several planes or several channels are read again for each plane/channel: keep them decoded
+        let (idx, c_in_chunk, z_in_chunk) = self.chunk_index(channel, z, ty, tx);
+        // Chunks holding several planes or several channels are read again for each plane/channel:
+        // keep them decoded. Any chunk a helper decoded ahead is in the cache too.
         let multi_slice =
             self.z_axis.is_some_and(|a| self.chunks[a] > 1) || self.c_axis.is_some_and(|a| self.chunks[a] > 1);
         let key = (level, idx);
-        let values = match multi_slice.then(|| cache.get(&key)).flatten() {
+        let values = match cache.get(&key) {
             Some(v) => v,
             None => {
-                let Some(v) = self.decode_chunk(&key.1)? else { return Ok(vec![self.fill; w * h]) };
+                let Some(v) = self.decode_chunk(&key.1, fetched)? else { return Ok(vec![self.fill; w * h]) };
                 let v = Arc::new(v);
                 if multi_slice {
                     cache.put(key, v.clone());
@@ -439,41 +442,90 @@ impl ZarrArray {
         Ok(out)
     }
 
-    /// The values of a chunk; `None` when its file does not exist (it holds the fill value).
-    pub(super) fn decode_chunk(&self, idx: &[usize]) -> IoResult<Option<Vec<f32>>> {
+    /// The chunk holding tile `(ty, tx)` of `channel` at plane `z`, and the channel's and the
+    /// plane's place inside it.
+    pub(super) fn chunk_index(&self, channel: usize, z: usize, ty: usize, tx: usize) -> (Vec<usize>, usize, usize) {
+        let mut idx = vec![0usize; self.shape.len()];
+        idx[self.y_axis] = ty;
+        idx[self.x_axis] = tx;
+        let mut c_in_chunk = 0;
+        if let Some(c) = self.c_axis {
+            let ch = channel.min(self.shape[c].saturating_sub(1));
+            idx[c] = ch / self.chunks[c];
+            c_in_chunk = ch % self.chunks[c];
+        }
+        let mut z_in_chunk = 0;
+        if let Some(a) = self.z_axis {
+            idx[a] = z / self.chunks[a];
+            z_in_chunk = z % self.chunks[a];
+        }
+        (idx, c_in_chunk, z_in_chunk)
+    }
+
+    /// The key of chunk `idx` inside its array.
+    pub(super) fn chunk_name(&self, idx: &[usize]) -> String {
         let joined = idx.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(&self.sep);
-        let name = if self.chunk_prefix.is_empty() { joined } else { format!("{}{joined}", self.chunk_prefix) };
-        let raw = match self.dir.get(&name)? {
-            Some(b) => b,
-            None => return Ok(None),
+        if self.chunk_prefix.is_empty() { joined } else { format!("{}{joined}", self.chunk_prefix) }
+    }
+
+    /// The raw bytes of the chunks under tiles `coords` (`(tx, ty)`) of `channel` at plane `z`,
+    /// read here, one after another: for a [`ZarrStore::thread_bound`] store.
+    pub(super) fn fetch(&self, coords: &[(usize, usize)], channel: usize, z: usize) -> IoResult<Fetched> {
+        let mut out = Fetched::new();
+        for &(tx, ty) in coords {
+            let name = self.chunk_name(&self.chunk_index(channel, z, ty, tx).0);
+            if !out.contains_key(&name) {
+                let raw = self.dir.get(&name)?;
+                out.insert(name, raw);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The values of a chunk; `None` when its file does not exist (it holds the fill value). Its
+    /// bytes from `fetched` when they were read ahead, else from the store.
+    pub(super) fn decode_chunk(&self, idx: &[usize], fetched: Option<&Fetched>) -> IoResult<Option<Vec<f32>>> {
+        let name = self.chunk_name(idx);
+        let raw: std::borrow::Cow<'_, [u8]> = match fetched.and_then(|f| f.get(&name)) {
+            Some(Some(b)) => std::borrow::Cow::Borrowed(b),
+            Some(None) => return Ok(None),
+            None => match self.dir.get(&name)? {
+                Some(b) => std::borrow::Cow::Owned(b),
+                None => return Ok(None),
+            },
         };
         let expected = self.chunks.iter().product::<usize>() * self.dtype.size;
-        let bytes = match self.compressor {
-            Compressor::None => raw,
-            Compressor::Blosc => {
-                let declared = raw.get(4..8).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
-                if declared != Some(expected) {
-                    return Err(IoError::OmeZarr(format!(
-                        "chunk declares {declared:?} bytes, its array needs {expected}"
-                    )));
-                }
-                blosc_decompress(&raw)?
-            }
-            Compressor::Zstd => {
-                let bytes = zstd_decompress(&raw)?;
-                if bytes.len() != expected {
-                    return Err(IoError::OmeZarr(format!(
-                        "a zstd chunk holds {} bytes, its array needs {expected}",
-                        bytes.len()
-                    )));
-                }
-                bytes
-            }
-        };
-        let mut values = Vec::new();
-        self.dtype.decode(&bytes, &mut values);
-        Ok(Some(values))
+        decode_raw(&raw, self.compressor, self.dtype, expected).map(Some)
     }
+}
+
+/// A chunk's values from its stored bytes: decompressed (`expected` bytes once it is) and decoded.
+pub(super) fn decode_raw(raw: &[u8], compressor: Compressor, dtype: Dtype, expected: usize) -> IoResult<Vec<f32>> {
+    let bytes = match compressor {
+        Compressor::None => std::borrow::Cow::Borrowed(raw),
+        Compressor::Blosc => {
+            let declared = raw.get(4..8).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+            if declared != Some(expected) {
+                return Err(IoError::OmeZarr(format!(
+                    "chunk declares {declared:?} bytes, its array needs {expected}"
+                )));
+            }
+            std::borrow::Cow::Owned(blosc_decompress(raw)?)
+        }
+        Compressor::Zstd => {
+            let bytes = zstd_decompress(raw)?;
+            if bytes.len() != expected {
+                return Err(IoError::OmeZarr(format!(
+                    "a zstd chunk holds {} bytes, its array needs {expected}",
+                    bytes.len()
+                )));
+            }
+            std::borrow::Cow::Owned(bytes)
+        }
+    };
+    let mut values = Vec::new();
+    dtype.decode(&bytes, &mut values);
+    Ok(values)
 }
 
 /// The `scale` transform of a dataset.

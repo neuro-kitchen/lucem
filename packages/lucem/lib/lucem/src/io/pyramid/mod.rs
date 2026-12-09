@@ -237,6 +237,19 @@ impl Pyramid {
 
     /// One tile of plane `z` of one channel at `level`; edge tiles are cut to the image.
     pub fn read_tile_at(&self, level: usize, channel: usize, z: usize, tx: usize, ty: usize) -> IoResult<Tile> {
+        self.read_tile_from(level, channel, z, tx, ty, None)
+    }
+
+    /// [`Self::read_tile_at`], its chunk's bytes from `fetched` when they were read ahead.
+    fn read_tile_from(
+        &self,
+        level: usize,
+        channel: usize,
+        z: usize,
+        tx: usize,
+        ty: usize,
+        fetched: Option<&zarr::Fetched>,
+    ) -> IoResult<Tile> {
         let l = self.levels.get(level).ok_or_else(|| IoError::OmeZarr(format!("no level {level}")))?;
         if z >= l.depth {
             return Err(IoError::OmeZarr(format!("plane {z} is outside level {level} ({} planes)", l.depth)));
@@ -257,7 +270,7 @@ impl Pyramid {
                 }
                 out
             }
-            Backend::Zarr(arrays) => arrays[level].read_chunk(level, &self.chunks, channel, z, ty, tx, w, h)?,
+            Backend::Zarr(arrays) => arrays[level].read_chunk(level, &self.chunks, channel, z, ty, tx, w, h, fetched)?,
             Backend::Source(source) => {
                 // Kept like decoded chunks: a tile asked twice (a pan back, an operator) is read once
                 let key = (level, vec![usize::MAX, channel, z, tx, ty]);
@@ -317,8 +330,18 @@ impl Pyramid {
         let coords: Vec<(usize, usize)> = (y0 / l.tile_h..=(y1 - 1) / l.tile_h)
             .flat_map(|ty| (x0 / l.tile_w..=(x1 - 1) / l.tile_w).map(move |tx| (tx, ty)))
             .collect();
+        // A store bound to its thread (a browser's picked files): the chunks' bytes read here, on
+        // that thread; only their decompressing and decoding split over the others
+        let fetched = match &self.backend {
+            Backend::Zarr(arrays) if arrays[level].dir.store.thread_bound() => {
+                Some(arrays[level].fetch(&coords, channel, z)?)
+            }
+            _ => None,
+        };
         let tiles: Vec<_> = {
-            let read = |&(tx, ty): &(usize, usize)| self.read_tile_at(level, channel, z, tx, ty).map(|t| (tx, ty, t));
+            let read = |&(tx, ty): &(usize, usize)| {
+                self.read_tile_from(level, channel, z, tx, ty, fetched.as_ref()).map(|t| (tx, ty, t))
+            };
             // Split over kitchen's threads: rayon's, a page's web workers, or one
             kitchen_threads::map(&coords, read).into_iter().collect::<IoResult<Vec<_>>>()?
         };
@@ -403,6 +426,8 @@ pub use cache::*;
 mod zarr;
 #[allow(unused_imports)]
 pub use zarr::*;
+mod helpers;
+pub use helpers::{ChunkCodec, ChunkJob, ChunkSlot, decode_chunk_bytes};
 mod ops_range;
 mod open;
 #[allow(unused_imports)]

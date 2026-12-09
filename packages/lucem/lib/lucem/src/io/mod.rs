@@ -21,7 +21,7 @@ pub use ome_zarr::{
 pub use phantoms::{PhantomKind, generate_phantom};
 pub use project_io::{ProjectManifest, SavedModifier};
 pub use pyramid::{
-    ChannelInfo, DirStore, LevelInfo, MEMORY_TILE, Plane, PlaneAxis, Pyramid, Tile, TileSource, ZarrStore,
-    sample_volume,
+    ChannelInfo, ChunkCodec, ChunkJob, ChunkSlot, DirStore, LevelInfo, MEMORY_TILE, Plane, PlaneAxis, Pyramid, Tile,
+    TileSource, ZarrStore, decode_chunk_bytes, sample_volume,
 };
 pub use zarr_writer::{Sample, SampleType, WriterOptions, ZarrWriter};
