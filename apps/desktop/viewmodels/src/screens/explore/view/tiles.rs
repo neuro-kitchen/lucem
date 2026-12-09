@@ -186,8 +186,9 @@ pub const RAW_BUDGET: usize = 768 * 1024 * 1024;
 
 impl TileService {
     /// Starts `threads` workers; finished tiles arrive on the returned receiver.
-    pub fn new(pyramid: Arc<Pyramid>, threads: usize) -> (Self, async_channel::Receiver<TileResult>) {
-        let (tx, rx) = async_channel::unbounded();
+    pub fn new(pyramid: Arc<Pyramid>, threads: usize) -> (Self, kitchen_threads::channel::Receiver<TileResult>) {
+        // No lock on either side: the page's main thread receives, and it may never wait on one
+        let (tx, rx) = kitchen_threads::channel::unbounded();
         let raw = shared_raw_cache(&pyramid);
         let shared = Arc::new(Shared {
             pyramid,
@@ -428,7 +429,7 @@ impl Drop for TileService {
     }
 }
 
-fn worker(shared: Arc<Shared>, tx: async_channel::Sender<TileResult>) {
+fn worker(shared: Arc<Shared>, tx: kitchen_threads::channel::Sender<TileResult>) {
     loop {
         let job = {
             let mut q = shared.queue.lock().expect("tile queue");

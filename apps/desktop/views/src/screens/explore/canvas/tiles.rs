@@ -130,10 +130,11 @@ impl ImageCanvas {
                         self.drops.extend(old.tiles.into_values().map(|t| t.image));
                     }
                     let (service, rx) = TileService::new(py.clone(), self.threads);
+                    let mut rx = rx;
                     let pump = cx.spawn(async move |this, cx| {
                         while let Ok(first) = rx.recv().await {
                             let mut batch = vec![first];
-                            while let Ok(more) = rx.try_recv() {
+                            while let Some(more) = rx.try_recv() {
                                 batch.push(more);
                             }
                             if this.update(cx, |c, cx| c.on_tiles(batch, cx)).is_err() {

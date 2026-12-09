@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 rayon.workspace = true
 async-channel.workspace = true
+kitchen-threads.workspace = true
 gpui-kit.workspace = true
 kitchen-ui.workspace = true
 # Table models moved to kitchen-dataframe / kitchen-table
