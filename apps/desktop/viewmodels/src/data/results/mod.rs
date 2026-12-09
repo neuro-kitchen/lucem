@@ -97,7 +97,18 @@ pub struct Analysis {
 pub fn analysis_key(doc: &ProjectDoc, image: &str) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     image.hash(&mut h);
-    serde_json::to_string(&doc.graph).unwrap_or_default().hash(&mut h);
+    // What the results depend on: the steps and how they connect. Not where a node sits on the
+    // canvas, nor how a result is drawn (a view's style): moving a node or changing an opacity
+    // computed the whole image again, and every layer was drawn again (the jitter, 12-09)
+    for n in &doc.graph.nodes {
+        n.id.hash(&mut h);
+        let kind = match &n.kind {
+            NodeKind::View { name, .. } => NodeKind::View { name: name.clone(), style: Default::default() },
+            k => k.clone(),
+        };
+        serde_json::to_string(&kind).unwrap_or_default().hash(&mut h);
+    }
+    serde_json::to_string(&doc.graph.edges).unwrap_or_default().hash(&mut h);
     for a in doc.annotations_of(image) {
         serde_json::to_string(a).unwrap_or_default().hash(&mut h);
     }
@@ -412,3 +423,46 @@ pub use local::*;
 mod remote;
 #[allow(unused_imports)]
 pub use remote::*;
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+    use crate::domain::graph::GraphNode;
+
+    fn doc() -> ProjectDoc {
+        let mut d = ProjectDoc::default();
+        d.graph.nodes.push(GraphNode {
+            id: "s".into(),
+            x: 0.,
+            y: 0.,
+            kind: NodeKind::Source { image: "img1".into(), channel: 0 },
+        });
+        d.graph.nodes.push(GraphNode {
+            id: "v".into(),
+            x: 260.,
+            y: 0.,
+            kind: NodeKind::View { name: "Blur".into(), style: ViewStyle::default() },
+        });
+        d
+    }
+
+    #[test]
+    fn the_results_key_ignores_positions_and_how_a_result_is_drawn() {
+        let a = doc();
+        let mut b = doc();
+        b.graph.nodes[0].x = 500.;
+        if let NodeKind::View { style, .. } = &mut b.graph.nodes[1].kind {
+            style.opacity = 0.3;
+            style.visible = false;
+        }
+        assert_eq!(analysis_key(&a, "img1"), analysis_key(&b, "img1"));
+        // A step that changes what is computed changes it
+        b.graph.nodes.push(GraphNode {
+            id: "o".into(),
+            x: 0.,
+            y: 0.,
+            kind: NodeKind::Op { enabled: true, op: lucem_operations::Op::GaussianBlur { sigma: 2.0 } },
+        });
+        assert_ne!(analysis_key(&a, "img1"), analysis_key(&b, "img1"));
+    }
+}
