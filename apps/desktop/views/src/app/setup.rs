@@ -204,7 +204,10 @@ impl LucemApp {
                 sent: Rc::new(move |tables, cx| {
                     let names: Vec<String> = tables.iter().map(|t| t.name.clone()).collect();
                     st_sent.update(cx, |s, cx| {
-                        s.set_status(format!("Code handed over {} (kept in the Console's folder)", names.join(", ")), cx)
+                        s.set_status(
+                            format!("Code handed over {} (kept in the Console's folder)", names.join(", ")),
+                            cx,
+                        )
                     });
                 }),
             });
@@ -213,14 +216,22 @@ impl LucemApp {
                 cx.new(|cx| kitchen_editor::ConsoleView::new(host, folder, fallback.join("console"), window, cx));
             code.update(cx, |c, _| c.set_console(console));
         }
-        workspaces.push(WorkspaceSpec::code(code.clone()));
+        // Its View menu items, status bar items and keys come with it
+        workspaces.push(kitchen_editor::CodeWorkspace::in_frame(
+            WorkspaceSpec::code(code.clone()),
+            &code,
+            &registry,
+            cx,
+        ));
         workspaces.push(workspace(Workspace::Figure, figure.clone().into(), FigureView::menu_specs()));
         let settings_view = cx.new(|_| SettingsView::new(store.clone()));
         let sections = Section::ALL
             .into_iter()
             .map(|sec| {
                 let view = settings_view.clone();
-                let s = SettingsSection::new(sec.title(), sec.icon(), move |_, cx| view.update(cx, |v, cx| v.body(sec, cx)));
+                let s = SettingsSection::new(sec.title(), sec.icon(), move |_, cx| {
+                    view.update(cx, |v, cx| v.body(sec, cx))
+                });
                 match sec.group() {
                     Some(g) => s.group(g),
                     None => s,
@@ -245,8 +256,10 @@ impl LucemApp {
             .into_iter()
             .map(|sec| {
                 let view = settings_view.clone();
-                kitchen_shell::ProgramsPage::new(sec.title(), sec.icon(), move |_, cx| view.update(cx, |v, cx| v.body(sec, cx)))
-                    .folder(|_| lucem_ml::plugin_dirs().into_iter().next())
+                kitchen_shell::ProgramsPage::new(sec.title(), sec.icon(), move |_, cx| {
+                    view.update(cx, |v, cx| v.body(sec, cx))
+                })
+                .folder(|_| lucem_ml::plugin_dirs().into_iter().next())
             })
             .collect();
         // ty, ruff, rust-analyzer: found, their health, Install (kitchen's page)
