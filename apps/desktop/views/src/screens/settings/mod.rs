@@ -34,14 +34,8 @@ pub enum Section {
 
 impl Section {
     /// The Settings pages (Models is a page of the Programs window: [`Section::PROGRAMS`]).
-    pub const ALL: [Section; 6] = [
-        Section::Display,
-        Section::Views,
-        Section::Compute,
-        Section::Tools,
-        Section::Performance,
-        Section::About,
-    ];
+    pub const ALL: [Section; 6] =
+        [Section::Display, Section::Views, Section::Compute, Section::Tools, Section::Performance, Section::About];
 
     /// The pages lucem registers in the Programs window.
     pub const PROGRAMS: [Section; 1] = [Section::Models];

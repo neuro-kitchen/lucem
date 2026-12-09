@@ -58,7 +58,11 @@ impl ImageCanvas {
             self.live_stroke = Some(LiveStroke { rect, ds, zoom, w, h, bgra: vec![0; w * h * 4], drawn: 0 });
         }
         let s = self.store.read(cx);
-        let color = if *tool == Tool::Eraser { [0, 0, 0] } else { s.doc.class(&s.tool.class).map_or([255, 255, 255], |c| c.color) };
+        let color = if *tool == Tool::Eraser {
+            [0, 0, 0]
+        } else {
+            s.doc.class(&s.tool.class).map_or([255, 255, 255], |c| c.color)
+        };
         let a8 = (PAINT_ALPHA.clamp(0.0, 1.0) * 255.0) as u8;
         let Some(l) = self.live_stroke.as_mut() else { return };
         // The new points, from the last one stamped (so the segment joins)

@@ -56,7 +56,11 @@ impl TableCodeHost for Host {
 
 /// The pane, its files in the project's `.lucem/table-code/` (else lucem's settings folder).
 #[cfg(not(target_family = "wasm"))]
-pub(super) fn table_code(store: &Entity<Store>, window: &mut Window, cx: &mut Context<AnalyzeView>) -> Entity<TableCode> {
+pub(super) fn table_code(
+    store: &Entity<Store>,
+    window: &mut Window,
+    cx: &mut Context<AnalyzeView>,
+) -> Entity<TableCode> {
     let folder = store.read(cx).folder();
     let dir = match &folder {
         Some(f) => lucem_app_viewmodels::data::project_layout(f).app_dir().join("table-code"),
@@ -90,9 +94,11 @@ impl AnalyzeView {
         #[cfg(not(target_family = "wasm"))]
         let pane = pane.child(self.table_code.clone());
         #[cfg(target_family = "wasm")]
-        let pane = pane.child(
-            EmptyState::new(IconName::SquareTerminal, "Code on the table", "Steps run programs: open the table in lucem's desktop app."),
-        );
+        let pane = pane.child(EmptyState::new(
+            IconName::SquareTerminal,
+            "Code on the table",
+            "Steps run programs: open the table in lucem's desktop app.",
+        ));
         pane
     }
 

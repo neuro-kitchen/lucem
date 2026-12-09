@@ -23,9 +23,7 @@ use gpui_kit::base::dock::{DockArea, DockLayout, Panel as BasePanel, PanelEvent}
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dock::{Panel, panel_handle};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use kitchen_table::{
-    DataFrameRows, RowView, Selection, TableEvent, TableOptions, TableView as Grid, ThumbnailState,
-};
+use kitchen_table::{DataFrameRows, RowView, Selection, TableEvent, TableOptions, TableView as Grid, ThumbnailState};
 
 use crate::ui::container::{self, AddViewDialog, DialogEvent, ViewOption};
 use crate::view::{ChannelDisplay, bgra_image, composite_bgra};
@@ -33,9 +31,9 @@ use gpui_kit::EventEmitter;
 use gpui_kit::component::{Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Task, WeakEntity, Window, div, img, px,
+    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity,
+    Window, div, img, px,
 };
 use kitchen_dataframe::{ColumnData, Table as DataFrame, TableView as Model, parse_csv, parse_filters};
 use lucem::io::Pyramid;
@@ -218,10 +216,8 @@ impl AnalyzeView {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search every column…"));
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter: area > 10; class = Tumor"));
-        let grid = cx.new(|_| {
-            Grid::new("analyze-grid")
-                .with_options(TableOptions::default().selection(Selection::Multiple))
-        });
+        let grid =
+            cx.new(|_| Grid::new("analyze-grid").with_options(TableOptions::default().selection(Selection::Multiple)));
         #[cfg(not(target_family = "wasm"))]
         let table_code = code::table_code(&store, window, cx);
         let subs = vec![
