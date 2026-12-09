@@ -30,7 +30,7 @@ use lucem_operations::{
 use lucem_ops::measure::RegionFeatures;
 
 use crate::domain::annotation::rasterize;
-use crate::domain::graph::{NodeKind, ViewStyle};
+use crate::domain::graph::{NodeKind, StackAxis, ViewStyle};
 use crate::domain::project::ProjectDoc;
 
 /// Largest side of a region computed for the view (px at its level).
@@ -295,9 +295,10 @@ fn drawn(
         && port == PortType::Image
         && let Some(chan) = doc.image(&req.image).and_then(|i| i.channels.get(c))
     {
-        let top = pyramid.channels.get(c).map_or(1.0, |i| i.range.1.max(1e-6));
-        let scale = if top > 1.0 { 1.0 / top } else { 1.0 };
-        let image = channel_layer(crop, cw, chan.min * scale, chan.max * scale, chan.gamma, chan.color);
+        // The channel's window (raw values) on the ops' scale (Pyramid::ops_range)
+        let (lo, hi) = pyramid.ops_range(c);
+        let k = 1.0 / (hi - lo).abs().max(1e-12);
+        let image = channel_layer(crop, cw, (chan.min - lo) * k, (chan.max - lo) * k, chan.gamma, chan.color);
         return LayerResult {
             rect,
             layer: Some(image),
@@ -336,6 +337,12 @@ pub fn spec_for(doc: &ProjectDoc, image: &str, target: &str) -> Result<lucem_ope
         match &n.kind {
             NodeKind::Source { image: i, channel } if i == image => {
                 sources.insert(n.id.clone(), *channel);
+            }
+            NodeKind::Stack { image: i, .. } if i == image => {
+                return Err(format!(
+                    "{}: stacks (all channels, z-stacks) run in the desktop app for now, not on a server's tiles",
+                    n.id
+                ));
             }
             NodeKind::Op { op, enabled } => {
                 let inputs = doc.graph.inputs(&n.id).into_iter().map(Option::unwrap_or_default).collect();

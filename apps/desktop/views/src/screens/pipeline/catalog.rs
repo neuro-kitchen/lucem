@@ -17,6 +17,12 @@ pub enum Template {
         image: String,
         channel: usize,
     },
+    /// An image's planes as one stack (every channel, or a channel's z planes).
+    Stack {
+        image: String,
+        axis: crate::domain::graph::StackAxis,
+        channel: usize,
+    },
     /// An image's annotations as a mask.
     Annotations {
         image: String,
@@ -29,6 +35,9 @@ impl Template {
         match self {
             Template::Op(op) => NodeKind::Op { enabled: true, op: op.clone() },
             Template::Source { image, channel } => NodeKind::Source { image: image.clone(), channel: *channel },
+            Template::Stack { image, axis, channel } => {
+                NodeKind::Stack { image: image.clone(), axis: *axis, channel: *channel }
+            }
             Template::Annotations { image } => NodeKind::Annotations { image: image.clone(), class: None },
             Template::View => NodeKind::View { name: "Result".into(), style: Default::default() },
         }
@@ -58,7 +67,7 @@ pub fn plugin_tabs() -> Vec<PluginTab> {
 }
 
 /// The families of operators, in menu order.
-pub const FAMILIES: [&str; 7] = ["Filter", "Intensity", "Restore", "Threshold", "Mask", "Segment", "Measure"];
+pub const FAMILIES: [&str; 8] = ["Axes", "Filter", "Intensity", "Restore", "Threshold", "Mask", "Segment", "Measure"];
 
 pub fn family_icon(f: &str) -> IconName {
     match f {
@@ -68,6 +77,7 @@ pub fn family_icon(f: &str) -> IconName {
         "Threshold" => IconName::Contrast,
         "Mask" => IconName::Shapes,
         "Segment" => IconName::Grid2x2,
+        "Axes" => IconName::Layers,
         _ => IconName::Table2,
     }
 }
@@ -107,6 +117,22 @@ pub fn sources(doc: &ProjectDoc) -> Category {
                 template: Template::Source { image: img.id.clone(), channel: c },
             });
         }
+        // Stacks: every channel at once (RGB, multiplexed), each channel's planes along z
+        use crate::domain::graph::StackAxis;
+        if img.channels.len() > 1 {
+            items.push(Item {
+                label: format!("{} · all channels", img.name),
+                hint: "channels".into(),
+                template: Template::Stack { image: img.id.clone(), axis: StackAxis::Channels, channel: 0 },
+            });
+        }
+        for (c, ch) in img.channels.iter().enumerate() {
+            items.push(Item {
+                label: format!("{} · {} z-stack", img.name, ch.label),
+                hint: "volume".into(),
+                template: Template::Stack { image: img.id.clone(), axis: StackAxis::Z, channel: c },
+            });
+        }
         items.push(Item {
             label: format!("{} · annotations", img.name),
             hint: "mask".into(),
@@ -125,6 +151,21 @@ pub fn describe(kind: &NodeKind, doc: &ProjectDoc) -> (String, String, IconName)
                 .and_then(|i| i.channels.get(*channel))
                 .map_or_else(|| format!("channel {channel}"), |c| c.label.clone());
             (ch, format!("{} · image", img.map_or(image.as_str(), |i| i.name.as_str())), IconName::Image)
+        }
+        NodeKind::Stack { image, axis, channel } => {
+            let img = doc.image(image);
+            let name = img.map_or(image.as_str(), |i| i.name.as_str());
+            match axis {
+                crate::domain::graph::StackAxis::Channels => {
+                    ("All channels".into(), format!("{name} · channels"), IconName::Layers)
+                }
+                crate::domain::graph::StackAxis::Z => {
+                    let ch = img
+                        .and_then(|i| i.channels.get(*channel))
+                        .map_or_else(|| format!("channel {channel}"), |c| c.label.clone());
+                    (format!("{ch} z-stack"), format!("{name} · volume"), IconName::Layers)
+                }
+            }
         }
         NodeKind::Annotations { image, class } => {
             let img = doc.image(image).map_or(image.as_str(), |i| i.name.as_str()).to_string();
@@ -195,6 +236,8 @@ pub fn port_color(t: Option<PortType>) -> Hsla {
         Some(PortType::Mask) => gpui_kit::hsla(186. / 360., 0.80, 0.50, 1.0),
         Some(PortType::Labels) => gpui_kit::hsla(36. / 360., 0.90, 0.58, 1.0),
         Some(PortType::Table) => gpui_kit::hsla(130. / 360., 0.50, 0.55, 1.0),
+        Some(PortType::Channels) => gpui_kit::hsla(280. / 360., 0.55, 0.66, 1.0),
+        Some(PortType::Volume) => gpui_kit::hsla(250. / 360., 0.60, 0.66, 1.0),
         None => gpui_kit::hsla(0., 0., 0.75, 1.0),
     }
 }
@@ -202,7 +245,9 @@ pub fn port_color(t: Option<PortType>) -> Hsla {
 /// The colour of a node kind (its strip and minimap mark).
 pub fn kind_color(kind: &NodeKind) -> Hsla {
     match kind {
-        NodeKind::Source { .. } | NodeKind::Annotations { .. } => gpui_kit::hsla(152. / 360., 0.55, 0.45, 1.0),
+        NodeKind::Source { .. } | NodeKind::Stack { .. } | NodeKind::Annotations { .. } => {
+            gpui_kit::hsla(152. / 360., 0.55, 0.45, 1.0)
+        }
         NodeKind::Op { op, .. } => port_color(Some(op.output())),
         NodeKind::View { .. } => gpui_kit::hsla(271. / 360., 0.60, 0.65, 1.0),
         NodeKind::Script { .. } => gpui_kit::hsla(38. / 360., 0.80, 0.55, 1.0),

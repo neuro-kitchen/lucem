@@ -230,6 +230,27 @@ pub enum Op {
     ChannelProduct {},
     /// One row per labelled object: area, shape, intensity.
     Measure {},
+    /// One channel of a channel stack (`Channels → Image`), counted from 0.
+    SplitChannel {
+        index: usize,
+    },
+    /// Three images as the red, green and blue channels of one image (`Image ×3 → Channels`).
+    MergeRgb {},
+    /// A channel stack's brightness (`Channels → Image`): Rec. 709 weights for three channels,
+    /// else their mean.
+    Luminance {},
+    /// A volume flattened along z (`Volume → Image`).
+    ZProject {
+        method: Projection,
+    },
+    /// One plane of a volume (`Volume → Image`), counted from 0.
+    Slice {
+        index: usize,
+    },
+    /// A channel stack read as planes along z (`Channels → Volume`).
+    AsVolume {},
+    /// A volume read as a channel stack (`Volume → Channels`).
+    AsChannels {},
 }
 
 impl Op {
@@ -288,6 +309,13 @@ impl Op {
             Op::NormalizedDiff { .. } => "normalized_diff",
             Op::ChannelProduct {} => "channel_product",
             Op::Measure {} => "measure",
+            Op::SplitChannel { .. } => "split_channel",
+            Op::MergeRgb {} => "merge_rgb",
+            Op::Luminance {} => "luminance",
+            Op::ZProject { .. } => "z_project",
+            Op::Slice { .. } => "slice",
+            Op::AsVolume {} => "as_volume",
+            Op::AsChannels {} => "as_channels",
         }
     }
 
@@ -346,6 +374,13 @@ impl Op {
             Op::NormalizedDiff { .. } => "Normalized diff",
             Op::ChannelProduct {} => "Channel product",
             Op::Measure {} => "Measure",
+            Op::SplitChannel { .. } => "Split channel",
+            Op::MergeRgb {} => "Merge to RGB",
+            Op::Luminance {} => "Luminance",
+            Op::ZProject { .. } => "Z project",
+            Op::Slice { .. } => "Slice",
+            Op::AsVolume {} => "As volume",
+            Op::AsChannels {} => "As channels",
         }
     }
 
@@ -404,6 +439,7 @@ impl Op {
             | Op::ClearBorder { .. }
             | Op::FindBoundaries {} => "Segment",
             Op::Measure {} => "Measure",
+            Op::SplitChannel { .. } | Op::MergeRgb {} | Op::Luminance {} | Op::ZProject { .. } | Op::Slice { .. } | Op::AsVolume {} | Op::AsChannels {} => "Axes",
         }
     }
 
@@ -430,6 +466,9 @@ impl Op {
                 vec![(Image, "A"), (Image, "B")]
             }
             Op::Measure {} => vec![(Labels, "labels"), (Image, "intensity")],
+            Op::SplitChannel { .. } | Op::Luminance {} | Op::AsVolume {} => vec![(Channels, "channels")],
+            Op::ZProject { .. } | Op::Slice { .. } | Op::AsChannels {} => vec![(Volume, "volume")],
+            Op::MergeRgb {} => vec![(Image, "red"), (Image, "green"), (Image, "blue")],
             _ => vec![(Image, "image")],
         }
     }
@@ -460,6 +499,8 @@ impl Op {
             | Op::FindBoundaries {} => Mask,
             Op::Label {} | Op::Watershed { .. } | Op::ExpandLabels { .. } | Op::ClearBorder { .. } => Labels,
             Op::Measure {} => Table,
+            Op::MergeRgb {} | Op::AsChannels {} => Channels,
+            Op::AsVolume {} => Volume,
             _ => Image,
         }
     }
@@ -605,6 +646,13 @@ pub fn catalog() -> Vec<Op> {
         Op::ClearBorder { buffer_size: 1 },
         Op::FindBoundaries {},
         Op::Measure {},
+        Op::SplitChannel { index: 0 },
+        Op::MergeRgb {},
+        Op::Luminance {},
+        Op::ZProject { method: Projection::Max },
+        Op::Slice { index: 0 },
+        Op::AsVolume {},
+        Op::AsChannels {},
     ]
 }
 
@@ -614,5 +662,7 @@ pub use describe::*;
 mod run;
 #[allow(unused_imports)]
 pub use run::*;
+mod axes;
+pub use axes::Projection;
 #[cfg(test)]
 mod tests;

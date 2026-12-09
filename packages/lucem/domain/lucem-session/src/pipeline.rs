@@ -20,7 +20,7 @@ use kitchen_contract::{Catalog, Edge, Endpoint, Node, ParamValue, Pipeline, Type
 use lucem_operations::PortType;
 use lucem_operations::contract::{op_id, op_of, output_name};
 
-use crate::graph::{EdgeDoc, GraphDoc, GraphNode, NodeKind, Roi, ScriptParam, ScriptPort, ViewStyle};
+use crate::graph::{EdgeDoc, GraphDoc, GraphNode, NodeKind, Roi, ScriptParam, ScriptPort, StackAxis, ViewStyle};
 
 /// The app's name in a pipeline.
 pub const APP: &str = "lucem";
@@ -63,6 +63,14 @@ pub fn annotations_source(image: &str, class: Option<&str>) -> String {
     }
 }
 
+/// The source name of a stack of `image`: `<image>_channels`, or `<image>_ch<n>_z`.
+pub fn stack_source(image: &str, axis: StackAxis, channel: usize) -> String {
+    match axis {
+        StackAxis::Channels => format!("{}_channels", word(image)),
+        StackAxis::Z => format!("{}_ch{channel}_z", word(image)),
+    }
+}
+
 /// The prefix of a source that is an output of another chain (`output__<name>`): no channel or
 /// annotations name has `__` there.
 const OUTPUT_SOURCE: &str = "output__";
@@ -89,12 +97,20 @@ pub fn source_kind(name: &str) -> Option<NodeKind> {
     if let Some(class) = rest.strip_prefix("ann_") {
         return Some(NodeKind::Annotations { image, class: Some(unword(class)?) });
     }
+    // Stacks: `<image>_channels`, `<image>_ch<n>_z`
+    if rest == "channels" {
+        return Some(NodeKind::Stack { image, axis: StackAxis::Channels, channel: 0 });
+    }
+    if let Some(ch) = rest.strip_suffix("_z").and_then(|r| r.strip_prefix("ch")) {
+        return Some(NodeKind::Stack { image, axis: StackAxis::Z, channel: ch.parse().ok()? });
+    }
     Some(NodeKind::Source { image, channel: rest.strip_prefix("ch")?.parse().ok()? })
 }
 
 fn source_name(kind: &NodeKind) -> Option<String> {
     match kind {
         NodeKind::Source { image, channel } => Some(channel_source(image, *channel)),
+        NodeKind::Stack { image, axis, channel } => Some(stack_source(image, *axis, *channel)),
         NodeKind::Annotations { image, class } => Some(annotations_source(image, class.as_deref())),
         _ => None,
     }
@@ -175,7 +191,9 @@ pub fn to_pipeline(g: &GraphDoc) -> Pipeline {
                 node.enabled = *enabled;
                 node
             }
-            NodeKind::View { .. } | NodeKind::Source { .. } | NodeKind::Annotations { .. } => continue,
+            NodeKind::View { .. } | NodeKind::Source { .. } | NodeKind::Stack { .. } | NodeKind::Annotations { .. } => {
+                continue;
+            }
         };
         let mut node = node;
         node.at = Some([n.x, n.y]);

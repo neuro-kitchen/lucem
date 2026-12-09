@@ -225,6 +225,10 @@ pub fn nice_scale_um(target: f64) -> f64 {
 pub fn node_stage_label(kind: &NodeKind) -> String {
     match kind {
         NodeKind::Source { channel, .. } => format!("Source ch {}", channel + 1),
+        NodeKind::Stack { axis, channel, .. } => match axis {
+            crate::domain::graph::StackAxis::Channels => "All channels".into(),
+            crate::domain::graph::StackAxis::Z => format!("Z-stack ch {}", channel + 1),
+        },
         NodeKind::Annotations { class, .. } => class.clone().unwrap_or_else(|| "Annotations".into()),
         NodeKind::Op { op, .. } => format!("{op:?}").split('{').next().unwrap_or("Op").trim().to_string(),
         NodeKind::View { name, .. } => name.clone(),

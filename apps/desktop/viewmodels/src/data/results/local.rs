@@ -75,6 +75,9 @@ pub(super) fn node_value(
     .map_err(|e| e.to_string())
 }
 
+/// Values a stack source holds at most (planes × region): 256 MiB of f32.
+const MAX_STACK: usize = 64 << 20;
+
 /// A source node's raster over a region of `level`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn source_value(
@@ -98,14 +101,44 @@ pub(super) fn source_value(
             let l = &py.levels[level];
             let plane = ((z as f64 / l.z_downsample) as usize).min(l.depth - 1);
             let mut values = py.read_region_at(level, *channel, plane, x0, y0, w, h).map_err(|e| e.to_string())?;
-            // Raw values to 0–1 by the type's range (thresholds and gamma mean the same on 8- and
-            // 16-bit images)
-            let top = py.channels.get(*channel).map_or(1.0, |c| c.range.1);
-            if top > 1.0 {
-                let k = 1.0 / top;
-                values.iter_mut().for_each(|v| *v *= k);
+            // Raw values to 0–1 by the channel's own range (one factor per channel: a setting
+            // means the same on 8-, 12- and 16-bit images, in every tile)
+            let (lo, hi) = py.ops_range(*channel);
+            let k = 1.0 / (hi - lo).abs().max(1e-12);
+            if lo != 0.0 || k != 1.0 {
+                values.iter_mut().for_each(|v| *v = (*v - lo) * k);
             }
             DeviceArray::from_host(client, Shape::new([h, w]), values).map(Value::Image).map_err(|e| e.to_string())
+        }
+        NodeKind::Stack { image: img, axis, channel } => {
+            if img != image {
+                return Err(format!("{id} reads another image ({img})"));
+            }
+            let l = &py.levels[level];
+            let plane = ((z as f64 / l.z_downsample) as usize).min(l.depth - 1);
+            // (channel, plane) of each layer of the stack
+            let layers: Vec<(usize, usize)> = match axis {
+                StackAxis::Channels => (0..py.channels.len()).map(|c| (c, plane)).collect(),
+                StackAxis::Z => (0..l.depth).map(|p| (*channel, p)).collect(),
+            };
+            if layers.len().saturating_mul(w * h) > MAX_STACK {
+                return Err(format!(
+                    "{id}: {} planes of {w} × {h} is too much to hold at once; zoom in, or Z project on a coarser view",
+                    layers.len()
+                ));
+            }
+            let mut data = Vec::with_capacity(layers.len() * w * h);
+            for (c, p) in &layers {
+                let (lo, hi) = py.ops_range(*c);
+                let k = 1.0 / (hi - lo).abs().max(1e-12);
+                let v = py.read_region_at(level, *c, *p, x0, y0, w, h).map_err(|e| e.to_string())?;
+                data.extend(v.into_iter().map(|x| (x - lo) * k));
+            }
+            let a = DeviceArray::from_host(client, Shape::new([layers.len(), h, w]), data).map_err(|e| e.to_string())?;
+            Ok(match axis {
+                StackAxis::Channels => Value::Channels(a),
+                StackAxis::Z => Value::Volume(a),
+            })
         }
         NodeKind::Annotations { image: img, class } => {
             if img != image {
@@ -184,9 +217,10 @@ pub(super) fn source_value(
             let planes: Vec<Vec<f32>> = picked
                 .iter()
                 .map(|&c| {
-                    let top = py.channels.get(c).map_or(1.0, |ch| ch.range.1.max(1e-6));
+                    let (lo, hi) = py.ops_range(c);
+                    let k = 1.0 / (hi - lo).abs().max(1e-12);
                     py.read_region_at(level, c, plane, sx, sy, sw, sh)
-                        .map(|v| v.into_iter().map(|x| x / top).collect())
+                        .map(|v| v.into_iter().map(|x| (x - lo) * k).collect())
                         .map_err(|e| e.to_string())
                 })
                 .collect::<Result<_, _>>()?;

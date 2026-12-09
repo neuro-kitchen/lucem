@@ -67,6 +67,13 @@ impl Op {
             Op::NormalizedDiff { .. } => "Normalized difference (A − B) / (|A| + |B| + eps) between two channels.",
             Op::ChannelProduct {} => "Colocalization product A · B highlighting co-expressed signal.",
             Op::Measure {} => "Computes per-object area, shape, and intensity table for Analyze.",
+            Op::SplitChannel { .. } => "Takes one channel out of a channel stack or RGB image.",
+            Op::MergeRgb {} => "Puts three images together as the red, green and blue of one image.",
+            Op::Luminance {} => "Brightness of an RGB image (Rec. 709 weights), or the mean of the channels.",
+            Op::ZProject { .. } => "Flattens a z-stack into one image: maximum, mean, sum or minimum along z.",
+            Op::Slice { .. } => "Takes one plane out of a z-stack.",
+            Op::AsVolume {} => "Reads a channel stack as planes along z.",
+            Op::AsChannels {} => "Reads a z-stack as a channel stack.",
         }
     }
 
@@ -113,6 +120,12 @@ impl Op {
                 "boolean mask roi"
             }
             Op::Measure {} => "quantify table area intensity stats",
+            Op::SplitChannel { .. } | Op::MergeRgb {} | Op::Luminance {} | Op::AsChannels {} => {
+                "rgb colour color channels split merge stack grey gray hyperstack"
+            }
+            Op::ZProject { .. } | Op::Slice { .. } | Op::AsVolume {} => {
+                "z stack volume projection maximum intensity mip slice plane hyperstack"
+            }
         }
     }
 
@@ -128,6 +141,9 @@ impl Op {
             | Op::TvDenoise { .. }
             | Op::Clahe { .. } => &["li_threshold", "otsu_threshold", "triangle_threshold"],
             Op::Frangi { .. } | Op::Sato { .. } => &["hysteresis_threshold", "triangle_threshold", "li_threshold"],
+            Op::SplitChannel { .. } | Op::Luminance {} | Op::ZProject { .. } | Op::Slice { .. } => {
+                &["gaussian_blur", "rolling_ball", "otsu_threshold"]
+            }
             Op::OtsuThreshold { .. }
             | Op::LiThreshold { .. }
             | Op::TriangleThreshold { .. }
@@ -216,6 +232,13 @@ impl Op {
             Op::Label {} | Op::Measure {} => "measure/regions.rs",
             Op::Watershed { .. } => "segment/watershed.rs",
             Op::ExpandLabels { .. } | Op::ClearBorder { .. } | Op::FindBoundaries {} => "segment/labels.rs",
+            Op::ZProject { .. } => "core/reduce.rs",
+            Op::SplitChannel { .. }
+            | Op::MergeRgb {}
+            | Op::Luminance {}
+            | Op::Slice { .. }
+            | Op::AsVolume {}
+            | Op::AsChannels {} => "core/elementwise.rs",
         }
     }
 

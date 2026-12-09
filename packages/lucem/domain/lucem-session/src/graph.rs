@@ -39,11 +39,30 @@ pub struct GraphNode {
     pub kind: NodeKind,
 }
 
+/// What a [`NodeKind::Stack`] stacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StackAxis {
+    /// Every channel of the plane: `Channels` (an RGB image, a multiplexed one).
+    Channels,
+    /// One channel's planes along z: `Volume`.
+    Z,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum NodeKind {
-    /// One channel of an image (values scaled to 0–1 by the type's range).
+    /// One channel of an image (values scaled to 0–1 by the channel's range,
+    /// `Pyramid::ops_range`).
     Source { image: String, channel: usize },
+    /// Several planes of an image as one stack: every channel at the plane shown
+    /// (`StackAxis::Channels`), or channel `channel`'s planes along z (`StackAxis::Z`).
+    Stack {
+        image: String,
+        axis: StackAxis,
+        #[serde(default)]
+        channel: usize,
+    },
     /// The annotations of `class` on `image` (all regions and strokes when `None`), as a mask.
     Annotations {
         image: String,
@@ -194,7 +213,7 @@ impl NodeKind {
     /// Input ports: type (`None`: any raster or table) and name.
     pub fn inputs(&self) -> Vec<(Option<PortType>, String)> {
         match self {
-            NodeKind::Source { .. } | NodeKind::Annotations { .. } => Vec::new(),
+            NodeKind::Source { .. } | NodeKind::Stack { .. } | NodeKind::Annotations { .. } => Vec::new(),
             NodeKind::Op { op, .. } => op.inputs().into_iter().map(|(t, n)| (Some(t), n.to_string())).collect(),
             NodeKind::View { .. } => vec![(None, "result".to_string())],
             NodeKind::Script { inputs, .. } => inputs.iter().map(|p| (Some(p.port), p.name.clone())).collect(),
@@ -205,6 +224,8 @@ impl NodeKind {
     pub fn output(&self) -> Option<PortType> {
         match self {
             NodeKind::Source { .. } => Some(PortType::Image),
+            NodeKind::Stack { axis: StackAxis::Channels, .. } => Some(PortType::Channels),
+            NodeKind::Stack { axis: StackAxis::Z, .. } => Some(PortType::Volume),
             NodeKind::Annotations { .. } => Some(PortType::Mask),
             NodeKind::Op { op, .. } => Some(op.output()),
             NodeKind::View { .. } => None,
@@ -224,7 +245,10 @@ impl NodeKind {
     /// The image a source node reads.
     pub fn image(&self) -> Option<&str> {
         match self {
-            NodeKind::Source { image, .. } | NodeKind::Annotations { image, .. } | NodeKind::Model { image, .. } => {
+            NodeKind::Source { image, .. }
+            | NodeKind::Stack { image, .. }
+            | NodeKind::Annotations { image, .. }
+            | NodeKind::Model { image, .. } => {
                 Some(image)
             }
             _ => None,
@@ -329,9 +353,15 @@ impl GraphDoc {
             });
         };
         if let Some(want) = want
-            && want != out
+            && !(want.accepts(out) && (want == out || b.kind.output() == Some(PortType::Image)))
         {
-            return Err(format!("{to}'s {name} input takes {}, {from} gives {}", want.name(), out.name()));
+            // A stack where one plane is taken: say what to add (ImageJ asks "process all slices?")
+            let hint = match out {
+                PortType::Volume => " (add Z project or Slice before it)",
+                PortType::Channels => " (add Split channel or Luminance before it)",
+                _ => "",
+            };
+            return Err(format!("{to}'s {name} input takes {}, {from} gives {}{hint}", want.name(), out.name()));
         }
         if from == to || self.descendants(to).contains(from) {
             return Err("that connection would make a loop".into());
@@ -345,9 +375,16 @@ impl GraphDoc {
     /// takes it).
     pub fn port_for(&self, from: &str, to: &str) -> Option<usize> {
         let out = self.node(from)?.kind.output()?;
-        let ports = self.node(to)?.kind.inputs();
-        let fits: Vec<usize> =
-            ports.iter().enumerate().filter(|(_, (t, _))| t.is_none_or(|t| t == out)).map(|(i, _)| i).collect();
+        let to_kind = &self.node(to)?.kind;
+        let ports = to_kind.inputs();
+        // A stack fits an image port of an image op (run plane by plane)
+        let per_plane = to_kind.output() == Some(PortType::Image);
+        let fits: Vec<usize> = ports
+            .iter()
+            .enumerate()
+            .filter(|(_, (t, _))| t.is_none_or(|t| t == out || (per_plane && t.accepts(out))))
+            .map(|(i, _)| i)
+            .collect();
         fits.iter().copied().find(|&p| self.input(to, p).is_none()).or(fits.first().copied())
     }
 

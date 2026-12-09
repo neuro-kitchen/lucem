@@ -44,15 +44,16 @@ fn op_halo(spec: &str) -> PyResult<usize> {
 
 /// An array on the host, typed for a port.
 enum HostInput {
-    Image(Vec<usize>, Vec<f32>),
+    Image(PortType, Vec<usize>, Vec<f32>),
     Other(PortType, Vec<usize>, Vec<u32>),
 }
 
 fn host_input(port: PortType, a: &Bound<'_, PyAny>) -> PyResult<HostInput> {
     Ok(match port {
-        PortType::Image => {
+        // A stack is a 3-D float array (planes first)
+        PortType::Image | PortType::Channels | PortType::Volume => {
             let (d, v) = float_input(a)?;
-            HostInput::Image(d, v)
+            HostInput::Image(port, d, v)
         }
         PortType::Mask | PortType::Labels => {
             let (d, v) = uint_input(a)?;
@@ -65,7 +66,14 @@ fn host_input(port: PortType, a: &Bound<'_, PyAny>) -> PyResult<HostInput> {
 fn upload(client: &Client, input: HostInput) -> Result<Value, String> {
     let e = |e: lucem_core::CoreError| e.to_string();
     Ok(match input {
-        HostInput::Image(d, v) => Value::Image(DeviceArray::from_host(client, Shape::new(d), v).map_err(e)?),
+        HostInput::Image(port, d, v) => {
+            let a = DeviceArray::from_host(client, Shape::new(d), v).map_err(e)?;
+            match port {
+                PortType::Channels => Value::Channels(a),
+                PortType::Volume => Value::Volume(a),
+                _ => Value::Image(a),
+            }
+        }
         HostInput::Other(PortType::Mask, d, v) => {
             Value::Mask(DeviceArray::from_host(client, Shape::new(d), v).map_err(e)?)
         }
@@ -82,7 +90,7 @@ enum HostValue {
 
 fn download(client: &Client, v: Value) -> HostValue {
     match v {
-        Value::Image(a) => HostValue::Float(a.dims().to_vec(), a.to_host(client)),
+        Value::Image(a) | Value::Channels(a) | Value::Volume(a) => HostValue::Float(a.dims().to_vec(), a.to_host(client)),
         Value::Mask(a) | Value::Labels(a) => HostValue::Uint(a.dims().to_vec(), a.to_host(client)),
         Value::Table(rows) => {
             let mut t = Table::new();

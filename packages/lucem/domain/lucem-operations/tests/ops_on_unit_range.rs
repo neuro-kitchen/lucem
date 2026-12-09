@@ -82,7 +82,15 @@ fn every_op_answers_something_about_the_nuclei_on_a_normalized_image() {
                     Value::Mask(DeviceArray::<u32>::from_host(&client, Shape::new([H, W]), m).unwrap())
                 }
                 (PortType::Labels, _) => labels(),
-                _ => unreachable!(),
+                // Stacks: the nuclei in every plane (and a dimmer copy for the second)
+                (PortType::Channels | PortType::Volume, _) => {
+                    let mut d = v.clone();
+                    d.extend(v.iter().map(|x| 0.5 * x + 0.1));
+                    d.extend(v.iter().copied());
+                    let a = DeviceArray::<f32>::from_host(&client, Shape::new([3, H, W]), d).unwrap();
+                    if *port == PortType::Channels { Value::Channels(a) } else { Value::Volume(a) }
+                }
+                (PortType::Table, _) => unreachable!("no op takes a table"),
             })
             .collect();
         let name = op.title();

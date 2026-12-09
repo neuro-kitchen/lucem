@@ -55,6 +55,11 @@ fn input(client: &Client, port: PortType, side: usize, pixels: &[f32]) -> Result
     let e = |e: lucem_core::CoreError| e.to_string();
     Ok(match port {
         PortType::Image => Value::Image(DeviceArray::from_host(client, shape(), pixels.to_vec()).map_err(e)?),
+        // Three planes of the image
+        PortType::Channels | PortType::Volume => {
+            let a = DeviceArray::from_host(client, Shape::new([3, side, side]), pixels.repeat(3)).map_err(e)?;
+            if port == PortType::Channels { Value::Channels(a) } else { Value::Volume(a) }
+        }
         PortType::Mask => Value::Mask(
             DeviceArray::from_host(client, shape(), pixels.iter().map(|&v| u32::from(v > 0.5)).collect()).map_err(e)?,
         ),

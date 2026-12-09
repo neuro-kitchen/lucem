@@ -68,6 +68,7 @@ impl Exchange<Value> for Slide {
     fn put(&self, data: &Value, _ty: &Type, dir: &Path, name: &str) -> kitchen_engine::Result<ExchangeFile> {
         let client = self.client();
         let (file, bytes) = match data {
+            Value::Channels(_) | Value::Volume(_) => return Err(io("stacks (channels, volumes) are not written yet: add Z project, Slice or Split channel before the output")),
             Value::Image(a) => {
                 let (h, w) = data.dims().ok_or_else(|| io("an image of more than two axes"))?;
                 let host = a.to_host(client);

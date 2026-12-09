@@ -107,13 +107,27 @@ impl Op {
             | Op::MaskUnion {}
             | Op::MaskIntersect {}
             | Op::MaskSubtract {}
-            | Op::MaskInvert {} => Ok(()),
+            | Op::MaskInvert {}
+            | Op::SplitChannel { .. }
+            | Op::MergeRgb {}
+            | Op::Luminance {}
+            | Op::ZProject { .. }
+            | Op::Slice { .. }
+            | Op::AsVolume {}
+            | Op::AsChannels {} => Ok(()),
         }
     }
 
     /// Runs the op on its inputs (in port order, already type-checked by the caller).
     pub fn run(&self, client: &Client, inputs: &[Value]) -> Result<Value, String> {
         self.validate()?;
+        // Planes taken out or put together; an image op on a stack, plane by plane
+        if let Some(out) = super::axes::run_axes(self, client, inputs) {
+            return out;
+        }
+        if let Some(out) = super::axes::per_plane(self, client, inputs) {
+            return out;
+        }
         let e = |err: lucem_ops::OpsError| err.to_string();
         let image = |i: usize| match inputs.get(i) {
             Some(Value::Image(a)) => Ok(a),
@@ -387,6 +401,14 @@ impl Op {
                 Value::Image(out)
             }
             Op::Measure {} => Value::Table(region_features(client, labels(0)?, Some(image(1)?)).map_err(e)?),
+            // Run above (axes::run_axes)
+            Op::SplitChannel { .. }
+            | Op::MergeRgb {}
+            | Op::Luminance {}
+            | Op::ZProject { .. }
+            | Op::Slice { .. }
+            | Op::AsVolume {}
+            | Op::AsChannels {} => unreachable!("axis ops run in axes::run_axes"),
         })
     }
 }

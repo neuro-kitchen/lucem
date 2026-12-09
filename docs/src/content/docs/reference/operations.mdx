@@ -8,8 +8,9 @@ sidebar:
 {/* Written by docs/scripts/operations.mjs from `lucem ops --json`: don't edit by hand. */}
 
 Every operation the Pipeline, the **Process** menu, the search and `lucem run` can use, by
-family. Inputs and outputs are typed (`image`, `mask`, `labels`, `table`); a
-connection between different types is refused. In a pipeline file an operation is written as
+family. Inputs and outputs are typed (`image`, `channels`, `volume`, `mask`, `labels`, `table`); a
+connection between different types is refused, except a stack into an image operation, which runs
+on every plane (see [The pipeline](/lucem/learn/concepts/pipeline/#stacks-and-axes)). In a pipeline file an operation is written as
 `{"op": "<name>", …parameters}`.
 
 ## Filter
@@ -18,19 +19,27 @@ connection between different types is refused. In a pipeline file an operation i
 |---|---|---|---|
 | **Gaussian blur** `gaussian_blur` | Gaussian smoothing. | `image` → `image` | `sigma` 2 |
 | **Median** `median` | Median in a disk of `radius` px. | `image` → `image` | `radius` 2 |
-| **Unsharp mask** `unsharp_mask` | Sharpening: `x + amount · (x − blur(x))`. | `image` → `image` | `amount` 1, `sigma` 2 |
-| **Difference of Gaussians** `difference_of_gaussians` | Band-pass: `blur(low) − blur(high)` (blob enhancement). | `image` → `image` | `high_sigma` 4, `low_sigma` 1 |
+| **Unsharp mask** `unsharp_mask` | Sharpening: `x + amount · (x − blur(x))`. | `image` → `image` | `sigma` 2, `amount` 1 |
+| **Difference of Gaussians** `difference_of_gaussians` | Band-pass: `blur(low) − blur(high)` (blob enhancement). | `image` → `image` | `low_sigma` 1, `high_sigma` 4 |
 | **Sobel** `sobel` | Gradient magnitude. | `image` → `image` | — |
 | **Laplace** `laplace` | Second derivative (edges, spots). | `image` → `image` | — |
+| **Frangi ridges** `frangi` | Frangi multi-scale vessel / neurite ridge filter. | `image` → `image` | `sigma_min` 1, `sigma_max` 5, `black_ridges` false |
+| **Sato ridges** `sato` | Sato multi-scale tubular structure filter. | `image` → `image` | `sigma_min` 1, `sigma_max` 5, `black_ridges` false |
 
 ## Intensity
 
 | Operation | Does | In → out | Parameters (default) |
 |---|---|---|---|
-| **Gamma** `gamma` | `gain · x^gamma` (values in 0–1). | `image` → `image` | `gain` 1, `gamma` 0.7 |
-| **Rescale** `rescale` | Maps `[min, max]` to `[0, 1]`, clipped. | `image` → `image` | `max` 0.25, `min` 0 |
+| **Gamma** `gamma` | `gain · x^gamma` (values in 0–1). | `image` → `image` | `gamma` 0.7, `gain` 1 |
+| **Rescale** `rescale` | Maps `[min, max]` to `[0, 1]`, clipped. | `image` → `image` | `min` 0, `max` 0.25 |
+| **Invert** `invert` | Inverts intensities (`1 − x`, fused pointwise). | `image` → `image` | — |
+| **Log contrast** `log_contrast` | Logarithmic contrast adjustment (`gain · log2(1 + x)`). | `image` → `image` | `gain` 1 |
+| **Sigmoid contrast** `sigmoid_contrast` | Sigmoid contrast curve (`1 / (1 + exp(gain · (cutoff − x)))`). | `image` → `image` | `cutoff` 0.5, `gain` 10 |
 | **CLAHE** `clahe` | Contrast-limited adaptive histogram equalization. | `image` → `image` | `clip_limit` 0.01, `tiles` 8 |
 | **Combine** `combine` | `a · A + b · B`. | A: `image` + B: `image` → `image` | `a` 1, `b` -1 |
+| **Channel ratio** `channel_ratio` | Pixelwise ratio `A / (B + eps)`. | A: `image` + B: `image` → `image` | `eps` 0.01 |
+| **Normalized diff** `normalized_diff` | Normalized difference `(A − B) / (A + B + eps)`. | A: `image` + B: `image` → `image` | `eps` 0.01 |
+| **Channel product** `channel_product` | Pixelwise product `A · B`. | A: `image` + B: `image` → `image` | — |
 | **Mask image** `mask_image` | The image where the mask is on, 0 elsewhere. | image: `image` + mask: `mask` → `image` | — |
 
 ## Restore
@@ -38,8 +47,10 @@ connection between different types is refused. In a pipeline file an operation i
 | Operation | Does | In → out | Parameters (default) |
 |---|---|---|---|
 | **Rolling ball** `rolling_ball` | Subtracts the rolling-ball background. | `image` → `image` | `radius` 25 |
-| **TV denoise** `tv_denoise` | Total-variation denoising. | `image` → `image` | `iterations` 50, `weight` 0.1 |
+| **TV denoise** `tv_denoise` | Total-variation denoising. | `image` → `image` | `weight` 0.1, `iterations` 50 |
+| **Bilateral denoise** `bilateral` | Edge-preserving bilateral denoising. | `image` → `image` | `sigma_spatial` 2, `sigma_color` 0.1 |
 | **White top-hat** `white_tophat` | Bright details smaller than the disk (background removal). | `image` → `image` | `radius` 8 |
+| **Black top-hat** `black_tophat` | Dark details smaller than the disk. | `image` → `image` | `radius` 8 |
 | **Morph. gradient** `morph_gradient` | Dilation − erosion (outlines). | `image` → `image` | `radius` 2 |
 
 ## Threshold
@@ -47,6 +58,11 @@ connection between different types is refused. In a pipeline file an operation i
 | Operation | Does | In → out | Parameters (default) |
 |---|---|---|---|
 | **Otsu threshold** `otsu_threshold` | Pixels above the Otsu threshold. | `image` → `mask` | `bins` 256 |
+| **Li threshold** `li_threshold` | Pixels above the Li minimum cross-entropy threshold. | `image` → `mask` | `bins` 256 |
+| **Triangle threshold** `triangle_threshold` | Pixels above the Triangle threshold (good for sparse fluorescence). | `image` → `mask` | `bins` 256 |
+| **Sauvola local threshold** `sauvola_threshold` | Local adaptive Sauvola threshold. | `image` → `mask` | `window_size` 15, `k` 0.2 |
+| **Niblack local threshold** `niblack_threshold` | Local adaptive Niblack threshold. | `image` → `mask` | `window_size` 15, `k` 0.2 |
+| **Hysteresis threshold** `hysteresis_threshold` | Dual-threshold connected hysteresis binarization. | `image` → `mask` | `low` 0.1, `high` 0.3 |
 | **Threshold** `threshold` | Pixels at or above `value`. | `image` → `mask` | `value` 0.1 |
 | **Canny edges** `canny` | Edges as a mask. | `image` → `mask` | `sigma` 1.5 |
 
@@ -58,7 +74,11 @@ connection between different types is refused. In a pipeline file an operation i
 | **Close** `close` | Mask closing (fills gaps). | `mask` → `mask` | `radius` 2 |
 | **Erode** `erode` |  | `mask` → `mask` | `radius` 1 |
 | **Dilate** `dilate` |  | `mask` → `mask` | `radius` 1 |
+| **Fill holes** `fill_holes` | Fills all enclosed background holes in a mask. | `mask` → `mask` | — |
+| **Remove small holes** `remove_small_holes` | Fills enclosed background holes smaller than `max_size` px. | `mask` → `mask` | `max_size` 64 |
 | **Remove small** `remove_small` | Drops objects smaller than `min_size` px. | `mask` → `mask` | `min_size` 30 |
+| **Skeletonize** `skeletonize` | Reduces foreground objects to 1-px skeletons. | `mask` → `mask` | — |
+| **Distance transform** `distance_transform` | Euclidean distance transform from background (`Mask → Image`). | `mask` → `image` | — |
 | **Mask union** `mask_union` | On where A or B is on. | A: `mask` + B: `mask` → `mask` | — |
 | **Mask intersect** `mask_intersect` | On where A and B are on. | A: `mask` + B: `mask` → `mask` | — |
 | **Mask subtract** `mask_subtract` | On where A is on and B is off. | A: `mask` + B: `mask` → `mask` | — |
@@ -70,10 +90,26 @@ connection between different types is refused. In a pipeline file an operation i
 |---|---|---|---|
 | **Label objects** `label` | Connected objects of a mask, numbered. | `mask` → `labels` | — |
 | **Watershed** `watershed` | Grows the marker labels over the relief image (splits touching objects). | relief: `image` + markers: `labels` → `labels` | `compactness` 0 |
+| **Expand labels** `expand_labels` | Dilates labels into background by up to `distance` px without overlapping. | `labels` → `labels` | `distance` 5 |
+| **Clear border** `clear_border` | Removes labeled objects touching the outer `buffer_size` px border. | `labels` → `labels` | `buffer_size` 1 |
+| **Find boundaries** `find_boundaries` | Boundary pixels between distinct labels (`Labels → Mask`). | `labels` → `mask` | — |
 
 ## Measure
 
 | Operation | Does | In → out | Parameters (default) |
 |---|---|---|---|
 | **Measure** `measure` | One row per labelled object: area, shape, intensity. | labels: `labels` + intensity: `image` → `table` | — |
+
+## Axes
+
+| Operation | Does | In → out | Parameters (default) |
+|---|---|---|---|
+| **Split channel** `split_channel` | One channel of a channel stack (`Channels → Image`), counted from 0. | `channels` → `image` | `index` 0 |
+| **Merge to RGB** `merge_rgb` | Three images as the red, green and blue channels of one image (`Image ×3 → Channels`). | red: `image` + green: `image` + blue: `image` → `channels` | — |
+| **Luminance** `luminance` | A channel stack's brightness (`Channels → Image`): Rec. 709 weights for three channels,
+else their mean. | `channels` → `image` | — |
+| **Z project** `z_project` | A volume flattened along z (`Volume → Image`). | `volume` → `image` | `method` "max" |
+| **Slice** `slice` | One plane of a volume (`Volume → Image`), counted from 0. | `volume` → `image` | `index` 0 |
+| **As volume** `as_volume` | A channel stack read as planes along z (`Channels → Volume`). | `channels` → `volume` | — |
+| **As channels** `as_channels` | A volume read as a channel stack (`Volume → Channels`). | `volume` → `channels` | — |
 

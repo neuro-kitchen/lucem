@@ -98,7 +98,7 @@ fn ms(t: Instant) -> f64 {
 
 fn value_bytes(v: &Value) -> usize {
     match v {
-        Value::Image(a) => a.len() * size_of::<f32>(),
+        Value::Image(a) | Value::Channels(a) | Value::Volume(a) => a.len() * size_of::<f32>(),
         Value::Mask(a) | Value::Labels(a) => a.len() * size_of::<u32>(),
         Value::Table(rows) => rows.len() * 128,
     }
@@ -572,6 +572,15 @@ pub fn crop_and_download(
     let right = rw.checked_sub(ox + vw).ok_or_else(|| format!("crop x1 ({}) exceeds region width {rw}", ox + vw))?;
     let bottom = rh.checked_sub(oy + vh).ok_or_else(|| format!("crop y1 ({}) exceeds region height {rh}", oy + vh))?;
     let no_crop = ox == 0 && oy == 0 && right == 0 && bottom == 0;
+    // A stack is shown by its first plane
+    let first;
+    let value = match value.first_plane(client)? {
+        Some(p) => {
+            first = p;
+            &first
+        }
+        None => value,
+    };
     let pixels = match value {
         Value::Image(a) => {
             if no_crop {
@@ -593,6 +602,7 @@ pub fn crop_and_download(
             raw.into_iter().map(|v| v as f32).collect()
         }
         Value::Table(_) => return Err("a table is not a raster".into()),
+        Value::Channels(_) | Value::Volume(_) => unreachable!("a stack is shown by its first plane"),
     };
     Ok((pixels, ms(t)))
 }
@@ -617,6 +627,15 @@ pub async fn crop_and_download_async(
     let right = rw.checked_sub(ox + vw).ok_or_else(|| format!("crop x1 ({}) exceeds region width {rw}", ox + vw))?;
     let bottom = rh.checked_sub(oy + vh).ok_or_else(|| format!("crop y1 ({}) exceeds region height {rh}", oy + vh))?;
     let no_crop = ox == 0 && oy == 0 && right == 0 && bottom == 0;
+    // A stack is shown by its first plane
+    let first;
+    let value = match value.first_plane(client)? {
+        Some(p) => {
+            first = p;
+            &first
+        }
+        None => value,
+    };
     let pixels = match value {
         Value::Image(a) => {
             if no_crop {
@@ -638,6 +657,7 @@ pub async fn crop_and_download_async(
             raw.into_iter().map(|v| v as f32).collect()
         }
         Value::Table(_) => return Err("a table is not a raster".into()),
+        Value::Channels(_) | Value::Volume(_) => unreachable!("a stack is shown by its first plane"),
     };
     Ok((pixels, ms(t)))
 }

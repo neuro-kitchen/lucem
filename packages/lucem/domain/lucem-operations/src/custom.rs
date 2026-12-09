@@ -400,7 +400,7 @@ pub fn run_spec(
         let block = group[0].block;
         let mut arrays = std::collections::HashMap::new();
         for g in group.drain(..) {
-            let (lo, hi) = if spec.normalize { py.channels[g.channel].range } else { (0.0, 1.0) };
+            let (lo, hi) = if spec.normalize { py.ops_range(g.channel) } else { (0.0, 1.0) };
             let span = (hi - lo).abs().max(1e-12);
             let channel = g.channel;
             let raw = upload(client, g)?;
@@ -466,6 +466,9 @@ impl Sink {
         if matches!(self, Sink::Unset) {
             let names = vec![spec.target.clone()];
             *self = match &value {
+                Value::Channels(_) | Value::Volume(_) => {
+                    return Err(RunError::Function("stacks (channels, volumes) are not written yet: add Z project, Slice or Split channel before the output".into()));
+                }
                 Value::Image(_) => {
                     Sink::Image(ZarrWriter::create::<f32>(output, options.writer_options(py, names, grid, shape))?)
                 }

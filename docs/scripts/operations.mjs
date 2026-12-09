@@ -21,8 +21,9 @@ sidebar:
 {/* Written by docs/scripts/operations.mjs from \`lucem ops --json\`: don't edit by hand. */}
 
 Every operation the Pipeline, the **Process** menu, the search and \`lucem run\` can use, by
-family. Inputs and outputs are typed (${['image', 'mask', 'labels', 'table'].map(port).join(', ')}); a
-connection between different types is refused. In a pipeline file an operation is written as
+family. Inputs and outputs are typed (${['image', 'channels', 'volume', 'mask', 'labels', 'table'].map(port).join(', ')}); a
+connection between different types is refused, except a stack into an image operation, which runs
+on every plane (see [The pipeline](/lucem/learn/concepts/pipeline/#stacks-and-axes)). In a pipeline file an operation is written as
 \`{"op": "<name>", …parameters}\`.
 
 `;

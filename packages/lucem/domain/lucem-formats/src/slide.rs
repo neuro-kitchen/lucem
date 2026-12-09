@@ -185,6 +185,7 @@ impl Slide {
         if !self.sinks.contains_key(name) {
             let tile = self.options.tile.max(1);
             let sink = match ty {
+                PortType::Channels | PortType::Volume => return Err(io("stacks (channels, volumes) are not written yet: add Z project, Slice or Split channel before the output")),
                 PortType::Image => Sink::Image(
                     ZarrWriter::create::<f32>(self.path(name, "ome.zarr")?, self.writer_options(name)).map_err(io)?,
                 ),
@@ -246,7 +247,7 @@ impl Domain for Slide {
             .read_region_at(self.options.level, channel, r.start[0], r.start[2], r.start[1], r.size[2], r.size[1])
             .map_err(io)?;
         let data = if self.options.normalize {
-            let (lo, hi) = self.pyramid.channels[channel].range;
+            let (lo, hi) = self.pyramid.ops_range(channel);
             let span = (hi - lo).abs().max(1e-12);
             data.into_iter().map(|v| (v - lo) / span).collect()
         } else {
@@ -271,8 +272,17 @@ impl Domain for Slide {
         let crop_u = |a: DeviceArray<u32>| {
             if whole { Ok(a) } else { lucem_ops::intensity::convert::crop(&self.client, &a, &widths).map_err(io) }
         };
+        let channels = matches!(data, Value::Channels(_));
         Ok(match data {
             Value::Image(a) => Value::Image(crop_f(a)?),
+            // Every plane cropped alike
+            Value::Channels(a) | Value::Volume(a) if !whole => {
+                let mut w3 = vec![(0, 0)];
+                w3.extend(widths.iter().copied());
+                let c = lucem_ops::intensity::convert::crop(&self.client, &a, &w3).map_err(io)?;
+                if channels { Value::Channels(c) } else { Value::Volume(c) }
+            }
+            v @ (Value::Channels(_) | Value::Volume(_)) => v,
             Value::Mask(a) => Value::Mask(crop_u(a)?),
             Value::Labels(a) => Value::Labels(crop_u(a)?),
             // An object belongs to the piece owning its centroid, so it is counted once

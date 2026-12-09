@@ -183,6 +183,7 @@ impl Command {
             C::SetChannel { display, .. } => format!("Display {}", display.label),
             C::AddNode { kind, .. } => match kind {
                 NodeKind::Source { .. } => "Add source".into(),
+                NodeKind::Stack { .. } => "Add stack source".into(),
                 NodeKind::Annotations { .. } => "Add annotations source".into(),
                 NodeKind::Op { op, .. } => format!("Add {}", op.title()),
                 NodeKind::View { .. } => "Add view".into(),
@@ -678,6 +679,13 @@ fn check_kind(doc: &ProjectDoc, kind: &NodeKind) -> Result<(), CommandError> {
             }
             Ok(())
         }
+        NodeKind::Stack { image: i, axis, channel } => {
+            let n = image(doc, i)?.channels.len();
+            if *axis == crate::graph::StackAxis::Z && n > 0 && *channel >= n {
+                return Err(invalid(format!("{i} has {n} channel(s)")));
+            }
+            Ok(())
+        }
         NodeKind::Annotations { image: i, .. } => image(doc, i).map(|_| ()),
         NodeKind::Op { op, .. } => op.validate().map_err(invalid),
         NodeKind::View { .. } => Ok(()),
@@ -719,6 +727,7 @@ fn check_annotation(doc: &ProjectDoc, a: &Annotation) -> Result<(), CommandError
 fn base_id(kind: &NodeKind) -> String {
     match kind {
         NodeKind::Source { .. } => "source".into(),
+        NodeKind::Stack { .. } => "stack".into(),
         NodeKind::Annotations { .. } => "annotations".into(),
         NodeKind::Op { op, .. } => op.tag().into(),
         NodeKind::View { .. } => "view".into(),

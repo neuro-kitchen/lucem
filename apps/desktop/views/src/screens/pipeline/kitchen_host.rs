@@ -162,6 +162,22 @@ impl PipelineHost for LucemPipeline {
                 ty: PortType::Image.contract(),
             })
             .collect();
+        // Stacks: every channel at once, each channel's planes along z
+        use crate::domain::graph::StackAxis;
+        if img.channels.len() > 1 {
+            out.push(SourceOption {
+                name: convert::stack_source(&img.id, StackAxis::Channels, 0),
+                title: "All channels (a stack)".into(),
+                ty: PortType::Channels.contract(),
+            });
+        }
+        for (c, ch) in img.channels.iter().enumerate() {
+            out.push(SourceOption {
+                name: convert::stack_source(&img.id, StackAxis::Z, c),
+                title: format!("Z-stack of {}", ch.label).into(),
+                ty: PortType::Volume.contract(),
+            });
+        }
         out.push(SourceOption {
             name: convert::annotations_source(&img.id, None),
             title: "Annotations (every region and stroke)".into(),
@@ -204,6 +220,18 @@ impl PipelineHost for LucemPipeline {
                     img.channels.get(channel).map_or_else(|| format!("channel {channel}"), |c| c.label.clone())
                 )
                 .into()
+            }
+            NodeKind::Stack { image, axis, channel } => {
+                let img = s.doc.image(&image)?;
+                match axis {
+                    crate::domain::graph::StackAxis::Channels => format!("{} · all channels", img.name).into(),
+                    crate::domain::graph::StackAxis::Z => format!(
+                        "{} · z-stack of {}",
+                        img.name,
+                        img.channels.get(channel).map_or_else(|| format!("channel {channel}"), |c| c.label.clone())
+                    )
+                    .into(),
+                }
             }
             NodeKind::Annotations { image, class } => {
                 let img = s.doc.image(&image)?;
