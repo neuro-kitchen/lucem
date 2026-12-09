@@ -124,8 +124,12 @@ struct Viewer {
     display_docs: Vec<ChannelDoc>,
     requested: Vec<TileKey>,
     requested_rev: u64,
-    /// When the display last changed (while it is recent, coarse tiles of the new look first).
+    /// When a run of display changes (a slider dragged) last moved: while it is recent, coarse tiles
+    /// of the new look first. A single change (a channel turned on, a step added) is not a run: the
+    /// sharp tiles stay until the new ones come, so nothing flickers.
     display_changed: Option<web_time::Instant>,
+    /// When the display last changed at all (two changes within [`SETTLE`] make a run).
+    last_display_change: Option<web_time::Instant>,
     /// When the image opened, until its first tile is shown (`LUCEM_PREVIEW_TIMING` prints the gap).
     opened: Option<web_time::Instant>,
     /// Finished tiles not uploaded yet (at most [`UPLOADS_PER_FRAME`] a frame).

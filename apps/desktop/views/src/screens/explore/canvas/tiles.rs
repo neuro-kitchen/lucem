@@ -99,11 +99,16 @@ impl ImageCanvas {
         // When `show_results` is off (e.g. while holding "Hold to compare"), draw the raw channels
         // directly so the original image is visible instead of black!
         let ov = self.overlays.unwrap_or_else(|| s.tool.overlays());
+        // With the compare curtain, raw stays under it: the left side shows it, the result covers
+        // only the right side
         if ov.results
+            && self.curtain.is_none()
             && let Some(id) = &active
         {
-            for c in s.processed_channels(id).keys() {
-                if let Some(d) = docs.get_mut(*c) {
+            // Raw until its result has come: a step just added does not blank the channel
+            for (c, view) in s.processed_channels(id) {
+                let ready = s.results.get(&view).is_some_and(|r| &r.image == id && r.layer.is_some());
+                if ready && let Some(d) = docs.get_mut(c) {
                     d.visible = false;
                 }
             }
@@ -145,6 +150,7 @@ impl ImageCanvas {
                         requested: Vec::new(),
                         requested_rev: u64::MAX,
                         display_changed: None,
+                        last_display_change: None,
                         opened: Some(web_time::Instant::now()),
                         pending: Default::default(),
                         _pump: pump,
@@ -158,7 +164,10 @@ impl ImageCanvas {
                 if v.display_docs != docs {
                     // A first display (the image just opened) is not a change being dragged
                     if !v.display_docs.is_empty() {
-                        v.display_changed = Some(web_time::Instant::now());
+                        let now = web_time::Instant::now();
+                        let run = v.last_display_change.is_some_and(|t| now.duration_since(t) < SETTLE);
+                        v.display_changed = run.then_some(now);
+                        v.last_display_change = Some(now);
                     }
                     v.display_docs = docs.clone();
                     v.rev += 1;
@@ -207,7 +216,11 @@ impl ImageCanvas {
                         if let Some(t0) = v.opened.take()
                             && std::env::var_os("LUCEM_PREVIEW_TIMING").is_some()
                         {
-                            eprintln!("[lucem-first-paint] {}: first tile {:.1} ms after opening", v.image, t0.elapsed().as_secs_f64() * 1e3);
+                            eprintln!(
+                                "[lucem-first-paint] {}: first tile {:.1} ms after opening",
+                                v.image,
+                                t0.elapsed().as_secs_f64() * 1e3
+                            );
                         }
                         if let Some(old) = v.tiles.insert(t.key, t) {
                             self.drops.push(old.image);
