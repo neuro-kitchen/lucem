@@ -7701,15 +7701,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kitchen-compute"
-version = "0.0.2"
-source = "git+https://github.com/neuro-kitchen/kitchen-compute?tag=v0.0.2#f034720d1a457c068dce81cb22e7a82351c17816"
-dependencies = [
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "kitchen-contract"
 version = "0.0.15"
 dependencies = [
@@ -7780,7 +7771,7 @@ version = "0.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a99d226c4364009227e843795d0ae2269116c4193bfc5f0ffcedfcd787d36084"
 dependencies = [
- "kitchen-compute 0.0.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "kitchen-compute",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -7788,9 +7779,10 @@ dependencies = [
 [[package]]
 name = "kitchen-math"
 version = "0.0.2"
-source = "git+https://github.com/neuro-kitchen/kitchen-math?branch=versions%2Fv0.0.2#cfbe7fdf5787e0159409b9f3e494ebbbe5cf639d"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7aab300f26cf0afdb4b318b2bd94c84d2de769d217c716aabdb51a3eddeb2355"
 dependencies = [
- "kitchen-compute 0.0.2 (git+https://github.com/neuro-kitchen/kitchen-compute?tag=v0.0.2)",
+ "kitchen-compute",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -8639,7 +8631,7 @@ name = "lucem-core"
 version = "0.0.6"
 dependencies = [
  "cubecl",
- "kitchen-compute 0.0.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "kitchen-compute",
  "num-traits",
  "serde",
  "thiserror 2.0.21",
