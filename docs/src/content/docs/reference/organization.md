@@ -19,7 +19,7 @@ place.
 | `packages/lucem/domain/lucem-data` | `lucem-data` | | What flows on a pipeline's edges (images, masks, labels, tables) and the labels' stitching |
 | `packages/lucem/domain/lucem-formats` | `lucem-formats` | | A slide walked by kitchen's engine in tiles; values handed to scripts |
 | `packages/lucem/domain/lucem-operations` | `lucem-operations` | | lucem's operations, described to kitchen's contract |
-| `packages/hub/lib/lucem-hub` | `lucem-hub` | | Verified downloads and the local cache of model weights (on kitchen-downloads) |
+| `packages/hub/lib/lucem-hub` | `lucem-hub` | crates.io | Verified downloads and the local cache of model weights (on kitchen-downloads) |
 | `packages/models/lib/lucem-ml` | `lucem-ml` | crates.io | The contract of the model programs: manifests, protocol, discovery, client |
 | `packages/models/families/*` | `lucem-model-*` | | One crate per model family (SAM, StarDist, InstanSeg), each under its upstream's licence |
 | `packages/models/domain/lucem-model-cli` | `lucem-model-cli` | | The one main of the model programs |

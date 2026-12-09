@@ -7,7 +7,7 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = true
+publish = false
 
 [dependencies]
 geo.workspace = true
