@@ -103,42 +103,42 @@ gpui-kit = { version = "0.13.0", features = ["syntect"] }
 # global, one contract): kitchen's signed tag; while v0.0.16 is made, its branch (kitchen-plot
 # is not in the v0.0.15 tag).
 # cargo vb | vt | vc (xtask only, never published)
-kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
-kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
-kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # The shared Pipeline and Code workspaces: lucem gives its ops, sources and runs (PipelineHost)
-kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
-kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # The runtime (kitchen's architecture): the engine that walks a pipeline over the domain's data,
 # with the contract's types, ops and pipelines (re-exported). kitchen-engine is not on crates.io:
 # the domain/ crates take kitchen from its tag, and so does every other crate (one source, one
 # contract)
-kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # kitchen's runtime (not on crates.io): the contract, the client and its in-process runtime, the
 # store, script ops, the server and its network layer
-kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
-kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
-kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
-kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
-kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # The threads data work is split over (rayon, or web workers in a page built with threads)
-kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
-kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # The runtime API from a browser page (WebTransport or Connect; the page's own engine worker)
-kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
-kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # Verified downloads and their cache, shared by the neuro-kitchen apps (lucem-hub is lucem's part)
-kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
 # tuning; decision 0018). From crates.io, as dsp-kitchen v0.0.15.
 kitchen-compute = { version = "0.0.2", default-features = false }
 # Tables: kitchen-dataframe (Arrow) on every target, and kitchen-table (GPUI surface)
-kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", default-features = false }
-kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16" }
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", default-features = false }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
 # Live plots (Analyze's charts), upstream in kitchen
-kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # The dock's shared parts (a tab's grouped kind menu, its close button)
-kitchen-views = { git = "https://github.com/neuro-kitchen/kitchen", branch = "versions/v0.0.16", version = "0.0.16" }
+kitchen-views = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 arrow = { version = "60.2.0", default-features = false }
 # Parquet files written with Arrow (GeoParquet objects): the version kitchen-table builds
 parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
