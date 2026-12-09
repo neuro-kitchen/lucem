@@ -173,7 +173,9 @@ impl Op {
                     frangi(
                         client,
                         image(0)?,
-                        &RidgeFilter { sigmas, black_ridges: *black_ridges, ..RidgeFilter::default() },
+                        // γ (structureness) is scikit-image's 15 for 0–255 images; channels reach the
+                        // ops in 0–1, where 15 suppresses every ridge: 15 / 255 here
+                        &RidgeFilter { sigmas, black_ridges: *black_ridges, gamma: 15.0 / 255.0, ..RidgeFilter::default() },
                     )
                     .map_err(e)?,
                 )
@@ -216,8 +218,8 @@ impl Op {
             ),
             Op::RollingBall { radius } => {
                 let a = image(0)?;
-                let bg =
-                    rolling_ball(client, a, &RollingBall { radius: *radius, ..RollingBall::default() }).map_err(e)?;
+                // Channels reach the ops in 0–1: the ball's height follows that range
+                let bg = rolling_ball(client, a, &RollingBall::for_unit_range(*radius, a.ndim())).map_err(e)?;
                 let out = DeviceArray::<f32>::empty(client, a.shape().clone()).map_err(|err| err.to_string())?;
                 elementwise::linear_combination_into(client, a, &bg, &out, 1.0, -1.0, 0.0).map_err(e)?;
                 Value::Image(out)

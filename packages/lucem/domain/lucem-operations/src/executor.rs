@@ -109,7 +109,8 @@ impl PipelineExecutor {
                 }
                 ModifierKind::RollingBallBackground => {
                     let radius = node.primary_param.clamp(1.0, 64.0);
-                    let bg = rolling_ball(client, &current, &RollingBall { radius, ..RollingBall::default() })?;
+                    // In 0–1 (clipped there below): the ball's height follows that range
+                    let bg = rolling_ball(client, &current, &RollingBall::for_unit_range(radius, current.ndim()))?;
                     // Subtract rolling-ball background from current
                     let sub = DeviceArray::<f32>::empty(client, current.shape().clone())?;
                     elementwise::linear_combination_into(client, &current, &bg, &sub, 1.0, -1.0, 0.0)?;

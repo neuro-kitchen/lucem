@@ -85,6 +85,19 @@ pub struct RollingBall {
     pub mode: PadMode,
 }
 
+impl RollingBall {
+    /// A ball of `radius` pixels for intensities in 0–1 (lucem's normalized channels), as ImageJ's
+    /// rolling ball on 8-bit data: `radius` grey levels of 255 tall, so `radius / 255` here.
+    ///
+    /// [`ball_kernel`]'s height is in pixels (scikit-image: the intensities must be on the
+    /// radius's scale): on 0–1 data its curve outclimbs every nucleus, the ball fits under
+    /// everything, and the background equals the image (image − background is 0 everywhere).
+    pub fn for_unit_range(radius: f64, ndim: usize) -> Self {
+        let side = 2 * radius.max(0.0).floor() as usize + 1;
+        Self { radius, kernel: Some(ellipsoid_kernel(&vec![side; ndim.max(1)], radius / 255.0)), mode: PadMode::Nearest }
+    }
+}
+
 impl Default for RollingBall {
     fn default() -> Self {
         Self { radius: 25.0, kernel: None, mode: PadMode::Nearest }
