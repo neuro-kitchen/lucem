@@ -22,7 +22,7 @@ image = np.clip(image, 0.0, 1.0)
 # %%
 denoised = lucem.ops.gaussian_blur(image, sigma=1.5)
 mask = lucem.ops.otsu_threshold(denoised)
-labels = lucem.ops.connected_components(mask)
+labels = lucem.ops.label(mask)
 
 n_objects = int(labels.max())
 print(f"expected {len(centers)} nuclei, found {n_objects}")

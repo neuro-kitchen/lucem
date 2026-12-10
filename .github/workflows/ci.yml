@@ -78,11 +78,11 @@ jobs:
           code=$(echo "$files" | grep -vE '\.md$' || true)
           rust=false
           python=false
-          if echo "$code" | grep -qE '^(crates|engine|serve|histology|hub|app|models|plugins)/|^bindings/python/lucem-py|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
+          if echo "$code" | grep -qE '^(packages|apps|tools|xtask)/|^Cargo\.(toml|lock)$|^rust-toolchain|^\.github/workflows/ci\.yml$'; then
             rust=true
             python=true
           fi
-          if echo "$code" | grep -qE '^bindings/python/|^pyproject\.toml$|^uv\.lock$'; then
+          if echo "$code" | grep -qE '^packages/python/|^pyproject\.toml$|^uv\.lock$'; then
             python=true
           fi
           echo "rust=$rust python=$python"
@@ -109,6 +109,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+          components: rustfmt
       - name: Link with mold (faster than the default linker)
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       # ~/.local/share/tracel: the LLVM bundle the CPU runtime downloads at build time.
@@ -125,9 +126,13 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
-      # Not --all-targets: the benchmarks in crates/lucem-ops/tests do not compile against the current API
+      # Every crate in its layer, dependencies pointing down only (lucem.toml); reads the manifests
+      - name: Layers
+        run: cargo run --quiet -p xtask -- check-layers
+      - name: Formatted (rustfmt.toml)
+        run: cargo fmt --all --check
       - name: Check the workspace
-        run: cargo check --workspace
+        run: cargo check --workspace --all-targets
       - name: Unit tests
         if: needs.changes.outputs.full == 'true'
         run: cargo test --workspace --exclude lucem-app --exclude lucem-py --lib
@@ -153,4 +158,4 @@ jobs:
       - name: Development environment and package
         run: uv sync
       - name: Tests
-        run: uv run python -m pytest bindings/python/tests -q
+        run: uv run python -m pytest packages/python/tests -q

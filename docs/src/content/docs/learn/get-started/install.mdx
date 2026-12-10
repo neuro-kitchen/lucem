@@ -1,44 +1,55 @@
 ---
 title: Install
-description: Install lucem with uv/Python, build the CLI and app from source, or check your GPU runtime.
+description: Install lucem from PyPI or crates.io, open it in a browser, build the command line, add model plugins, check your GPU.
 sidebar:
   order: 1
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
+| You want | Install |
+|---|---|
+| The desktop app | `pip install "lucem[app]"`, then `lucem app` |
+| The app in a browser, nothing installed | [the viewer](/lucem/viewer/) |
+| The app in a browser, served from your computer | `pip install "lucem[web]"`, then `lucem web --open` |
+| Python | `pip install lucem`; `lucem[hist]` adds histology; `lucem[all]` adds the app and the web app |
+| The full command line (pipelines, histology batches, the server, MCP) | `cargo install --git https://github.com/neuro-kitchen/lucem --tag v0.0.7 lucem-cli` |
+| A server in a container | `ghcr.io/neuro-kitchen/lucem:0.0.7` ([Deploy](/lucem/deploy/)) |
+| The Rust crates | `cargo add lucem@0.0.7` |
+
+Wheels are for CPython 3.12+ on Linux x86_64, Windows x64 and macOS arm64 (no CUDA on macOS).
+
 <Tabs syncKey="language">
   <TabItem label="Python">
     ```sh
-    uv add lucem                     # Core GPU ops, OME-Zarr I/O, @lucem.op
-    uv add "lucem[web]"              # + Browser WASM workstation (`lucem web`)
-    uv add "lucem[app]"              # + Native desktop workstation (`lucem app`)
-    uv add "lucem[hist,stardist]"    # + Histology + StarDist model plugin
-    uv add "lucem[ml]"               # + StarDist + SAM + InstanSeg plugins
+    uv add lucem                     # GPU ops, OME-Zarr I/O, your own functions over large images
+    uv add "lucem[hist]"             # + histology (lucem.hist)
+    uv add "lucem[app]"              # + the desktop app: `lucem app`
+    uv add "lucem[web]"              # + the web app: `lucem web`
     ```
   </TabItem>
   <TabItem label="Command line">
     ```sh
-    git clone https://github.com/neuro-kitchen/lucem
-    cd lucem
-    cargo build --release -p lucem-cli     # `lucem` CLI & GPU server
-    cargo build --release -p lucem-app     # native desktop workstation
+    cargo install --git https://github.com/neuro-kitchen/lucem --tag v0.0.7 lucem-cli   # `lucem`
+    # or from a clone:
+    cargo build --release -p lucem-cli     # the command line and the server
+    cargo build --release -p lucem-app     # the desktop app
     ```
   </TabItem>
   <TabItem label="Rust">
     ```toml
     # Cargo.toml
     [dependencies]
-    lucem = "0.0.6"
-    lucem-io = "0.0.6"
-    lucem-pipeline = "0.0.6"
+    lucem = "0.0.7"          # core, ops, io, objects
+    lucem-hist = "0.0.7"     # histology
     ```
   </TabItem>
 </Tabs>
 
 ## Check your GPU
 
-lucem runs on CUDA (NVIDIA), Vulkan / Metal / DX12 through wgpu (any recent GPU), or CPU. It picks the first usable GPU automatically:
+lucem runs on CUDA (NVIDIA), Vulkan, Metal or DX12 through wgpu (any recent GPU), or the CPU. It
+picks the first usable one:
 
 <Tabs syncKey="language">
   <TabItem label="Command line">
@@ -56,34 +67,25 @@ lucem runs on CUDA (NVIDIA), Vulkan / Metal / DX12 through wgpu (any recent GPU)
   </TabItem>
   <TabItem label="Rust">
     ```rust
-    let target = lucem_core::ComputeTarget::from_env()?;
-    let client = target.client()?;
+    lucem::core::init();
+    let client = lucem::ComputeTarget::from_env()?.client()?;
     ```
   </TabItem>
 </Tabs>
 
-To override the runtime, set `LUCEM_RUNTIME=cuda|wgpu|cpu` or pick it in **Settings → Compute**.
+To choose the runtime, set `LUCEM_RUNTIME=cuda|wgpu|cpu`, or pick it in **Settings → Compute**.
+`lucem autotune` tunes this device once.
 
 ## Model plugins
 
-Models run as separate programs (`lucem-ml-*`), so their runtimes and licences stay out of core lucem:
+Models run as separate programs (`lucem-ml-*`), so their runtimes and licences stay out of lucem.
+Prebuilt programs are on GitHub Releases:
 
-<Tabs syncKey="language">
-  <TabItem label="Python">
-    ```sh
-    uv add "lucem[stardist]"    # StarDist H&E and fluorescence
-    uv add "lucem[instanseg]"   # InstanSeg brightfield and fluorescence
-    uv add "lucem[sam]"         # Segment Anything 2
-    uv run lucem plugins
-    ```
-  </TabItem>
-  <TabItem label="Command line">
-    ```sh
-    cargo build --release -p lucem-ml-stardist
-    cargo build --release -p lucem-ml-instanseg
-    cargo build --release -p lucem-ml-sam
-    ```
-  </TabItem>
-</Tabs>
+```sh
+lucem plugins install all           # or stardist, instanseg, sam (the command line)
+lucem plugins                       # what is installed (the command line, or Python's `lucem plugins`)
+```
 
-Then install weights from **Settings → Models** (works in both the desktop app and `lucem serve --web`). See [Models](/lucem/models/).
+From a clone, `cargo build --release -p lucem-ml-stardist` (and `-instanseg`, `-sam`) builds them.
+Weights download, checked against their SHA-256, the first time a model runs, or from
+**Programs → Models** in the app. See [Models](/lucem/models/).

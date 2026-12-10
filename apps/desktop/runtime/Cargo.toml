@@ -1,0 +1,37 @@
+[package]
+name = "lucem-app-runtime"
+description = "The lucem app's runtime side: desktop or browser platform, compute device, images on paired servers, the page's server calls, recipes; no drawing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+lucem = { workspace = true, features = ["io"] }
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+# The model plugins' runtime and their list (the contract only: models run in their programs)
+lucem-ml.workspace = true
+lucem-operations.workspace = true
+kitchen-client.workspace = true
+kitchen-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-channel.workspace = true
+
+# A computer: every compute runtime; paired runtimes (QUIC) and their tokens
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
+kitchen-server.workspace = true
+
+# A browser page: its server (WebTransport or a WebSocket) or its own engine worker; the session
+# in the browser's storage, the server's API by fetch, downloads
+[target.'cfg(target_family = "wasm")'.dependencies]
+kitchen-web.workspace = true
+kitchen-network.workspace = true
+web-sys = { workspace = true, features = ["Window", "Storage", "Request", "RequestInit", "Response", "Headers", "Blob", "BlobPropertyBag", "Document", "Element", "HtmlAnchorElement", "Url"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true

@@ -1,55 +1,55 @@
 [workspace]
 resolver = "2"
 members = [
-    # Image-processing library
-    "crates/lucem",
-    "crates/lucem-core",
-    "crates/lucem-io",
-    "crates/lucem-ops",
-    "crates/lucem-ml",
-    # Tables (Polars data frames) for every crate: the one place that depends on Polars
-    "crates/lucem-table",
-    # Histology, the domain (stains, tissue, cells, classifiers, densities, export), with its
-    # services: what the app computes, called alike in the app and by a server for its pages
-    "histology/lucem-hist",
-    # Verified downloads of published artifacts (model weights); all network access of the models
-    "hub/lucem-hub",
-    # Models, one crate per upstream family, each under its upstream's licence (as dsp-kitchen's
-    # sorters); the app never links them: plugins/ml programs run them
-    "models/sam",
-    "models/stardist",
-    "models/instanseg",
-    # Pipeline engine
-    "engine/lucem-pipeline",
-    # The project document (images, graph, annotations, commands): what the app, the command
-    # line and an agent read and change
-    "engine/lucem-session",
-    # Serving
-    "serve/lucem-view",
-    "serve/lucem-stream",
-    # Front ends
-    "app/lucem-cli",
-    # Tools for agents (MCP): what lucem-cli serves as `lucem mcp`, and later the app
-    "app/lucem-mcp",
-    "app/lucem-app-core",
-    "app/lucem-app",
-    # The app in a browser tab (a client of `lucem serve --web`)
-    "app/lucem-app-web",
-    # The engine in a browser worker, for a page that runs alone (the docs viewer)
-    "engine/lucem-engine-web",
-    # Plugins: ml/ programs the app and the command line run (one per model family, never
-    # linked, so ONNX Runtime and model licences stay out of lucem itself)
-    "plugins/ml/lucem-ml-sam",
-    "plugins/ml/lucem-ml-stardist",
-    "plugins/ml/lucem-ml-instanseg",
-    # Bindings: lucem-py is the one extension; the binding crates register into it
-    "bindings/python/lucem-py",
-    "bindings/python/lucem-py-core",
-    "bindings/python/lucem-py-hist",
+    # packages/: libraries, lowest first (lucem.toml [layout]); never a screen or a main()
+    "packages/hub/lib/lucem-hub",
+    "packages/lucem/lib/lucem",
+    "packages/lucem/lib/lucem-core",
+    "packages/lucem/lib/lucem-ops",
+    "packages/lucem/domain/lucem-data",
+    "packages/lucem/domain/lucem-formats",
+    "packages/lucem/domain/lucem-operations",
+    "packages/lucem/domain/lucem-session",
+    # Models: the contract (lib), one crate per upstream family under its licence (families),
+    # the programs' shared main (domain)
+    "packages/models/lib/lucem-ml",
+    "packages/models/families/sam",
+    "packages/models/families/stardist",
+    "packages/models/families/instanseg",
+    "packages/models/domain/lucem-model-cli",
+    # Histology: the family's algorithms and its domain
+    "packages/histology/lib/lucem-hist",
+    "packages/histology/domain/lucem-histology",
+    # The runtime: lucem on kitchen's runtime, with histology's ops and the models; what the
+    # command line serves and the desktop runs in-process (the app's side: apps/desktop/runtime)
+    "packages/runtime/domain/lucem-runtime",
+    # Python: lucem-py is the one extension; the binding crates register into it
+    "packages/python/bindings/lucem-py",
+    "packages/python/bindings/lucem-py-core",
+    "packages/python/bindings/lucem-py-hist",
+    # apps/: the desktop (runtime → view-models → views, the binaries, the browser builds, the
+    # histology plugin), the command line (with its MCP server in cli/mcp)
+    "apps/desktop/runtime",
+    "apps/desktop/viewmodels",
+    "apps/desktop/api",
+    "apps/desktop/views",
+    "apps/desktop/app",
+    "apps/desktop/web",
+    "apps/desktop/engine-web",
+    "apps/desktop/chunk-helper",
+    "apps/desktop/plugins/histology",
+    "apps/cli",
+    "apps/cli/mcp",
+    # tools/: the model programs the app and the command line run (never linked)
+    "tools/model-sam",
+    "tools/model-stardist",
+    "tools/model-instanseg",
+    # The layout check and the one build (cargo xtask)
+    "xtask",
 ]
 
 [workspace.package]
-version = "0.0.6"
+version = "0.0.7"
 edition = "2024"
 rust-version = "1.95"   # burn 0.22 minimum
 authors = ["jesusdpa1"]
@@ -58,26 +58,35 @@ repository = "https://github.com/neuro-kitchen/lucem"
 
 [workspace.dependencies]
 # Workspace crates
-lucem-core = { path = "crates/lucem-core", version = "0.0.6", default-features = false }
-lucem-io = { path = "crates/lucem-io", version = "0.0.6" }
-lucem-ops = { path = "crates/lucem-ops", version = "0.0.6", default-features = false }
-lucem-ml = { path = "crates/lucem-ml", version = "0.0.6" }
-lucem-hist = { path = "histology/lucem-hist", version = "0.0.6", default-features = false }
-lucem-session = { path = "engine/lucem-session", version = "0.0.6" }
-lucem-table = { path = "crates/lucem-table", version = "0.0.6", default-features = false }
-lucem-pipeline = { path = "engine/lucem-pipeline", version = "0.0.6" }
-lucem-view = { path = "serve/lucem-view", version = "0.0.6" }
+# Host statistics (percentiles); its device statistics are not used yet
+kitchen-math = { version = "0.0.1", default-features = false }
+lucem-core = { path = "packages/lucem/lib/lucem-core", version = "0.0.7", default-features = false }
+lucem = { path = "packages/lucem/lib/lucem", version = "0.0.7", default-features = false }
+lucem-ops = { path = "packages/lucem/lib/lucem-ops", version = "0.0.7", default-features = false }
+lucem-ml = { path = "packages/models/lib/lucem-ml", version = "0.0.7" }
+lucem-model-cli = { path = "packages/models/domain/lucem-model-cli" }
+lucem-hist = { path = "packages/histology/lib/lucem-hist", version = "0.0.7", default-features = false }
+lucem-session = { path = "packages/lucem/domain/lucem-session", version = "0.0.7" }
+lucem-histology = { path = "packages/histology/domain/lucem-histology", version = "0.0.7" }
+lucem-runtime = { path = "packages/runtime/domain/lucem-runtime", version = "0.0.7" }
+lucem-data = { path = "packages/lucem/domain/lucem-data", version = "0.0.7" }
+lucem-formats = { path = "packages/lucem/domain/lucem-formats", version = "0.0.7" }
+lucem-operations = { path = "packages/lucem/domain/lucem-operations", version = "0.0.7" }
 # No default features here: a browser build asks for `web`, a computer for `native` (an older
 # cargo, as cargo-deny's, refuses a member turning off defaults the workspace turned on)
-lucem-stream = { path = "serve/lucem-stream", version = "0.0.6", default-features = false }
-lucem-mcp = { path = "app/lucem-mcp" }
-lucem-app-core = { path = "app/lucem-app-core", version = "0.0.6" }
-lucem-py-core = { path = "bindings/python/lucem-py-core", default-features = false }
-lucem-py-hist = { path = "bindings/python/lucem-py-hist", default-features = false }
+lucem-mcp = { path = "apps/cli/mcp" }
+lucem-app-runtime = { path = "apps/desktop/runtime", version = "0.0.7" }
+lucem-app-viewmodels = { path = "apps/desktop/viewmodels", version = "0.0.7" }
+lucem-app-api = { path = "apps/desktop/api", version = "0.0.7" }
+lucem-app-views = { path = "apps/desktop/views", version = "0.0.7" }
+lucem-app-hist = { path = "apps/desktop/plugins/histology", version = "0.0.7" }
+lucem-py-core = { path = "packages/python/bindings/lucem-py-core", default-features = false }
+lucem-py-hist = { path = "packages/python/bindings/lucem-py-hist", default-features = false }
 
 # Latest stable versions on crates.io 2026-11-08 (cubecl 0.12 / burn 0.23 are pre-releases only);
 # add each to a crate with `<name>.workspace = true`.
-# Compute (as in dsp-kitchen)
+# CubeCL: the same version kitchen-compute pins (one copy); crates writing kernels name it for
+# the #[cube] macros' paths
 # `persistence`: autotune decisions survive the process; with the compiled-kernel cache turned on
 # in the runtime setup (neuro-kitchen/knowledge/cubecl/02-compute-layer.md), start-up drops from minutes to seconds
 cubecl = { version = "0.11.4", default-features = false, features = ["std", "stdlib", "persistence"] }
@@ -87,55 +96,69 @@ pyo3 = { version = "0.30.1" }
 numpy = "0.30.0"
 # UI: GPUI through gpui-kit (re-exports gpui, gpui-base, gpui-component); `syntect` gives pure-Rust
 # syntax highlighting on both desktop and wasm32.
-gpui-kit = { version = "0.10.0", features = ["syntect"] }
+gpui-kit = { version = "0.13.0", features = ["syntect"] }
 # The neuro-kitchen apps' shared UI (github.com/neuro-kitchen/kitchen): kitchen-ui (tokens,
 # widgets, the parameter editor, icon bundling) and kitchen-shell (the frame, the command
-# registry, menus, search, jobs, people). Both from crates.io, at the same version (one
-# `Theme` global). Working on kitchen itself: a git-ignored .cargo/config.toml with
-# [patch.crates-io]
-# kitchen-ui = { path = "../kitchen/crates/kitchen-ui" }
-# kitchen-shell = { path = "../kitchen/crates/kitchen-shell" }
-kitchen-ui = "0.0.8"
-kitchen-shell = "0.0.8"
-# The status bar's CPU and memory meters
-sysinfo = { version = "0.40.1", default-features = false, features = ["system"] }
-# Analytics & columnar data (Arrow + Polars)
-arrow = { version = "60.1.0", default-features = false }
-polars = { version = "0.55.2", default-features = false, features = ["lazy", "fmt", "parquet", "dtype-slim"] }
+# registry, menus, search). Every kitchen crate from one source and one version (one `Theme`
+# global, one contract): kitchen's signed tag; while v0.0.16 is made, its branch (kitchen-plot
+# is not in the v0.0.15 tag).
+# cargo vb | vt | vc (xtask only, never published)
+kitchen-xtask = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16" }
+kitchen-ui = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-shell = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# The shared Pipeline and Code workspaces: lucem gives its ops, sources and runs (PipelineHost)
+kitchen-pipeline = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-editor = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# The runtime (kitchen's architecture): the engine that walks a pipeline over the domain's data,
+# with the contract's types, ops and pipelines (re-exported). kitchen-engine is not on crates.io:
+# the domain/ crates take kitchen from its tag, and so does every other crate (one source, one
+# contract)
+kitchen-engine = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# kitchen's runtime (not on crates.io): the contract, the client and its in-process runtime, the
+# store, script ops, the server and its network layer
+kitchen-contract = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-client = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-store = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-scripts = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-server = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# The threads data work is split over (rayon, or web workers in a page built with threads)
+kitchen-threads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-network = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# The runtime API from a browser page (WebTransport or Connect; the page's own engine worker)
+kitchen-web = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# Verified downloads and their cache, shared by the neuro-kitchen apps (lucem-hub is lucem's part)
+kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
+# tuning; decision 0018). From crates.io, as dsp-kitchen v0.0.15.
+kitchen-compute = { version = "0.0.2", default-features = false }
+# Tables: kitchen-dataframe (Arrow) on every target, and kitchen-table (GPUI surface)
+kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16", default-features = false }
+kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# Live plots (Analyze's charts), upstream in kitchen
+kitchen-plot = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+# The dock's shared parts (a tab's grouped kind menu, its close button)
+kitchen-views = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
+arrow = { version = "60.2.0", default-features = false }
+# Parquet files written with Arrow (GeoParquet objects): the version kitchen-table builds
+parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
 # Image I/O
 image = "0.25.10"
 tiff = "0.11.3"
 # Common
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 thiserror = "2.0.21"
 # settings.toml, read and written with its comments kept
-toml_edit = "0.25.19"
+toml_edit = "0.25.21"
 num-traits = "0.2.19"
-smallvec = "1.16.5"
-# Serving: QUIC and TLS, as in dsp-kitchen
-quinn = "0.11.12"
-rcgen = "0.14.10"
-# Pairing a computer with a server by a short code
-spake2 = "0.4.0"
-hmac = "0.13.0"
-getrandom = "0.4.3"
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
-rustls-pki-types = "1.16.0"
-sha2 = "0.11.1"
-# Pages: WebTransport (HTTP/3 over QUIC, on quinn) first, a WebSocket where UDP does not get
-# through; the page's files over HTTP(S); protobuf on the wire (versions as dsp-kitchen's)
-wtransport = "0.7.2"
+smallvec = "1.16.6"
+# The pairing port of `lucem runtime --pair` (kitchen-network's pairing over QUIC); as kitchen's
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+sha2 = "0.11.3"
 prost = "0.14.6"
-prost-build = "0.14.6"
-protox = "0.10.0"
-hyper = { version = "1.12.0", features = ["http1", "server"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
-http-body-util = "0.1.5"
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std", "async-await", "async-await-macro"] }
-futures-channel = { version = "0.3.31", features = ["sink"] }
+futures-channel = { version = "0.3.34", features = ["sink"] }
 # The page (WebAssembly)
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
@@ -147,32 +170,31 @@ log = "0.4"
 # Machine learning plugins: ONNX Runtime loaded at run time (no download at build, nothing in the
 # app); HTTP for verified weight downloads (lucem-hub)
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std", "api-31", "cuda"] }
-ureq = "3.5.1"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 flate2 = "1.1.11"
-tar = "0.4.46"
-lucem-hub = { path = "hub/lucem-hub", version = "0.0.6" }
-lucem-model-sam = { path = "models/sam", version = "0.0.6" }
-lucem-model-stardist = { path = "models/stardist", version = "0.0.6", default-features = false }
-lucem-model-instanseg = { path = "models/instanseg", version = "0.0.6", default-features = false }
+lucem-hub = { path = "packages/hub/lib/lucem-hub", version = "0.0.7" }
+lucem-model-sam = { path = "packages/models/families/sam", version = "0.0.7" }
+lucem-model-stardist = { path = "packages/models/families/stardist", version = "0.0.7", default-features = false }
+lucem-model-instanseg = { path = "packages/models/families/instanseg", version = "0.0.7", default-features = false }
 # InstanSeg's published models: a bioimage.io zip holding a TorchScript archive (also a zip)
-zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 # Keras weights (HDF5) read without the C library, written as safetensors
 hdf5-reader = "0.13.0"
 # Parallel loops over host data (objects, chunks): work stealing
 rayon = "1.12.0"
 # Boolean operations on shapes (add, subtract, intersect, xor)
-geo = "0.33.1"
+geo = "0.34.0"
 safetensors = "0.8.0"
 tokio = { version = "1.54.1", features = ["full"] }
 # Model Context Protocol (agents), the official Rust SDK
-rmcp = { version = "3.9.0", default-features = false, features = ["server", "macros", "transport-io"] }
+rmcp = { version = "3.12.1", default-features = false, features = ["server", "macros", "transport-io"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 # Profiling: the app's and the server's spans in Tracy (`--features tracy`)
 tracing-tracy = "0.12.0"
 # Codecs measured on lucem's own data (`lucem bench-codecs`): zstd (C) and ruzstd (its pure-Rust
 # decoder, what a page would use), LZ4, Pcodec (numeric sequences)
-zstd = "0.14.4"
+zstd = "0.14.5"
 ruzstd = "0.9.1"
 lz4_flex = "0.14.2"
 pco = "1.1.0"
@@ -206,7 +228,7 @@ debug = "line-tables-only"
 # opt-level 0 the image viewer lags. Incremental builds stay fast.
 opt-level = 1
 
-# Dependencies fully optimized (compiled once, cached): GPUI, wgpu, CubeCL, polars, image.
+# Dependencies fully optimized (compiled once, cached): GPUI, wgpu, CubeCL, Arrow, image.
 [profile.dev.package."*"]
 opt-level = 3
 

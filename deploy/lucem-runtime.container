@@ -1,0 +1,44 @@
+# Podman Quadlet: `lucem runtime` as a systemd service (starts at boot, restarts on failure).
+# Install for your user:
+#   mkdir -p ~/.config/containers/systemd ~/lucem-data
+#   cp deploy/lucem-runtime.container ~/.config/containers/systemd/
+#   systemctl --user daemon-reload && systemctl --user start lucem-runtime
+#   loginctl enable-linger "$USER"     # keep it running after you log out
+# Logs: journalctl --user -u lucem-runtime
+
+[Unit]
+Description=lucem runtime: a folder's images and compute for paired computers and pages
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+# The image target for this machine's GPU (deploy/README.md): nvidia, mesa or cpu
+Image=localhost/lucem-runtime:nvidia
+# NVIDIA (CDI from the NVIDIA Container Toolkit); for mesa: AddDevice=/dev/dri and
+# GroupAdd=keep-groups; for cpu: neither
+AddDevice=nvidia.com/gpu=all
+# A confined container may not use GPU device files (SELinux): labelling off for this container
+# only; the hardening below stays. Alternative (root, once): setsebool -P container_use_devices on
+SecurityLabelDisable=true
+ContainerName=lucem-runtime
+PublishPort=4443:4443/udp
+PublishPort=4443:4443/tcp
+# You on the host = the container's lucem user (uid 10001), so it can write to ~/lucem-data
+UserNS=keep-id:uid=10001,gid=10001
+# Images, the runtime's store and authority (.lucem/); :Z labels it for SELinux
+Volume=%h/lucem-data:/data:Z
+# Compiled kernels and autotune results, kept across restarts
+Volume=lucem-cache:/home/lucem/.cache
+# Hardening: read-only image files, no Linux capabilities, no privilege gain, a cap on processes
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+PodmanArgs=--pids-limit=1024
+Exec=runtime --data /data --bind 0.0.0.0:4443 --name %H --web /usr/share/lucem/web
+
+[Service]
+Restart=on-failure
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

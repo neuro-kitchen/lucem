@@ -7,7 +7,7 @@ sidebar:
 
 ```json
 {
-  "lucem_pipeline": 1,
+  "lucem_operations": 1,
   "graph": {
     "nodes": [
       { "id": "n1", "x": 0, "y": 0, "kind": { "type": "source", "image": "img1", "channel": 0 } },

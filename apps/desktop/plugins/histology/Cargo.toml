@@ -1,0 +1,36 @@
+[package]
+name = "lucem-app-hist"
+description = "Histology in the lucem app, as a plugin: the stains, tissue, cells, classifiers and their panel, commands and menus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# What a plugin may use of the app (lucem-app-api only)
+lucem-app-api.workspace = true
+lucem-hist.workspace = true
+lucem-histology.workspace = true
+lucem = { workspace = true, features = ["io", "objects"] }
+lucem-ml.workspace = true
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+kitchen-shell.workspace = true
+gpui-kit.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+image.workspace = true
+async-channel.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+
+[dev-dependencies]
+lucem-app-views = { workspace = true, features = ["test-support"] }
+gpui-kit = { workspace = true, features = ["test-support"] }

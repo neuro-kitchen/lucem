@@ -20,8 +20,8 @@ pipe = Pipeline([
     stage.rolling_ball(radius=30.0),
     stage.otsu_threshold(),
 ])
-mask = pipe.process(tile)
+mask = pipe(tile)
 print("combined halo (px):", pipe.halo)
 ```
 
-Every direct call and `Pipeline.process(..., runtime=...)` accepts an optional `runtime="cuda" | "wgpu" | "cpu"` override.
+Calls run on the current runtime: `lucem.runtime.use("cuda" | "wgpu" | "cpu")` changes it.

@@ -1,7 +1,7 @@
 [project]
 name = "lucem-dev"
 version = "0.0.3"
-description = "Development environment of the lucem repository (playground scripts, tests); the Python package is bindings/python"
+description = "Development environment of the lucem repository (playground scripts, tests); the Python package is packages/python"
 readme = "README.md"
 authors = [{ name = "jesusdpa1" }]
 requires-python = ">=3.12"
@@ -11,14 +11,14 @@ dependencies = [
 ]
 
 [tool.uv]
-# Not a package itself: it installs lucem (bindings/python) editable, built by maturin
+# Not a package itself: it installs lucem (packages/python) editable, built by maturin
 package = false
 
 [tool.uv.sources]
-lucem = { path = "bindings/python", editable = true }
+lucem = { path = "packages/python", editable = true }
 
 [tool.ruff]
-src = ["bindings/python/python"]
+src = ["packages/python/python"]
 line-length = 120
 
 [dependency-groups]

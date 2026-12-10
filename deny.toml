@@ -14,13 +14,7 @@ yanked = "deny"
 # (fonts, D-Bus) and Burn stacks it is the upstream's to replace, and CI would fail on every one
 unmaintained = "workspace"
 ignore = [
-    # quick-xml < 0.41: quadratic time on a start tag with many attributes, and unbounded
-    # namespace declarations in NsReader (denial of service, both).
-    # Reached only through polars' object_store (cloud storage responses); lucem parses no
-    # untrusted XML with it. object_store 0.13 pins quick-xml 0.39 and polars 0.55.2 (the newest)
-    # uses object_store 0.13: remove this when polars moves to object_store 0.14.
-    { id = "RUSTSEC-2026-0194", reason = "only via polars' object_store; no fixed version reachable yet" },
-    { id = "RUSTSEC-2026-0195", reason = "only via polars' object_store; no fixed version reachable yet" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 via kitchen-network's SPAKE2: the AVX-512 backend is nightly-only in 4.x and needs an AVX-512 CPU; native builds are on stable and the nightly page build is WebAssembly. Fixed in 5.1, which spake2 0.4 does not take yet" },
 ]
 
 [licenses]
@@ -59,5 +53,6 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# Every dependency from crates.io (kitchen too, since kitchen 0.0.7)
-allow-git = []
+# neuro-kitchen's own repository, from its release tags (the app uses kitchen crates that are not
+# published; the published lucem crates get kitchen from crates.io)
+allow-git = ["https://github.com/neuro-kitchen/kitchen"]

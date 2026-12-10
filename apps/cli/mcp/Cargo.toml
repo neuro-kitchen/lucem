@@ -1,0 +1,23 @@
+[package]
+name = "lucem-mcp"
+description = "lucem's tools for agents (Model Context Protocol): operations, images, histology steps, pipelines, sessions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+lucem-core = { workspace = true, features = ["compute"] }
+lucem = { workspace = true, features = ["io", "objects"] }
+lucem-hist = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
+lucem-histology.workspace = true
+lucem-operations.workspace = true
+lucem-formats.workspace = true
+kitchen-engine.workspace = true
+# The MCP server (official Rust SDK): tools over stdio
+rmcp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

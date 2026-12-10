@@ -33,7 +33,7 @@ pipe = Pipeline([
 ])
 print("combined halo (px):", pipe.halo)
 
-mask = pipe.process(image)
+mask = pipe(image)
 print("foreground pixels:", int((mask > 0).sum()))
 
 # %% [markdown]

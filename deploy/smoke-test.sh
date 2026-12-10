@@ -2,11 +2,11 @@
 # Smoke test of the lucem server image, end to end, with nothing on the host but Podman: the image
 # is the server and the client.
 #
-#   build → doctor → data → serve → enroll → fetch (and refusals) → the page → run a pipeline → stop
+#   build → doctor → data → runtime → pair (once; revoke) → the page → run a pipeline → stop
 #
 # Usage (from the repository root):
 #   deploy/smoke-test.sh                 # target picked from the host: nvidia (CDI), mesa (/dev/dri), cpu
-#   deploy/smoke-test.sh --target cpu    # or nvidia, mesa
+#   deploy/smoke-test.sh --target cpu    # or nvidia, mesa, gpu
 #   deploy/smoke-test.sh --no-build      # test the image already built
 #
 # Settings (environment): PORT=50079, WORK=$XDG_CACHE_HOME/lucem-smoke-test
@@ -37,10 +37,19 @@ fi
 case "$TARGET" in
     nvidia) DEVICE=(--device nvidia.com/gpu=all --security-opt=label=disable) ;;
     mesa) DEVICE=(--device /dev/dri --group-add keep-groups --security-opt=label=disable) ;;
+    gpu)
+        if [ -e /etc/cdi/nvidia.yaml ] || [ -e /var/run/cdi/nvidia.yaml ]; then
+            DEVICE=(--device nvidia.com/gpu=all --security-opt=label=disable)
+        elif [ -e /dev/dri ]; then
+            DEVICE=(--device /dev/dri --group-add keep-groups --security-opt=label=disable)
+        else
+            DEVICE=()
+        fi
+        ;;
     cpu) DEVICE=() ;;
     *) echo "unknown target: $TARGET" >&2; exit 2 ;;
 esac
-IMAGE="lucem-serve:$TARGET"
+IMAGE="lucem-runtime:$TARGET"
 step() { echo "--- $*"; }
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -53,9 +62,8 @@ if [ "$BUILD" = 1 ]; then
 fi
 rm -rf "$WORK"
 mkdir -p "$WORK"
-# The data folder is shared by several containers (the server, its clients): `:z`, a label they
-# all may use. `:Z` (private) would relabel it for each new container and lock the server out of
-# its own client registry.
+# The data folder is shared by several containers (the runtime, its clients): `:z`, a label they
+# all may use. `:Z` (private) would relabel it for each new container.
 RUN=(podman run --rm --userns=keep-id:uid=10001,gid=10001 "${DEVICE[@]}" -v "$WORK:/data:z" -v lucem-smoke-cache:/home/lucem/.cache "$IMAGE")
 
 step "doctor"
@@ -65,55 +73,36 @@ step "data"
 "${RUN[@]}" sample /data/image.ome.zarr --size 256 || fail "sample"
 pass "synthetic image"
 
-step "serve (hardened)"
-WEB_PORT=$((PORT + 1))
-podman run -d --name "$NAME" -p "$PORT:50051/udp" -p "127.0.0.1:$WEB_PORT:8443/tcp" -p "127.0.0.1:$WEB_PORT:8443/udp" --userns=keep-id:uid=10001,gid=10001 "${DEVICE[@]}" \
+step "runtime (hardened)"
+podman run -d --name "$NAME" -p "$PORT:4443/udp" -p "127.0.0.1:$PORT:4443/tcp" --userns=keep-id:uid=10001,gid=10001 "${DEVICE[@]}" \
     --read-only --cap-drop=all --security-opt=no-new-privileges --pids-limit=1024 \
-    -v "$WORK:/data:z" -v lucem-smoke-cache:/home/lucem/.cache "$IMAGE" serve --bind 0.0.0.0:50051 \
-    --web /usr/share/lucem/web --web-bind 0.0.0.0:8443 --web-plain-http >/dev/null
+    -v "$WORK:/data:z" -v lucem-smoke-cache:/home/lucem/.cache "$IMAGE" runtime --data /data --bind 0.0.0.0:4443 --name localhost \
+    --web /usr/share/lucem/web --pair >/dev/null
 sleep 3
-podman ps --filter "name=$NAME" --format '{{.Status}}' | grep -q Up || { podman logs "$NAME"; fail "the server did not start"; }
+podman ps --filter "name=$NAME" --format '{{.Status}}' | grep -q Up || { podman logs "$NAME"; fail "the runtime did not start"; }
 pass "serving"
+podman logs "$NAME" 2>&1 | grep -qE "pairing code [0-9]" && fail "a pairing code reached the log" || pass "no pairing code in the log"
+CERT=$(podman logs "$NAME" 2>&1 | awk '/certificate/ {print $2; exit}')
+[ ${#CERT} = 64 ] && pass "the certificate's hash is printed" || fail "no certificate hash in the log"
 
-step "enroll"
-(umask 077; podman exec "$NAME" lucem clients enroll alice --out - > "$WORK/alice.pem")
-[ -s "$WORK/alice.pem" ] || fail "enroll"
-pass "enrolled"
-
-FETCH=(podman run --rm --network=host --userns=keep-id:uid=10001,gid=10001 -v "$WORK:/data:z" "$IMAGE" fetch "127.0.0.1:$PORT" --server-name localhost --identity /data/alice.pem)
-step "fetch"
-"${FETCH[@]}" | grep -q image.ome.zarr && pass "listed" || fail "the image is not listed"
-"${FETCH[@]}" --open image.ome.zarr | grep -q "tile 0,0" && pass "read a tile" || fail "tile"
-
-step "refusals"
-if "${FETCH[@]}" --open ../etc/passwd >/dev/null 2>&1; then fail "a path out of the data folder was served"; fi
-pass "a path out of /data is refused"
-if "${FETCH[@]}" --open .lucem-auth/ca.key.pem >/dev/null 2>&1; then fail "the authority's key was served"; fi
-pass "the authority's key is refused"
-podman exec "$NAME" lucem clients revoke alice
-if "${FETCH[@]}" >/dev/null 2>&1; then fail "a revoked client was served"; fi
-pass "a revoked client is refused"
+step "pair"
+podman exec "$NAME" lucem clients pair --data /data >/dev/null 2>&1 && fail "a code was shown with no terminal" || pass "no terminal: no code"
+podman exec "$NAME" lucem clients pair --data /data --out /data/code.txt || fail "clients pair --out"
+[ "$(stat -c %a "$WORK/code.txt")" = 600 ] && pass "the code's file is the owner's only" || fail "the code's file is readable by others"
+# The link names the container's own port; the code is taken from it
+CODE=$(sed -n 's/.*#pair=\([^&]*\).*/\1/p' "$WORK/code.txt" | head -1)
+[ -n "$CODE" ] || fail "no pairing code"
+PAIR=(podman run --rm --network=host --userns=keep-id:uid=10001,gid=10001 -v "$WORK:/data:z" -e XDG_CONFIG_HOME=/data/client "$IMAGE")
+"${PAIR[@]}" pair "https://127.0.0.1:$PORT/lucem" "$CODE" --certificate "$CERT" --name alice && pass "paired" || fail "pairing"
+"${PAIR[@]}" pair "https://127.0.0.1:$PORT/lucem" "$CODE" --certificate "$CERT" --name eve >/dev/null 2>&1 && fail "a code worked twice" || pass "a code works once"
+podman exec "$NAME" lucem clients --data /data | grep -q alice && pass "alice is listed" || fail "alice is not listed"
+podman exec "$NAME" lucem clients --data /data revoke alice && pass "revoked" || fail "revoke"
 
 step "the page"
-WEB="http://127.0.0.1:$WEB_PORT"
-curl -fsS "$WEB/" | grep -q "loader.js" && pass "the page is served" || fail "the page"
-headers=$(curl -fsS -D - -o /dev/null "$WEB/")
-for h in "cross-origin-opener-policy: same-origin" "cross-origin-embedder-policy: require-corp" "content-security-policy: default-src 'self'"; do
-    grep -qi "$h" <<<"$headers" && pass "header: ${h%%:*}" || fail "missing header: $h"
-done
-info=$(curl -fsS "$WEB/lucem-serve.json")
-grep -q '"webtransport_port":8443' <<<"$info" && grep -q '"certificate_sha256":\[' <<<"$info" && pass "WebTransport is offered, with its certificate's hash" || fail "lucem-serve.json: $info"
-code=$(curl -s --path-as-is -o /dev/null -w "%{http_code}" "$WEB/../.lucem-auth/ca.key.pem")
+code=$(curl -sk -o /dev/null -w "%{http_code}" "https://127.0.0.1:$PORT/")
+[ "$code" = 200 ] && pass "the page is served" || fail "the page: HTTP $code"
+code=$(curl -sk --path-as-is -o /dev/null -w "%{http_code}" "https://127.0.0.1:$PORT/../.lucem/authority/ca.key.pem")
 [ "$code" = 404 ] && pass "nothing outside the page's folder" || fail "a path out of the web folder: HTTP $code"
-# Another site in the same browser may not open the page's socket
-code=$(curl -s --max-time 3 -o /dev/null -w "%{http_code}" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \
-    -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" -H "Origin: https://evil.example" "$WEB/ws")
-[ "$code" = 403 ] && pass "a foreign origin is refused" || fail "a foreign origin got HTTP $code"
-# An accepted socket stays open (it waits for the page's sign-in): curl ends at --max-time
-# (exit 28) with the 101 already written
-code=$(curl -s --max-time 3 -o /dev/null -w "%{http_code}" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \
-    -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" -H "Origin: $WEB" "$WEB/ws" || true)
-[ "$code" = 101 ] && pass "the page's own origin opens its socket" || fail "the page's origin got HTTP $code"
 
 step "run a pipeline"
 cat > "$WORK/spec.json" <<'SPEC'

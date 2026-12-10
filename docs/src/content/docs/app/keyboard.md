@@ -13,13 +13,15 @@ sidebar:
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save the project in a folder |
 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | New project |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Undo, redo |
-| <kbd>Ctrl</kbd>+<kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | Explore, Pipeline, Analyze |
+| <kbd>Ctrl</kbd>+<kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | Explore, Analyze, Figure |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd>, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> | Pipeline, Code |
+| <kbd>F3</kbd> | Find an operation |
 | <kbd>Ctrl</kbd>+<kbd>[</kbd>, <kbd>Ctrl</kbd>+<kbd>]</kbd> | Left panel, right panel |
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | Rulers |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
-| <kbd>Del</kbd> | Delete the selected shapes |
+| <kbd>Del</kbd>, <kbd>Backspace</kbd> | Delete the selected shapes |
 | <kbd>Space</kbd> (held) | Move the image with any tool |
-| <kbd>F</kbd> | Fit the image (or the graph, in Pipeline) |
+| <kbd>F</kbd>, <kbd>Ctrl</kbd>+<kbd>0</kbd> | Fit the image (<kbd>F</kbd> fits the graph, in Pipeline) |
 | <kbd>[</kbd>, <kbd>]</kbd> | Brush size |
 | <kbd>Ctrl</kbd>+<kbd>=</kbd>, <kbd>Ctrl</kbd>+<kbd>−</kbd> | Brush size (Brush, Eraser, Wand) |
 | <kbd>+</kbd>, <kbd>−</kbd> | Zoom in, out |

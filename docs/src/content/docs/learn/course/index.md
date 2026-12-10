@@ -9,18 +9,17 @@ sidebar:
 Each page corresponds to a runnable script in the repository's `playground/` folder, building step
 by step from a first GPU call to tiled custom Python operators and model plugins.
 
-Every script synthesizes its own fluorescence / histology test data with known ground truth — no
-external downloads or real patient slides required — so you can verify every assertion numerically
-on any machine.
+Every script makes its own fluorescence or histology test data with a known answer, so it needs no
+download and checks its result on any machine.
 
 | Chapter | What you learn |
 |---|---|
 | Basics | Runtimes (`cuda`, `wgpu`, `cpu`) and numerical agreement; writing and reading multi-channel OME-Zarr |
 | Filtering | Removing uneven illumination with rolling ball, Gaussian denoising, and CLAHE local contrast |
-| Segmentation | Otsu auto-thresholding and connected-component nuclei counting |
+| Segmentation | Otsu auto-thresholding and nuclei counted by labelling (`label`) |
 | Pipelines | On-device `Pipeline` chains and shareable `.lucem-recipe.json` recipes |
 | Custom ops | Writing `@lucem.op(family="Filter", halo=12)` tiled Python ops with zero seam artifacts |
-| Histology & ML | Installing and discovering `lucem[hist]` and `lucem[ml]` (`stardist`, `sam`, `instanseg`) |
+| Histology & ML | `lucem[hist]` and the model plugins (`stardist`, `sam`, `instanseg`) |
 
 ## Run them yourself
 
@@ -28,7 +27,7 @@ From the repository root:
 
 ```sh
 uv sync
-cd bindings/python && uv run --project ../.. maturin develop --profile validate && cd ../..
+uv run maturin develop --uv -m packages/python/bindings/lucem-py/Cargo.toml
 uv run python playground/01_basics/01_runtimes.py
 ```
 

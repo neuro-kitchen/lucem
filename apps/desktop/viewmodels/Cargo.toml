@@ -1,0 +1,62 @@
+[package]
+name = "lucem-app-viewmodels"
+description = "The lucem app's view-models (MVVM): the project and its images, selection, tools, results, jobs and settings, each screen's state and commands; no drawing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+rayon.workspace = true
+async-channel.workspace = true
+kitchen-threads.workspace = true
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+# Table models moved to kitchen-dataframe / kitchen-table
+# The shared frame: command registry, menus, search, status bar, Settings, jobs
+kitchen-shell.workspace = true
+lucem = { workspace = true, features = ["io", "objects"] }
+flate2.workspace = true
+# The objects the app shows (cells, tiles) and their outlines
+lucem-ops.workspace = true
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+kitchen-math.workspace = true
+# Instant that works in a browser page (std's panics there); std's elsewhere
+web-time.workspace = true
+# Spans for profiling (Tracy with lucem-app's `tracy` feature)
+tracing.workspace = true
+toml_edit.workspace = true
+# Machine-learning plugins: the contract only (the models run in separate programs)
+lucem-ml.workspace = true
+lucem-operations.workspace = true
+lucem-session.workspace = true
+# The runtime side (platform, device, served images, server calls, recipes)
+lucem-app-runtime.workspace = true
+# The canvas' viewing (screens/explore/view: tiles, tonemap, viewport, volume; was lucem-view)
+cubecl.workspace = true
+smallvec.workspace = true
+# The agent's snapshot of the shown image (PNG)
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# A computer: every compute runtime; the project's runtime (kitchen's, with lucem's runner):
+# recipes, runs and results in .lucem/
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
+lucem-ops = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
+# The project's objects saved as GeoParquet (Polars: none in a browser build)
+lucem = { workspace = true, features = ["objects", "parquet"] }
+lucem-runtime.workspace = true
+kitchen-client.workspace = true
+kitchen-contract.workspace = true
+
+# A browser page starts the canvas' tile workers as web workers (std cannot spawn threads there)
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm_thread.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }

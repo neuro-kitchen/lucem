@@ -1,0 +1,75 @@
+[package]
+name = "lucem-app-views"
+description = "The lucem app's views (MVVM): drawing only, over lucem-app-viewmodels; the frame, the screens, the canvas, the widgets; shared by the desktop and browser builds"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# The headless app harness (`test_support`), for the plugins' UI tests
+test-support = ["gpui-kit/test-support"]
+
+[dependencies]
+# The state and commands each screen draws
+lucem-app-viewmodels.workspace = true
+# What a plugin may use: the plugin contract and the UI kit live there
+lucem-app-api.workspace = true
+# A recipe's parameters (recipe.run)
+kitchen-contract.workspace = true
+# Measurement tables (Analyze): region features → Arrow (kitchen-table)
+arrow.workspace = true
+async-channel.workspace = true
+gpui-kit.workspace = true
+kitchen-ui.workspace = true
+# The shared frame: command registry, menus, search, status bar, Settings, jobs
+kitchen-shell.workspace = true
+# The shared Pipeline workspace (lucem's host: screens/pipeline/kitchen_host.rs)
+kitchen-pipeline.workspace = true
+# The shared Code workspace on every target (a page's scripts run on its runtime), and how it
+# reads lucem's scripts (`@lucem.op`)
+kitchen-editor.workspace = true
+kitchen-scripts.workspace = true
+# Images, and the objects the app shows (cells, tiles) and their outlines
+lucem = { workspace = true, features = ["io", "objects"] }
+lucem-ops.workspace = true
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+# Instant that works in a browser page (std's panics there); std's elsewhere
+web-time.workspace = true
+# Spans for profiling (Tracy with lucem-app's `tracy` feature)
+tracing.workspace = true
+# Machine-learning plugins: the contract only (the models run in separate programs)
+lucem-ml.workspace = true
+lucem-operations.workspace = true
+lucem-session.workspace = true
+kitchen-dataframe.workspace = true
+kitchen-table.workspace = true
+# Analyze's plots: kitchen-plot's charts and chart view
+kitchen-plot = { workspace = true, features = ["gpui"] }
+# A tab's grouped kind menu and close button
+kitchen-views.workspace = true
+schemars.workspace = true
+# The agent's snapshot of the shown image (PNG)
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# A computer: every compute runtime; images on paired servers over QUIC (lucem:// paths)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+lucem-core = { workspace = true, default-features = false, features = ["compute", "wgpu", "cuda", "cpu"] }
+lucem-ops = { workspace = true, features = ["wgpu", "cuda", "cpu"] }
+
+# A browser page: no compute of its own (the server computes), the page's server over
+# WebTransport or a WebSocket
+[target.'cfg(target_family = "wasm")'.dependencies]
+# The session kept in the browser's storage between reloads + same-origin server API fetch + figure export downloads
+web-sys = { workspace = true, features = ["Window", "Storage", "Request", "RequestInit", "Response", "Headers", "Blob", "BlobPropertyBag", "Document", "Element", "HtmlAnchorElement", "Url"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+
+[dev-dependencies]
+# Headless UI tests (`#[gpui_kit::test]`)
+gpui-kit = { workspace = true, features = ["test-support"] }

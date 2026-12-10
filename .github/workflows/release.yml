@@ -55,17 +55,19 @@ jobs:
       - name: lucem's extras and lucem-web pin this version
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "lucem-core") | .version')
-          wrong=$(grep -oE '"lucem-[a-z-]+==[^"]+"' bindings/python/pyproject.toml | grep -v "==${version}\"" || true)
-          test -z "$wrong" || { echo "bindings/python/pyproject.toml pins $wrong, the workspace is ${version}"; exit 1; }
-          grep -q "^version = \"${version}\"$" bindings/python/wheels/lucem-web/pyproject.toml || { echo "bindings/python/wheels/lucem-web/pyproject.toml version != ${version}"; exit 1; }
+          wrong=$(grep -oE '"lucem-[a-z-]+==[^"]+"' packages/python/pyproject.toml | grep -v "==${version}\"" || true)
+          test -z "$wrong" || { echo "packages/python/pyproject.toml pins $wrong, the workspace is ${version}"; exit 1; }
+          grep -q "^version = \"${version}\"$" packages/python/wheels/lucem-web/pyproject.toml || { echo "packages/python/wheels/lucem-web/pyproject.toml version != ${version}"; exit 1; }
       - name: Package and verify the publishable crates
         run: cargo publish --dry-run --workspace
       # Nothing is published with a known vulnerability, a yanked crate or a licence not allowed
       - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2.1.3
         with:
+          # The action's own Rust (1.85) cannot read these manifests (newer Cargo features)
+          rust-version: "1.100.1"
           command: check
 
-  # The Python packages (`bindings/python`): `lucem` (core) and `lucem-hist` (histology). abi3,
+  # The Python packages (`packages/python`): `lucem` (core) and `lucem-hist` (histology). abi3,
   # so one wheel per platform serves every CPython >= 3.12. ML model plugins (`lucem-ml-*`) ship
   # as Rust binaries rather than PyPI wheels.
   wheels:
@@ -78,13 +80,13 @@ jobs:
       matrix:
         include:
           # HIP (AMD): Linux only in cubecl-hip; compiled in, not run (no AMD GPU to test on)
-          - { os: ubuntu-latest, target: x86_64, project: bindings/python, wheel: lucem, features: "extension-module,wgpu,cuda,hip,cpu" }
-          - { os: ubuntu-latest, target: x86_64, project: bindings/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cuda,hip,cpu" }
-          - { os: windows-latest, target: x64, project: bindings/python, wheel: lucem, features: "extension-module,wgpu,cuda,cpu" }
-          - { os: windows-latest, target: x64, project: bindings/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cuda,cpu" }
+          - { os: ubuntu-latest, target: x86_64, project: packages/python, wheel: lucem, features: "extension-module,wgpu,cuda,hip,cpu" }
+          - { os: ubuntu-latest, target: x86_64, project: packages/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cuda,hip,cpu" }
+          - { os: windows-latest, target: x64, project: packages/python, wheel: lucem, features: "extension-module,wgpu,cuda,cpu" }
+          - { os: windows-latest, target: x64, project: packages/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cuda,cpu" }
           # No CUDA on macOS
-          - { os: macos-latest, target: aarch64, project: bindings/python, wheel: lucem, features: "extension-module,wgpu,cpu" }
-          - { os: macos-latest, target: aarch64, project: bindings/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cpu" }
+          - { os: macos-latest, target: aarch64, project: packages/python, wheel: lucem, features: "extension-module,wgpu,cpu" }
+          - { os: macos-latest, target: aarch64, project: packages/python/wheels/lucem-hist, wheel: lucem-hist, features: "extension-module,hist,wgpu,cpu" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -137,7 +139,7 @@ jobs:
           esac
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
-          working-directory: bindings/python/wheels/${{ matrix.wheel }}
+          working-directory: packages/python/wheels/${{ matrix.wheel }}
           target: ${{ steps.platform.outputs.target }}
           manylinux: ${{ steps.platform.outputs.manylinux }}
           container: "off"
@@ -145,7 +147,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: program-${{ matrix.wheel }}-${{ matrix.os }}
-          path: bindings/python/wheels/${{ matrix.wheel }}/dist
+          path: packages/python/wheels/${{ matrix.wheel }}/dist
 
   sdist:
     name: Source distribution
@@ -156,16 +158,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
-          working-directory: bindings/python
+          working-directory: packages/python
           command: sdist
           args: --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sdist
-          path: bindings/python/dist
+          path: packages/python/dist
 
   # The platform-independent `lucem-web` wheel (`py3-none-any`), bundling the static browser WASM
-  # build from `web` (`index.html`, `loader.js`, `isolate-sw.js`, `mt/`) for `pip install "lucem[web]"`.
+  # build from `web` (kitchen's start page, `page.js`, `app.json`, `mt/`) for `pip install "lucem[web]"`.
   web-wheel:
     name: Wheel lucem-web (py3-none-any)
     needs: [check, web]
@@ -176,12 +178,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-app
-          path: bindings/python/wheels/lucem-web/src/lucem_web/dist
+          path: packages/python/wheels/lucem-web/src/lucem_web/dist
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Build lucem-web wheel
-        working-directory: bindings/python/wheels/lucem-web
+        working-directory: packages/python/wheels/lucem-web
         run: |
           rm -rf src/lucem_web/dist/engine src/lucem_web/dist/samples
           find src/lucem_web/dist -name "*.br" -delete
@@ -190,7 +192,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: program-lucem-web-any
-          path: bindings/python/wheels/lucem-web/dist
+          path: packages/python/wheels/lucem-web/dist
 
   publish-crates:
     name: Publish to crates.io
@@ -401,8 +403,8 @@ jobs:
 
           ## Install
 
-          The library crates from crates.io: `cargo add lucem` (core, io, ops, ml) and the others
-          (`lucem-hist`, `lucem-pipeline`, `lucem-view`, `lucem-hub`). The app and the `lucem`
+          The library crates from crates.io: `cargo add lucem` (core and ops) and the others
+          (`lucem-core`, `lucem-ops`, `lucem-hist`, `lucem-ml`, `lucem-hub`). The app and the `lucem`
           command build from this tag: `cargo install --git https://github.com/neuro-kitchen/lucem --tag <this tag> lucem-cli`.
           ML model plugins (`lucem-ml-stardist`, `lucem-ml-instanseg`, `lucem-ml-sam`) are attached
           below and installed with `lucem plugins install all`.
@@ -421,7 +423,7 @@ jobs:
           fi
 
   # The page (the threaded browser build), for the container image: built with the nightly that
-  # app/lucem-app-web/build.sh pins, and wasm-bindgen of Cargo.lock's version (as dsp-kitchen's).
+  # apps/desktop/web/build.sh pins, and wasm-bindgen of Cargo.lock's version (as dsp-kitchen's).
   web:
     name: Web app (threaded build)
     needs: check
@@ -432,7 +434,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tools (nightly, wasm-bindgen of Cargo.lock's version, binaryen, brotli)
         run: |
-          toolchain=$(sed -n 's/^TOOLCHAIN="${LUCEM_WEB_TOOLCHAIN:-\(nightly-[0-9-]*\)}"$/\1/p' app/lucem-app-web/build.sh)
+          toolchain=$(sed -n 's/^TOOLCHAIN="${LUCEM_WEB_TOOLCHAIN:-\(nightly-[0-9-]*\)}"$/\1/p' apps/desktop/web/build.sh)
           rustup toolchain install "$toolchain" --profile minimal --component rust-src --target wasm32-unknown-unknown
           bindgen=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
           cargo install wasm-bindgen-cli --version "$bindgen" --locked
@@ -449,20 +451,21 @@ jobs:
       - name: Build
         env:
           LUCEM_BROTLI_Q: "11"
-        run: app/lucem-app-web/build.sh
+        run: apps/desktop/web/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-app
-          path: app/lucem-app-web/dist
+          path: apps/desktop/web/dist
           if-no-files-found: error
 
   # The container image on GitHub's registry: ghcr.io/neuro-kitchen/lucem:<version> and :latest.
-  # Target `mesa` of deploy/Containerfile (wgpu on any vendor's GPU through Vulkan, or the CPU),
-  # with the page of this run. Pushed after the release exists, and only once the image ran.
+  # Target `gpu` of deploy/Containerfile (wgpu on any vendor's GPU through Vulkan, or the CPU; no
+  # NVIDIA software inside), with the page of this run. Pushed after the release exists, and only
+  # once the image ran and passed the vulnerability check.
   # The package inherits nothing from the repository: make it public once in the organization's
   # package settings.
   # The container image's program, built once here (Ubuntu 22.04's glibc 2.35 runs on the image's
-  # Debian 12): the image job copies it in (BINARIES=prebuilt) and compiles nothing
+  # Debian 13): the image job copies it in (BINARIES=prebuilt) and compiles nothing
   binaries:
     name: lucem for the container image
     needs: check
@@ -499,6 +502,8 @@ jobs:
     permissions:
       contents: read
       packages: write # push to ghcr.io/neuro-kitchen/lucem
+      id-token: write # sign the attestations (short-lived, no stored key)
+      attestations: write # where the image was built, and what is in it
     env:
       IMAGE: ghcr.io/neuro-kitchen/lucem
     steps:
@@ -510,13 +515,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-app
-          path: app/lucem-app-web/dist
+          path: apps/desktop/web/dist
       - name: Build
         run: |
           version="${GITHUB_REF_NAME#v}"
-          chmod +x deploy/prebuilt/lucem
-          podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target mesa \
-            --build-arg BINARIES=prebuilt \
+          chmod 0755 deploy/prebuilt/lucem
+          podman build -f deploy/Containerfile --ignorefile deploy/.containerignore \
+            --build-arg BINARIES=prebuilt --target gpu \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             --label "org.opencontainers.image.version=${version}" \
@@ -530,11 +535,55 @@ jobs:
           podman run --rm "${IMAGE}:${version}" --version | tee /dev/stderr | grep -qF "${version}"
           podman run --rm -e LUCEM_RUNTIME=cpu "${IMAGE}:${version}" doctor
           podman run --rm --entrypoint ls "${IMAGE}:${version}" /usr/share/lucem/web/mt | grep -q lucem_app_web_bg.wasm
+          # No program in it may become root, and it does not run as root
+          test -z "$(podman run --rm --user 0 --entrypoint find "${IMAGE}:${version}" / -xdev -type f -perm /6000)"
+          test "$(podman run --rm --entrypoint id "${IMAGE}:${version}" -u)" = 10001
+      - name: Tools (Syft, Grype; pinned)
+        run: |
+          mkdir -p "$RUNNER_TEMP/scan"
+          cd "$RUNNER_TEMP/scan"
+          curl -sSfLO https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz
+          curl -sSfLO https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_amd64.tar.gz
+          sha256sum -c - <<'SUMS'
+          ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b  syft_1.57.2_linux_amd64.tar.gz
+          f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538  grype_0.122.1_linux_amd64.tar.gz
+          SUMS
+          tar -xzf syft_1.57.2_linux_amd64.tar.gz syft
+          tar -xzf grype_0.122.1_linux_amd64.tar.gz grype
+      # What is in the image, and a stop before publishing when a critical hole in it has a fix
+      - name: Contents and known vulnerabilities
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          scan="$RUNNER_TEMP/scan"
+          podman save --format oci-archive -o "$scan/image.tar" "${IMAGE}:${version}"
+          "$scan/syft" scan "oci-archive:$scan/image.tar" -o "cyclonedx-json=$scan/sbom.json" -q
+          rm "$scan/image.tar"
+          "$scan/grype" "sbom:$scan/sbom.json" --only-fixed --fail-on critical
       - name: Push
+        id: push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          echo "${GITHUB_TOKEN}" | podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
-          podman push "${IMAGE}:${version}"
+          # Docker's login file: the attestations are pushed with it too
+          mkdir -p "$HOME/.docker"
+          echo "${GITHUB_TOKEN}" | podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin --compat-auth-file "$HOME/.docker/config.json"
+          podman push --digestfile "$RUNNER_TEMP/digest" "${IMAGE}:${version}"
           podman push "${IMAGE}:latest"
+          echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
+      # Checked with: gh attestation verify oci://ghcr.io/neuro-kitchen/lucem:<version> -R neuro-kitchen/lucem
+      - name: Attest where it was built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest what is in it
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/scan/sbom.json
+          push-to-registry: true
+          create-storage-record: false

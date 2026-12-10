@@ -28,14 +28,19 @@ images does so.
     ```python
     import lucem
 
+    from lucem import hist
+
     img = lucem.io.open("slide.ome.zarr")
-    regions = lucem.hist.find_tissue(img, fluorescence=True)
-    print(f"Found {len(regions)} tissue region(s)")
+    plane = img.read_region(4, 0, 0, 0, 2048, 2048)       # a coarse level: level, channel, x, y, width, height
+    tissue = hist.tissue.detect(plane, 8.0, brightfield=False)   # µm per pixel at that level
+    print(f"Found {len(tissue.regions)} tissue region(s)")
     ```
   </TabItem>
   <TabItem label="Rust">
     ```rust
-    let regions = lucem_hist::tissue::find(&client, &pyramid, 0, &params)?;
+    use lucem_hist::tissue::{TissueSettings, detect};
+
+    let tissue = detect(&image, channels, grid, pixel_um, &TissueSettings::default());
     ```
   </TabItem>
 </Tabs>

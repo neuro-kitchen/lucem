@@ -16,14 +16,17 @@ their pyramids and runs processing on your GPU as you change it.
 
 ## Workspaces
 
-The workspaces sit at the top left, after the **Lucem** and **Help** menus. Each has its own
-menu row under the title bar.
+lucem's own workspaces sit at the top left, after the **Lucem** and **Help** menus; Pipeline and
+Code, the workspaces every neuro-kitchen app shares, are icons at the right of the title bar. Each
+has its own menu row under the title bar.
 
 | Workspace                        | What it's for                                       | Keys                         |
 | -------------------------------- | --------------------------------------------------- | ---------------------------- |
 | [Explore](/lucem/app/explore/)   | Look at images, draw and edit shapes, run histology | <kbd>Ctrl</kbd>+<kbd>1</kbd> |
-| [Pipeline](/lucem/app/pipeline/) | The processing graph on a canvas                    | <kbd>Ctrl</kbd>+<kbd>2</kbd> |
-| [Analyze](/lucem/app/analyze/)   | Tables and plots of what was measured               | <kbd>Ctrl</kbd>+<kbd>3</kbd> |
+| [Analyze](/lucem/app/analyze/)   | Tables and plots of what was measured               | <kbd>Ctrl</kbd>+<kbd>2</kbd> |
+| [Figure](/lucem/app/figure/)     | Panels for a publication figure                     | <kbd>Ctrl</kbd>+<kbd>3</kbd> |
+| [Pipeline](/lucem/app/pipeline/) | The processing graph on a canvas                    | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> |
+| [Code](/lucem/app/code/)         | Your own Python and Rust operations                 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> |
 
 ## Finding things
 

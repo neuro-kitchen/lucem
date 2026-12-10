@@ -1,0 +1,46 @@
+[package]
+name = "lucem"
+description = "lucem: GPU image processing for biology, written once in CubeCL; reading and writing images, and the objects an analysis finds"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = true
+
+# The stable parts, a feature each (as dsp-kitchen's `dspk`): `io` (TIFF, OME-Zarr, pyramids,
+# projects, samples), `objects` (outlines, cells, tiles, measurements; `parquet`: as GeoParquet),
+# `ops` (lucem-ops re-exported); the backends forwarded to lucem-core and lucem-ops.
+[features]
+default = ["ops", "io", "objects", "wgpu", "cuda", "cpu"]
+ops = ["dep:lucem-ops"]
+io = ["dep:image", "dep:tiff", "dep:ruzstd", "dep:serde", "dep:serde_json", "dep:thiserror", "dep:rayon", "dep:kitchen-threads"]
+objects = ["dep:serde", "dep:kitchen-threads"]
+parquet = ["objects", "dep:arrow", "dep:parquet", "dep:serde_json"]
+wgpu = ["lucem-core/wgpu", "lucem-ops?/wgpu"]
+cpu = ["lucem-core/cpu", "lucem-ops?/cpu"]
+cuda = ["lucem-core/cuda", "lucem-ops?/cuda"]
+hip = ["lucem-core/hip", "lucem-ops?/hip"]
+
+[dependencies]
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+lucem-ops = { workspace = true, default-features = false, optional = true }
+# io
+image = { workspace = true, optional = true }
+tiff = { workspace = true, optional = true }
+# zstd chunks (pure Rust: the same decoder in a browser page)
+ruzstd = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+# io, objects
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+rayon = { workspace = true, optional = true }
+kitchen-threads = { workspace = true, optional = true }
+# objects as GeoParquet: Arrow and the parquet crate, the versions kitchen-table builds
+arrow = { workspace = true, optional = true }
+parquet = { workspace = true, optional = true }
+
+[[example]]
+name = "samples"
+required-features = ["io"]

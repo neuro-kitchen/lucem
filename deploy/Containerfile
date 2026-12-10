@@ -1,13 +1,17 @@
-# lucem as a server and batch runner: `lucem serve` gives enrolled clients tiles of the images under
-# /data over QUIC (UDP 50051, TLS), and the same container runs `lucem run` and `lucem doctor` on a
+# lucem as a server and batch runner: `lucem runtime` serves the folder /data through kitchen's
+# runtime API (WebTransport on UDP 4443, Connect/gRPC on TCP 4443, the page on the same TCP port)
+# to paired computers and pages, and the same container runs `lucem run` and `lucem doctor` on a
 # GPU passed through, or on the CPU.
 #
-# One binary (CUDA, wgpu and CPU compiled in), three targets that differ only in the system
+# One binary (CUDA, wgpu and CPU compiled in), four targets that differ only in the system
 # libraries each GPU needs (they share the build stage: a second target compiles nothing):
 #   cpu     no GPU libraries (default, smallest)
 #   nvidia  NVRTC (CUDA's run-time compiler) + the Vulkan loader; the driver comes from the host
 #           through the NVIDIA Container Toolkit:  podman run --device nvidia.com/gpu=all …
 #   mesa    the Vulkan loader + Mesa's Vulkan drivers (AMD, Intel):  podman run --device /dev/dri …
+#   gpu     the published image (ghcr.io/neuro-kitchen/lucem): wgpu on any vendor's GPU (Mesa's
+#           drivers, and NVIDIA's through the Container Toolkit), or the CPU. No NVIDIA software
+#           inside; CUDA works once NVRTC is added (deploy/README.md)
 #
 # The program is compiled here (`build`, the default), or taken as already built from
 # deploy/prebuilt/ with --build-arg BINARIES=prebuilt: the release workflow does that with the
@@ -15,35 +19,38 @@
 # and its job compiles nothing (as dsp-kitchen's).
 #
 # Build from the repository root (the build context is the whole workspace):
-#   podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target nvidia -t lucem-serve:nvidia .
-# The page must be built first (it goes into every target): app/lucem-app-web/build.sh
-# Run (images under ./data; the page at http://localhost:8443; to sign a browser in, a code and
-# its link on your terminal: podman exec -it <container> lucem clients pair):
-#   podman run --rm -p 50051:50051/udp -p 127.0.0.1:8443:8443/tcp -p 127.0.0.1:8443:8443/udp \
-#     -v ./data:/data:Z --device nvidia.com/gpu=all lucem-serve:nvidia
+#   podman build -f deploy/Containerfile --ignorefile deploy/.containerignore --target nvidia -t lucem-runtime:nvidia .
+# The page must be built first (it goes into every target): apps/desktop/web/build.sh mt
+# Run (images under ./data; a pairing code for a computer or a page:
+# podman exec -it <container> lucem clients pair --data /data):
+#   podman run --rm -p 4443:4443/udp -p 4443:4443/tcp -v ./data:/data:Z --device nvidia.com/gpu=all lucem-runtime:nvidia
 
-# Rust toolchain of the build
+# Rust toolchain of the build (edition 2024 needs >= 1.85; CI uses the latest stable)
 ARG RUST_VERSION=1.99
-# Debian release of every stage: glibc >= 2.34 for the CPU runtime's prebuilt LLVM (bookworm: 2.36)
-ARG DEBIAN=bookworm
+# Debian release of every stage: glibc >= 2.34 for the CPU runtime's prebuilt LLVM (trixie: 2.41)
+ARG DEBIAN=trixie
 # Where the program comes from: `build` (compiled in this file) or `prebuilt` (deploy/prebuilt/)
 ARG BINARIES=build
 # Base images pinned by digest (multi-architecture index), so a re-tagged or tampered image cannot
-# enter a build. To update: the new tag's digest from the registry, then build and test again.
-ARG RUST_DIGEST=sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
-ARG DEBIAN_DIGEST=sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+# enter a build; the tags above only document what the digests are. To update: the new tag's
+# digest from the registry (e.g. `podman manifest inspect`), then build and test again.
+ARG RUST_DIGEST=sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
+ARG DEBIAN_DIGEST=sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 FROM docker.io/library/rust:${RUST_VERSION}-${DEBIAN}@${RUST_DIGEST} AS build
 ARG FEATURES=wgpu,cuda,cpu
 WORKDIR /src
 COPY . .
+# Caches: the crates.io registry, the build, and the LLVM bundle the CPU runtime downloads at
+# build time (~/.local/share/tracel); the binary is copied out of the cached target folder.
+# `install -s`: without symbol names, as the released program.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     --mount=type=cache,target=/root/.local/share/tracel \
     cargo build --release --locked -p lucem-cli --no-default-features --features "${FEATURES}" \
-    && install -D -m 0755 target/release/lucem /out/lucem
+    && install -s -D -m 0755 target/release/lucem /out/lucem
 
-# A program built outside this file (glibc <= the base image's: Ubuntu 22.04 builds run on bookworm)
+# A program built outside this file (glibc <= the base image's: Ubuntu 22.04 builds run on trixie)
 FROM scratch AS prebuilt
 COPY deploy/prebuilt/lucem /out/
 
@@ -51,68 +58,89 @@ FROM ${BINARIES} AS binaries
 
 # What every target shares: the program, a non-root user, /data
 FROM docker.io/library/debian:${DEBIAN}-slim@${DEBIAN_DIGEST} AS base
-# ca-certificates: verified downloads over HTTPS (NVIDIA's CUDA repository below; the slim image
-# has no certificates, and apt refuses that repository without them)
+# ca-certificates: verified HTTPS downloads
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=binaries /out/lucem /usr/local/bin/
-# The page (the threaded browser build, its loader and service worker), built before the image
-# with app/lucem-app-web/build.sh (nightly Rust; the release workflow does it): served by
-# `lucem serve --web`, it views the images under /data and the server computes for it
-COPY app/lucem-app-web/dist/index.html app/lucem-app-web/dist/loader.js app/lucem-app-web/dist/isolate-sw.js /usr/share/lucem/web/
-COPY app/lucem-app-web/dist/mt /usr/share/lucem/web/mt
-# The app's samples as files, offered to pages as samples/… (`--samples`): a page opens them,
-# never generates them
-RUN lucem samples /usr/share/lucem/samples
-# Not root (uid 10001); /data holds the images and the authority of enrolled clients
+COPY --from=binaries --chmod=0755 /out/lucem /usr/local/bin/
+# The page (kitchen's start page and page scripts and the threaded browser build), built
+# before the image with apps/desktop/web/build.sh mt (nightly Rust; the release workflow does it):
+# served by `lucem runtime --web`, it views the images under /data and the runtime computes for it
+COPY apps/desktop/web/dist/index.html apps/desktop/web/dist/start.css apps/desktop/web/dist/start.js* apps/desktop/web/dist/files.js* \
+     apps/desktop/web/dist/kitchen-transport.js* apps/desktop/web/dist/app.json apps/desktop/web/dist/isolate-sw.js* \
+     apps/desktop/web/dist/matemasie-lucem.woff2 /usr/share/lucem/web/
+COPY apps/desktop/web/dist/mt /usr/share/lucem/web/mt
+# Not root (uid 10001); /data holds the images, and the runtime's store and authority (.lucem/)
 RUN useradd --create-home --uid 10001 lucem && install -d -o lucem -g lucem /data
+# Nothing in the image needs to become root (su, mount, passwd, ...): no setuid or setgid programs
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
 WORKDIR /data
 VOLUME /data
-# Kernels compiled and autotuned once survive restarts when this is a volume too
+# Kernels compiled and autotuned once survive restarts when this is a volume too; with a
+# read-only root (--read-only, recommended) it is the only other writable place besides /data
+# and /tmp. XDG_RUNTIME_DIR: Mesa's Vulkan driver warns without one.
 ENV XDG_CACHE_HOME=/home/lucem/.cache XDG_RUNTIME_DIR=/tmp
 RUN install -d -o lucem -g lucem /home/lucem/.cache
 VOLUME /home/lucem/.cache
-EXPOSE 50051/udp
-# The page: HTTP on TCP 8443 and WebTransport on UDP 8443 (its own 14-day certificate, checked by
-# the page by its hash). Plain HTTP because the container's address is not loopback
-# (--web-plain-http): publish it only to this computer (-p 127.0.0.1:8443:8443/tcp and /udp) and
-# open http://localhost:8443 (a browser counts localhost as secure); for other computers a
-# proxy with a certificate in front, or --certificate/--private-key (deploy/README.md, Routes)
-EXPOSE 8443/tcp 8443/udp
+# The runtime: WebTransport on UDP 4443; Connect, gRPC and the page on TCP 4443 (TLS from the
+# runtime's own authority off loopback: put a proxy with a real certificate in front for browsers,
+# deploy/README.md)
+# Computers pair on the same address (`--pair`, `lucem clients pair`): no port of its own
+EXPOSE 4443/udp 4443/tcp
 ENTRYPOINT ["lucem"]
-ENV LUCEM_SERVE_AUTH_DIR=/data/.lucem-auth
-ENV LUCEM_SERVE_DATA=/data
-# Listen on every interface of the container; only enrolled clients and paired pages get in.
-# A pairing code never reaches the log: --pair says how to get one (`lucem clients pair` on a
-# terminal: podman exec -it <container> lucem clients pair), which also shows the page's sign-in
-# link, made from LUCEM_PAGE_URL (where the page is published; change it with -e)
-ENV LUCEM_PAGE_URL=http://localhost:8443
-CMD ["serve", "--bind", "0.0.0.0:50051", "--pair", "--web", "/usr/share/lucem/web", "--web-bind", "0.0.0.0:8443", "--web-plain-http", "--samples", "/usr/share/lucem/samples"]
+# Every interface of the container; only paired computers and pages get in. A pairing code
+# never reaches the log: `podman exec -it <container> lucem clients pair --data /data` gives one
+CMD ["runtime", "--data", "/data", "--bind", "0.0.0.0:4443", "--web", "/usr/share/lucem/web", "--pair"]
 
-# NVIDIA: CUDA and Vulkan. The host's driver is passed in by the NVIDIA Container Toolkit (CDI); the
-# image brings what the driver does not: NVRTC, the Vulkan loader, and libX11 / libXext.
-FROM base AS nvidia
-USER root
+# NVIDIA: CUDA and Vulkan. The host's driver (libcuda, the Vulkan ICD) is passed in by the NVIDIA
+# Container Toolkit (CDI); the image brings what the driver does not: NVRTC, which CubeCL uses to
+# compile kernels at run time, the Vulkan loader for wgpu, and libX11 / libXext, which the
+# driver's Vulkan library (libGLX_nvidia) links even without a display.
+# Of NVIDIA's packages only what compiles kernels at run time is kept (stage `nvrtc`): not nvcc, the
+# C++ compiler it brings, nor the static libraries (about 750 MB).
+# From Debian 12: NVIDIA has CUDA 13.0 for it, not for 13. Nothing else of this stage is kept.
+FROM docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS nvrtc
+# NVRTC of CUDA 13.0 works with every CUDA 13 driver (a newer driver accepts what an older NVRTC
+# emits); a newer one: --build-arg CUDA_NVRTC=13-5 (at most the CUDA version of the host's driver)
 ARG CUDA_NVRTC=13-0
 ARG CUDA_REPO=https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64
 # Pinned: the build fails if the downloaded keyring is not this file
 ADD --checksum=sha256:e7f219eab6fe4819cdb5c15b98233dc3420302d9c00883219cd3d896857cf48d ${CUDA_REPO}/cuda-keyring_1.1-1_all.deb /tmp/cuda-keyring.deb
-RUN dpkg -i /tmp/cuda-keyring.deb && rm /tmp/cuda-keyring.deb \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends libvulkan1 libx11-6 libxext6 cuda-nvrtc-${CUDA_NVRTC} \
-    && rm -rf /var/lib/apt/lists/* \
-    && echo "/usr/local/cuda-$(echo ${CUDA_NVRTC} | tr - .)/targets/x86_64-linux/lib" > /etc/ld.so.conf.d/cuda-nvrtc.conf \
-    && ldconfig
-# Vulkan through the driver's EGL library, which works without an X server
+# The compiler and its built-ins (not the .alt build), the headers kernels include, libdevice and
+# the licence texts, under /out
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && dpkg -i /tmp/cuda-keyring.deb && apt-get update \
+    && apt-get install -y --no-install-recommends cuda-nvrtc-${CUDA_NVRTC} cuda-nvcc-${CUDA_NVRTC} \
+    && cuda="/usr/local/cuda-$(echo ${CUDA_NVRTC} | tr - .)" && lib="$cuda/targets/x86_64-linux/lib" \
+    && install -d "/out$lib" "/out$cuda/nvvm" /out/etc/ld.so.conf.d /out/usr/share/doc \
+    && cp -a "$lib"/libnvrtc.so* "$lib"/libnvrtc-builtins.so* "/out$lib/" \
+    && cp -a "$cuda/targets/x86_64-linux/include" "/out$cuda/targets/x86_64-linux/" \
+    && cp -a "$cuda/nvvm/libdevice" "/out$cuda/nvvm/" \
+    && cp -a "$cuda/include" "$cuda/lib64" "/out$cuda/" \
+    && cp -a /usr/share/doc/cuda-nvrtc-* /usr/share/doc/cuda-cccl-* /usr/share/doc/cuda-crt-* /out/usr/share/doc/ \
+    && ln -s "$cuda" /out/usr/local/cuda \
+    && echo "$lib" > /out/etc/ld.so.conf.d/cuda-nvrtc.conf
+
+FROM base AS nvidia
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvulkan1 libx11-6 libxext6 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=nvrtc /out/ /
+RUN ldconfig
+ENV CUDA_PATH=/usr/local/cuda
+# Vulkan through the driver's EGL library: the toolkit passes in a driver file naming
+# libGLX_nvidia, whose vkCreateInstance fails without an X server ("Found no drivers");
+# libEGL_nvidia (passed in too) works headless
 RUN install -d /usr/share/vulkan/icd.d \
     && printf '{"file_format_version": "1.0.1", "ICD": {"library_path": "libEGL_nvidia.so.0", "api_version": "1.3.0"}}\n' \
        > /usr/share/vulkan/icd.d/nvidia_egl.json
 ENV VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_egl.json
+# Older (hook-based) toolkit setups read these; CDI passes what its spec lists
 ENV NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
 USER lucem
 
-# AMD and Intel: Vulkan through wgpu, with Mesa's drivers
+# AMD and Intel: Vulkan through wgpu, with Mesa's drivers (the GPU itself: --device /dev/dri)
 FROM base AS mesa
 USER root
 RUN apt-get update \
@@ -120,7 +148,24 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 USER lucem
 
-# No GPU: the CPU runtime only
+# Any GPU through wgpu (Vulkan), without NVIDIA software in the image: Mesa's drivers for AMD and
+# Intel (--device /dev/dri); for NVIDIA the Container Toolkit passes the driver in
+# (--device nvidia.com/gpu=all) and the image adds only what the driver's Vulkan library needs
+# (libX11 / libXext) and a driver file naming libEGL_nvidia, which works without a display. The
+# file is added to the loader's search (VK_ADD_DRIVER_FILES), so Mesa's drivers stay listed.
+FROM base AS gpu
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers libx11-6 libxext6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d /usr/share/lucem/vulkan \
+    && printf '{"file_format_version": "1.0.1", "ICD": {"library_path": "libEGL_nvidia.so.0", "api_version": "1.3.0"}}\n' \
+       > /usr/share/lucem/vulkan/nvidia_egl.json
+ENV VK_ADD_DRIVER_FILES=/usr/share/lucem/vulkan/nvidia_egl.json
+ENV NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
+USER lucem
+
+# No GPU: the CPU runtime only (the GPU runtimes report "not usable"; LUCEM_RUNTIME=cpu picks it)
 FROM base AS cpu
 ENV LUCEM_RUNTIME=cpu
 USER lucem

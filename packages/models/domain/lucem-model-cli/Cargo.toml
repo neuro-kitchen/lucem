@@ -1,0 +1,14 @@
+[package]
+name = "lucem-model-cli"
+description = "The one main of lucem's model programs: the command line, serve (lucem-ml's protocol), progress and errors, for any lucem-ml ModelFamily"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+lucem-ml.workspace = true
+serde.workspace = true
+serde_json.workspace = true

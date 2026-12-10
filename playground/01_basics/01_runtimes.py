@@ -29,13 +29,14 @@ image = np.clip(image + rng.normal(0.0, 0.04, image.shape).astype(np.float32), 0
 results: dict[str, np.ndarray] = {}
 for rt in lucem.runtime.available():
     try:
+        lucem.runtime.use(rt)
         # First call compiles and caches the CubeCL kernel on disk
-        lucem.ops.gaussian_blur(image, sigma=2.5, runtime=rt)
+        lucem.ops.gaussian_blur(image, sigma=2.5)
     except RuntimeError as exc:
         print(f"{rt}: not usable on this machine ({exc})")
         continue
     t0 = time.perf_counter()
-    out = lucem.ops.gaussian_blur(image, sigma=2.5, runtime=rt)
+    out = lucem.ops.gaussian_blur(image, sigma=2.5)
     dt_ms = (time.perf_counter() - t0) * 1000.0
     results[rt] = out
     print(f"{rt:6s}: {dt_ms:6.2f} ms  shape={out.shape}  range=[{out.min():.3f}, {out.max():.3f}]")

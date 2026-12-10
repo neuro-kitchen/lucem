@@ -42,11 +42,12 @@ export default defineConfig({
       lastUpdated: true,
       expressiveCode: { defaultProps: { wrap: true } },
       routeMiddleware: './src/route-middleware.ts',
-      customCss: ['@fontsource-variable/ibm-plex-sans', '@fontsource/ibm-plex-mono/400.css', './src/styles/theme.css'],
+      customCss: ['@fontsource-variable/ibm-plex-sans', '@fontsource/ibm-plex-mono/400.css', '@fontsource/ibm-plex-mono/600.css', './src/styles/neuro-kitchen.css', './src/styles/theme.css'],
       // One entry point per purpose, each with its own sidebar. The topics are tabs in the header
       // (src/components/Header.astro, grouped by src/data/nav.mjs).
       components: {
         Header: './src/components/Header.astro',
+        Hero: './src/components/Hero.astro',
         Sidebar: './src/components/Sidebar.astro',
       },
       plugins: [
@@ -73,7 +74,7 @@ export default defineConfig({
           ]),
           topic('App', 'app'),
           topic('Histology', 'histology'),
-          topic('Reference', 'reference', ['reference', 'reference/operations', chapter('Python API', 'reference/python'), chapter('Command line', 'reference/cli'), chapter('Files', 'reference/files'), chapter('Rust API', 'reference/rust', true)]),
+          topic('Reference', 'reference', ['reference', 'reference/organization', 'reference/operations', chapter('Python API', 'reference/python'), chapter('Command line', 'reference/cli'), chapter('Files', 'reference/files'), 'reference/rust']),
           topic('Models', 'models'),
           topic('Extend', 'extend'),
           topic('Deploy', 'deploy'),

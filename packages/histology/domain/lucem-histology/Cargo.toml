@@ -1,0 +1,30 @@
+[package]
+name = "lucem-histology"
+description = "lucem's histology domain: the steps of a whole-slide analysis (recorded, run, served), described to the neuro-kitchen contract, and where their results are stored"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+kitchen-engine.workspace = true
+lucem-hist.workspace = true
+lucem = { workspace = true, features = ["io", "objects"] }
+lucem-core = { workspace = true, default-features = false, features = ["compute"] }
+lucem-ml.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image = { workspace = true, features = ["png"] }
+rayon.workspace = true
+kitchen-threads.workspace = true
+# Provenance names an image far from its results by a hash, not its path
+sha2.workspace = true
+
+# The analysis' files (Parquet, GeoParquet) on computers; a browser build writes none
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+arrow.workspace = true
+kitchen-dataframe.workspace = true
+lucem = { workspace = true, features = ["objects", "parquet"] }

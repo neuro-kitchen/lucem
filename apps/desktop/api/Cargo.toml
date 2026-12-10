@@ -1,0 +1,20 @@
+[package]
+name = "lucem-app-api"
+description = "What a plugin of the lucem app may use: the plugin contract, the store and the domain (lucem-app-viewmodels), the viewing (its screens::explore::view), the UI kit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The store, the domain, the jobs and the view-models' plugin contract
+lucem-app-viewmodels.workspace = true
+# Colormaps and images for the canvas
+gpui-kit.workspace = true
+# The frame's commands, menus and providers a plugin adds
+kitchen-shell.workspace = true
+# The scrubbing number field of the widgets
+kitchen-ui.workspace = true
+tracing.workspace = true

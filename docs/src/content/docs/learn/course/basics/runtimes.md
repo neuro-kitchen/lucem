@@ -34,12 +34,13 @@ image = np.clip(image + rng.normal(0.0, 0.04, image.shape).astype(np.float32), 0
 results = {}
 for rt in lucem.runtime.available():
     try:
-        lucem.ops.gaussian_blur(image, sigma=2.5, runtime=rt)  # warm kernel cache
+        lucem.runtime.use(rt)
+        lucem.ops.gaussian_blur(image, sigma=2.5)  # warm kernel cache
     except RuntimeError as exc:
         print(f"{rt}: not usable here ({exc})")
         continue
     t0 = time.perf_counter()
-    results[rt] = lucem.ops.gaussian_blur(image, sigma=2.5, runtime=rt)
+    results[rt] = lucem.ops.gaussian_blur(image, sigma=2.5)
     print(f"{rt:6s}: {(time.perf_counter() - t0) * 1000:.2f} ms")
 ```
 

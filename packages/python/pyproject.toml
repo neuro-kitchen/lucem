@@ -1,0 +1,36 @@
+[build-system]
+requires = ["maturin>=1.16,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "lucem"
+dynamic = ["version"]
+description = "GPU image processing for biology, written once in CubeCL"
+readme = "README.md"
+authors = [{ name = "jesusdpa1" }]
+license = "MIT OR Apache-2.0"
+# Listed so the sdist packs them (PyPI rejects a declared License-File that is missing)
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.5"]
+
+[project.optional-dependencies]
+# Pinned to this release; .github/workflows/release.yml checks them against the workspace version.
+# ML model plugins (`lucem-ml-*`) ship as standalone Rust binaries on GitHub Releases
+# (`lucem plugins install all`), not as PyPI wheels.
+hist = ["lucem-hist==0.0.7"]
+app = ["lucem-app==0.0.7"]
+web = ["lucem-web==0.0.7"]
+all = ["lucem-hist==0.0.7", "lucem-app==0.0.7", "lucem-web==0.0.7"]
+
+[project.scripts]
+lucem = "lucem._cli:main"
+
+[project.urls]
+Repository = "https://github.com/neuro-kitchen/lucem"
+
+[tool.maturin]
+manifest-path = "bindings/lucem-py/Cargo.toml"
+module-name = "lucem._native"
+python-source = "python"
+features = ["extension-module"]

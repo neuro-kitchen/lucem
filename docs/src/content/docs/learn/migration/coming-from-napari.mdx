@@ -7,7 +7,7 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Lucem combines the multi-channel pyramid viewing of **Napari** with the non-destructive node graph of modern compositors and a zero-boilerplate Python plugin model.
+This page maps Napari's layers and plugins, and ImageJ's menus and macros, to lucem: pyramids viewed channel by channel, a node graph that never changes the image, and Python operations without plugin boilerplate.
 
 ## Concept map
 
@@ -15,9 +15,9 @@ Lucem combines the multi-channel pyramid viewing of **Napari** with the non-dest
 | :--- | :--- |
 | Napari `Image` layers | **Channels** in **Explore › Layers** (independent LUTs, gamma, visibility, and **Multiview** split) |
 | Napari `Shapes` / `Labels` layers | **Shapes** tree with class folders, 18×18 geometry thumbnails, and boolean mask ops |
-| ImageJ Process menu / Macros | **Pipeline** workspace — live non-destructive GPU graph of 52 ops, exportable as `.lucem-recipe.json` |
+| ImageJ Process menu / Macros | **Pipeline** workspace — a graph of GPU operations that never changes the image, exportable as `.lucem-recipe.json` |
 | Napari `magicgui` plugins / ImageJ plugins | **`@lucem.op`** Python functions (edited live in the **Code** tab, auto-generating inspector sliders) |
-| `napari.Viewer()` from Python | `lucem web` or `lucem.web.serve(slide)` — opens the GPU viewer in your browser |
+| `napari.Viewer()` from Python | `lucem.app.open(path)` (the desktop app) or `lucem.web.serve(data=folder, open_browser=True)` (the web app) |
 | Fiji `QuickFigures` / `Scale Bar` | Built-in **Figure** workspace with multi-panel presets, ROI crop sync, and vector SVG export |
 
 ## Writing a custom op (`@lucem.op`)
@@ -41,7 +41,7 @@ def local_contrast_boost(image: np.ndarray, strength: float = 0.5) -> np.ndarray
 ```bash
 # Drop the file into ~/.config/lucem/plugins/ops/ or edit it in the Code tab.
 # It appears immediately in Pipeline › Script and runs in a warm /dev/shm worker pool.
-lucem serve --data ./slides
+lucem runtime --data ./slides
 ```
   </TabItem>
 </Tabs>

@@ -7,7 +7,7 @@ sidebar:
 ---
 
 Classic fluorescence nuclei segmentation pairs Gaussian denoising with automatic thresholding
-(`otsu_threshold`, `li_threshold`, or `triangle_threshold`) and connected-component labeling.
+(`otsu_threshold`, `li_threshold`, or `triangle_threshold`) and connected-component labeling (`label`).
 
 ```python
 import numpy as np
@@ -22,7 +22,7 @@ image = np.clip(image, 0.0, 1.0)
 
 denoised = lucem.ops.gaussian_blur(image, sigma=1.5)
 mask = lucem.ops.otsu_threshold(denoised)
-labels = lucem.ops.connected_components(mask)
+labels = lucem.ops.label(mask)
 
 assert int(labels.max()) == len(centers)
 ```
