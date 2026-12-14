@@ -59,7 +59,7 @@ repository = "https://github.com/neuro-kitchen/lucem"
 [workspace.dependencies]
 # Workspace crates
 # Host statistics (percentiles); its device statistics are not used yet
-kitchen-math = { version = "0.0.1", default-features = false }
+kitchen-math = { version = "0.0.2", default-features = false }
 lucem-core = { path = "packages/lucem/lib/lucem-core", version = "0.0.7", default-features = false }
 lucem = { path = "packages/lucem/lib/lucem", version = "0.0.7", default-features = false }
 lucem-ops = { path = "packages/lucem/lib/lucem-ops", version = "0.0.7", default-features = false }
