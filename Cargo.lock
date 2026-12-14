@@ -6992,7 +6992,18 @@ version = "0.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "80a0f84a026590296c221cf187454f90d1b63ad4d92f0326f31f7ec896cfc2bf"
 dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kitchen-compute"
+version = "0.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1eedd275c16b9e0f7e1c8759bba2f8007522af90067c38948c26debfe55c249f"
+dependencies = [
  "cubecl",
+ "cubecl-runtime",
  "cudarc",
  "serde",
  "thiserror 2.0.21",
@@ -7078,7 +7089,7 @@ version = "0.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a99d226c4364009227e843795d0ae2269116c4193bfc5f0ffcedfcd787d36084"
 dependencies = [
- "kitchen-compute",
+ "kitchen-compute 0.0.2",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -7089,7 +7100,7 @@ version = "0.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7aab300f26cf0afdb4b318b2bd94c84d2de769d217c716aabdb51a3eddeb2355"
 dependencies = [
- "kitchen-compute",
+ "kitchen-compute 0.0.2",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -7975,7 +7986,7 @@ name = "lucem-core"
 version = "0.0.7"
 dependencies = [
  "cubecl",
- "kitchen-compute",
+ "kitchen-compute 0.0.3",
  "num-traits",
  "serde",
  "thiserror 2.0.21",
@@ -10022,7 +10033,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.13.2",
+ "hashbrown 0.17.2",
  "hi_sparse_bitset 0.10.1",
  "indexmap",
  "inventory",

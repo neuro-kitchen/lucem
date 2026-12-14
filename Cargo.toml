@@ -131,7 +131,7 @@ kitchen-wire = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.1
 kitchen-downloads = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
 # The compute layer every crate reaches a GPU through (backends, devices, launch geometry,
 # tuning; decision 0018). From crates.io, as dsp-kitchen v0.0.15.
-kitchen-compute = { version = "0.0.2", default-features = false }
+kitchen-compute = { version = "0.0.3", default-features = false }
 # Tables: kitchen-dataframe (Arrow) on every target, and kitchen-table (GPUI surface)
 kitchen-dataframe = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16", default-features = false }
 kitchen-table = { git = "https://github.com/neuro-kitchen/kitchen", tag = "v0.0.16", version = "0.0.16" }
