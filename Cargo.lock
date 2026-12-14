@@ -7361,7 +7361,7 @@ dependencies = [
 [[package]]
 name = "kitchen-xtask"
 version = "0.0.0"
-source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.16#01ce8e28426eb8e712e5dd963433648a82563c95"
+source = "git+https://github.com/neuro-kitchen/kitchen?tag=v0.0.17#3c1cb7f5300049e1845bfb50f541387a3b8b96e1"
 dependencies = [
  "serde",
  "serde_json",
@@ -10022,7 +10022,7 @@ dependencies = [
  "combine",
  "downcast-rs 2.0.2",
  "dyn-clone",
- "hashbrown 0.13.2",
+ "hashbrown 0.17.2",
  "hi_sparse_bitset 0.10.1",
  "indexmap",
  "inventory",
